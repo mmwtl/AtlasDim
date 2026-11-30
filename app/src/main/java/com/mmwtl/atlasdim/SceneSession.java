@@ -31,6 +31,7 @@ final class SceneSession {
     private volatile boolean live;
     private volatile String lostReason;
     private volatile QnxShell shell;
+    private volatile QnxTelemetry telemetry;
     /**
      * «Убрать всё» или смена QNX: после окон остановить и демоны. Иначе (обрыв,
      * замена сессии) демоны остаются и без клиента не показывают окна.
@@ -115,6 +116,23 @@ final class SceneSession {
                 && next.password.equals(current.password);
     }
 
+    QnxTelemetry.Sample telemetry(String host) {
+        QnxTelemetry current = telemetry;
+        return current != null && config.host.equals(host)
+                ? current.sample() : QnxTelemetry.Sample.EMPTY;
+    }
+
+    private void updateTelemetry(boolean managed) {
+        if (managed && config.telemetry.enabled) {
+            if (telemetry == null) {
+                telemetry = new QnxTelemetry(context, config.host, config.password);
+            }
+        } else if (telemetry != null) {
+            telemetry.close();
+            telemetry = null;
+        }
+    }
+
     private static boolean sameWindow(SceneConfig.Layer a, SceneConfig.Layer b) {
         if (a.enabled != b.enabled) {
             return false;
@@ -193,11 +211,13 @@ final class SceneSession {
                 openLinks(false);
             }
             live = true;
+            updateTelemetry(managed);
             while (running) {
                 SceneConfig next = pending;
                 if (next != null) {
                     pending = null;
                     apply(next);
+                    updateTelemetry(managed);
                 }
                 StringBuilder text = new StringBuilder("Отправлено: ");
                 for (Link link : links) {
@@ -221,6 +241,7 @@ final class SceneSession {
         } finally {
             running = false;
             live = false;
+            updateTelemetry(false);
             // Закрытие окон и очистка демонов не отменяются interrupt от stop().
             Thread.interrupted();
             closeLinks();
@@ -442,7 +463,8 @@ final class SceneSession {
         }
 
         void tick(SceneConfig config) throws IOException {
-            String text = SceneRenderer.text(config, layer);
+            String text = layer.kind == SceneConfig.Kind.TELEMETRY
+                    ? telemetry(config.host).text() : SceneRenderer.text(config, layer);
             String content = layer.background ? "background" : text;
             if (!content.equals(shown) || config != drawn) {
                 bitmap.eraseColor(Color.TRANSPARENT);

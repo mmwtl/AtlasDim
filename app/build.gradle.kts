@@ -76,10 +76,10 @@ android {
         buildConfig = true
     }
 
-    // Демон для QNX (qnx/ghudbridgelited-dim) кладётся в assets; скрипты — нет.
+    // Исполняемые файлы QNX идут в assets, исходники и скрипты исключаются.
     sourceSets["main"].assets.srcDir(rootProject.file("qnx"))
     androidResources {
-        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.sh"
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.sh:!<dir>src"
     }
 
     buildTypes {

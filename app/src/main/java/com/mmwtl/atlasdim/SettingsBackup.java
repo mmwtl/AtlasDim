@@ -27,7 +27,7 @@ final class SettingsBackup {
     private static final Set<String> LOCAL = new HashSet<>(Arrays.asList(
             SceneService.KEY_SCENE, SceneService.KEY_ACTIVE, DimDaemon.KEY_LAUNCHED,
             "password", Vehicle.KEY, "unrestricted", "tab"));
-    private static final String[] LAYERS = {"clock", "fuel", "temp", "background"};
+    private static final String[] LAYERS = {"clock", "fuel", "temp", "background", "telemetry"};
 
     /** Модель ГУ, с которой сделан файл: раскладка слоёв переносится только на такую же. */
     final String vehicle;

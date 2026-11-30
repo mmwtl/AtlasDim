@@ -27,6 +27,7 @@ final class DimDaemon {
 
     /** Имя в assets; на QNX — отдельная копия на каждую роль и дисплей. */
     static final String NAME = "ghudbridgelited-dim";
+    static final String TELEMETRY_PATH = "/tmp/atlasdim-telemetry";
     private static final int KILL_WAIT_STEPS = 10;
     private static final String SHARED_ANDROID = "/data/vendor/nfs/shared";
     private static final String SHARED_QNX = "/shared";
@@ -53,7 +54,7 @@ final class DimDaemon {
      */
     static void prepare(Context context, QnxShell qnx, SceneConfig.Layer[] layers,
             Progress progress) throws IOException {
-        byte[] asset = readAsset(context);
+        byte[] asset = readAsset(context, NAME);
         List<String> wanted = new ArrayList<>();
         for (SceneConfig.Layer layer : layers) {
             // Размер отличается — в APK другая версия демона, прежний процесс не годится.
@@ -213,7 +214,7 @@ final class DimDaemon {
     /** Файл другой роли для того же дисплея и текущей версии демона, если есть. */
     private static String sibling(QnxShell qnx, SceneConfig.Layer layer, int size)
             throws IOException {
-        for (String role : new String[] {"background", "clock", "fuel", "temp"}) {
+        for (String role : new String[] {"background", "clock", "fuel", "temp", "telemetry"}) {
             String path = "/tmp/" + NAME + "-" + role + layer.display;
             if (!role.equals(layer.id()) && sizeOf(qnx, path) == size) {
                 return path;
@@ -255,8 +256,18 @@ final class DimDaemon {
         return bin;
     }
 
-    private static byte[] readAsset(Context context) throws IOException {
-        try (InputStream in = context.getAssets().open(NAME)) {
+    static void installTelemetry(Context context, QnxShell qnx) throws IOException {
+        byte[] binary = readAsset(context, "atlasdim-telemetry");
+        if (!storedValid(qnx, TELEMETRY_PATH, binary)) {
+            copyViaTelnet(qnx, binary, TELEMETRY_PATH);
+            if (!storedValid(qnx, TELEMETRY_PATH, binary)) {
+                throw new IOException("повреждена копия " + TELEMETRY_PATH);
+            }
+        }
+    }
+
+    private static byte[] readAsset(Context context, String name) throws IOException {
+        try (InputStream in = context.getAssets().open(name)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
@@ -406,7 +417,7 @@ final class DimDaemon {
                 continue;
             }
             String exe = cols[1].substring("/tmp/".length());
-            if (exe.matches(NAME + "([1-5]?|-(clock|fuel|background)[1-3])")) {
+            if (exe.matches(NAME + "([1-5]?|-(clock|fuel|temp|background|telemetry)[1-3])")) {
                 String cmd = String.join(" ", Arrays.copyOfRange(cols, 1, cols.length));
                 processes.add(new String[] {cols[0], cmd, exe});
             }

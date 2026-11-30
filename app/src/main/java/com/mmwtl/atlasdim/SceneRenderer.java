@@ -80,6 +80,8 @@ final class SceneRenderer {
             case TEMP:
                 return temperature(config, CarSensors.value(CarSensors.SENSOR_TEMPERATURE_INDOOR),
                         CarSensors.value(CarSensors.SENSOR_TEMPERATURE_AMBIENT));
+            case TELEMETRY:
+                return SceneService.telemetry(config.host).text();
             default:
                 return "";
         }
@@ -110,6 +112,12 @@ final class SceneRenderer {
         }
         boolean isFuel = layer.kind == SceneConfig.Kind.FUEL;
         boolean isTemp = layer.kind == SceneConfig.Kind.TEMP;
+        if (layer.kind == SceneConfig.Kind.TELEMETRY) {
+            paint.setColor(Color.WHITE);
+            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            drawRow(canvas, paint, layer, text.split(String.valueOf(PARTS)), TEMP_GAP);
+            return;
+        }
         if (isFuel ? config.fuelPlate : isTemp ? config.tempPlate : config.plate) {
             // Температура ставится поверх штатной — подложка её полностью закрывает.
             paint.setColor(Color.argb(isTemp ? 255 : 150, 0, 0, 0));

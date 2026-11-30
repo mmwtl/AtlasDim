@@ -71,13 +71,14 @@ public final class MainActivity extends ScaledActivity {
             0xff2a1838, 0xff3a1414, 0xff1a2f14, 0xff2b2b2b};
     private static final SceneConfig.Kind[] KINDS = {SceneConfig.Kind.CLOCK,
             SceneConfig.Kind.FUEL, SceneConfig.Kind.TEMP, SceneConfig.Kind.BACKGROUND};
+    private static final int TAB_TELEMETRY = 5;
     private static final int TAB_SYSTEM = 4;
     private static final int KEEP_REPORTS = 20;
     private static final String KEY_UNRESTRICTED = "unrestricted";
     private static final String KEY_DIRECT_CAR = "directCar";
     private static final String STATE_DIRTY = "dirty";
     private static final int[] TAB_LABELS = {R.string.tab_clock, R.string.tab_fuel,
-            R.string.tab_temp, R.string.tab_background, R.string.tab_system};
+            R.string.tab_temp, R.string.tab_background, R.string.tab_system, R.string.tab_telemetry};
     private boolean ready;
     private boolean syncing;
     private boolean dirty;
@@ -101,6 +102,7 @@ public final class MainActivity extends ScaledActivity {
     private LayerEditor clock;
     private LayerEditor fuel;
     private LayerEditor temp;
+    private LayerEditor telemetry;
     private LayerEditor background;
     private final List<TextView> tabs = new ArrayList<>();
     private final List<View> panels = new ArrayList<>();
@@ -161,6 +163,7 @@ public final class MainActivity extends ScaledActivity {
         buildTempTab(page(content));
         buildBackgroundTab(page(content));
         buildSystemTab(page(content));
+        buildTelemetryTab(page(content));
         root.addView(buildActions());
         setContentView(root);
         Ui.applySystemBarInsets(root);
@@ -273,6 +276,7 @@ public final class MainActivity extends ScaledActivity {
         for (SceneConfig.Kind kind : KINDS) {
             head.addView(legend(kind));
         }
+        head.addView(legend(SceneConfig.Kind.TELEMETRY));
         box.addView(head);
         preview = new ScenePreview(this);
         box.addView(rounded(preview), margin(8));
@@ -281,7 +285,8 @@ public final class MainActivity extends ScaledActivity {
         box.addView(previewStatus, margin(6));
         preview.setEditListener(new ScenePreview.EditListener() {
             @Override public void onSelect(SceneConfig.Kind kind) {
-                showTab(Arrays.asList(KINDS).indexOf(kind));
+                showTab(kind == SceneConfig.Kind.TELEMETRY
+                        ? TAB_TELEMETRY : Arrays.asList(KINDS).indexOf(kind));
             }
 
             @Override public void onMoved(SceneConfig.Layer layer, boolean done) {
@@ -373,6 +378,11 @@ public final class MainActivity extends ScaledActivity {
         tempFont = new FontPicker(shown, prefs.getInt("temp.font", ClusterFont.SYSTEM),
                 prefs.getString("temp.fontFile", ""));
         shown.addView(hint(R.string.temp_hint));
+    }
+
+    private void buildTelemetryTab(LinearLayout page) {
+        telemetry = new LayerEditor(page, previewConfig.telemetry);
+        page.addView(hint(R.string.telemetry_hint));
     }
 
     private void buildBackgroundTab(LinearLayout page) {
@@ -841,7 +851,8 @@ public final class MainActivity extends ScaledActivity {
 
     private LayerEditor editor(SceneConfig.Kind kind) {
         return kind == SceneConfig.Kind.CLOCK ? clock : kind == SceneConfig.Kind.FUEL ? fuel
-                : kind == SceneConfig.Kind.TEMP ? temp : background;
+                : kind == SceneConfig.Kind.TEMP ? temp
+                : kind == SceneConfig.Kind.TELEMETRY ? telemetry : background;
     }
 
     private void showTab(int index) {
@@ -851,7 +862,9 @@ public final class MainActivity extends ScaledActivity {
             panels.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
         stage.setVisibility(index == TAB_SYSTEM ? View.GONE : View.VISIBLE);
-        if (index < KINDS.length) {
+        if (index == TAB_TELEMETRY) {
+            preview.select(SceneConfig.Kind.TELEMETRY);
+        } else if (index < TAB_SYSTEM) {
             preview.select(KINDS[index]);
         }
         scroll.scrollTo(0, 0);
@@ -886,6 +899,7 @@ public final class MainActivity extends ScaledActivity {
         clock.read(config.clock);
         fuel.read(config.fuel);
         temp.read(config.temp);
+        telemetry.read(config.telemetry);
         config.tempCabin = tempCabin.isChecked();
         config.tempOutside = tempOutside.isChecked();
         config.tempIcons = tempIcons.isChecked();
@@ -939,7 +953,7 @@ public final class MainActivity extends ScaledActivity {
             saveConfig(); // Корректный черновик (позиция после перетаскивания) не теряется.
             previewStatus.setText(getString(R.string.preview_hint, summary(previewConfig.clock),
                     summary(previewConfig.fuel), summary(previewConfig.temp),
-                    summary(previewConfig.background)));
+                    summary(previewConfig.background), summary(previewConfig.telemetry)));
             previewStatus.setTextColor(Ui.TEXT_SECONDARY);
         } catch (IllegalArgumentException e) {
             valid = false;
@@ -1037,6 +1051,7 @@ public final class MainActivity extends ScaledActivity {
         clock.save(edit);
         fuel.save(edit);
         temp.save(edit);
+        telemetry.save(edit);
         edit.putBoolean("temp.cabin", tempCabin.isChecked())
                 .putBoolean("temp.outside", tempOutside.isChecked())
                 .putBoolean("temp.icons", tempIcons.isChecked())

@@ -17,6 +17,7 @@ final class SceneConfig {
     final Layer clock;
     final Layer fuel;
     final Layer temp;
+    final Layer telemetry;
     final Layer background;
     /** Датчики напрямую через ECarX API, без GInputBridge (эксперимент). */
     boolean directCar;
@@ -64,7 +65,7 @@ final class SceneConfig {
     int tempFont = ClusterFont.SYSTEM;
     String tempFontFile = "";
 
-    enum Kind { CLOCK, FUEL, TEMP, BACKGROUND }
+    enum Kind { CLOCK, FUEL, TEMP, BACKGROUND, TELEMETRY }
 
     /**
      * На Ситирее (G426_J1) приборы и фон — одно окно на dpy-2 с z=3, фон под приборами
@@ -113,22 +114,27 @@ final class SceneConfig {
             y = background ? 0 : 482;
             w = background ? WIDTH : kind == Kind.CLOCK ? 100 : kind == Kind.TEMP ? 200 : 300;
             h = background ? HEIGHT : 50;
+            if (kind == Kind.TELEMETRY) {
+                w = 560;
+                x = (WIDTH - w) / 2;
+                z = single ? top + 1 : CLUSTER_Z + 2;
+            }
         }
 
         // 4921x занят ANHUD (его демон слушает 49210) — берём 5021x.
         int port() {
             return background ? 50211 : kind == Kind.CLOCK ? 50210
-                    : kind == Kind.TEMP ? 50213 : 50212;
+                    : kind == Kind.TEMP ? 50213 : kind == Kind.TELEMETRY ? 50214 : 50212;
         }
 
         String id() {
             return background ? "background" : kind == Kind.CLOCK ? "clock"
-                    : kind == Kind.TEMP ? "temp" : "fuel";
+                    : kind == Kind.TEMP ? "temp" : kind == Kind.TELEMETRY ? "telemetry" : "fuel";
         }
 
         String label() {
             return background ? "Фон" : kind == Kind.CLOCK ? "Часы"
-                    : kind == Kind.TEMP ? "Температура" : "Топливо";
+                    : kind == Kind.TEMP ? "Температура" : kind == Kind.TELEMETRY ? "Авто" : "Топливо";
         }
 
         void copyFrom(Layer other) {
@@ -205,6 +211,7 @@ final class SceneConfig {
         clock = new Layer(Kind.CLOCK, this.vehicle);
         fuel = new Layer(Kind.FUEL, this.vehicle);
         temp = new Layer(Kind.TEMP, this.vehicle);
+        telemetry = new Layer(Kind.TELEMETRY, this.vehicle);
         background = new Layer(Kind.BACKGROUND, this.vehicle);
     }
 
@@ -249,16 +256,16 @@ final class SceneConfig {
 
     Layer layer(Kind kind) {
         return kind == Kind.CLOCK ? clock : kind == Kind.FUEL ? fuel
-                : kind == Kind.TEMP ? temp : background;
+                : kind == Kind.TEMP ? temp : kind == Kind.TELEMETRY ? telemetry : background;
     }
 
     /** Снизу вверх по порядку запуска: фон первым, затем окна поверх него. */
     Layer[] layers() {
-        return new Layer[] {background, clock, fuel, temp};
+        return new Layer[] {background, clock, fuel, temp, telemetry};
     }
 
     boolean anyEnabled() {
-        return clock.enabled || fuel.enabled || temp.enabled || background.enabled;
+        return clock.enabled || fuel.enabled || temp.enabled || background.enabled || telemetry.enabled;
     }
 
     void validate() {
@@ -392,6 +399,7 @@ final class SceneConfig {
         allowPlacement(config.clock);
         allowPlacement(config.fuel);
         allowPlacement(config.temp);
+        allowPlacement(config.telemetry);
         return config;
     }
 }

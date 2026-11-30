@@ -126,6 +126,30 @@ final class QnxShell implements Closeable {
         return r;
     }
 
+    void startTelemetry() throws IOException {
+        writeLine("exec " + DimDaemon.TELEMETRY_PATH);
+        if (!readUntil(8000, "ATLASDIM_TELEMETRY_READY\n")
+                .contains("ATLASDIM_TELEMETRY_READY\n")) {
+            throw new IOException("процесс телеметрии QNX не запустился");
+        }
+    }
+
+    String readTelemetry() throws IOException {
+        writeLine("sample");
+        long deadline = android.os.SystemClock.elapsedRealtime() + 4000;
+        StringBuilder buffer = new StringBuilder();
+        String prefix = "ATLASDIM_TLM1 ";
+        while (android.os.SystemClock.elapsedRealtime() < deadline
+                && buffer.length() < 4096 && read(buffer) >= 0) {
+            int start = buffer.indexOf(prefix);
+            int end = start < 0 ? -1 : buffer.indexOf("\n", start + prefix.length());
+            if (end >= 0) {
+                return buffer.substring(start + prefix.length(), end);
+            }
+        }
+        throw new IOException("процесс телеметрии QNX перестал отвечать");
+    }
+
     @Override
     public void close() {
         try {

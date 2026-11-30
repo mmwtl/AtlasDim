@@ -74,6 +74,11 @@ public final class SceneService extends Service {
         return instance != null;
     }
 
+    static QnxTelemetry.Sample telemetry(String host) {
+        SceneSession current = instance == null ? null : instance.session;
+        return current == null ? QnxTelemetry.Sample.EMPTY : current.telemetry(host);
+    }
+
     /** Композиция включена пользователем (ей место на приборке, даже если связь сейчас рвётся). */
     static boolean isActive(Context context) {
         return prefs(context).getBoolean(KEY_ACTIVE, false);
