@@ -105,8 +105,7 @@ final class DimDaemon {
     static String signature(SceneConfig config) {
         StringBuilder sb = new StringBuilder(config.host).append(' ')
                 .append(BuildConfig.VERSION_CODE).append(' ').append(BuildConfig.VERSION_NAME);
-        for (SceneConfig.Kind kind : SceneConfig.Kind.values()) {
-            SceneConfig.Layer layer = config.layer(kind);
+        for (SceneConfig.Layer layer : config.windows()) {
             sb.append(' ').append(layer.id())
                     .append(layer.enabled ? layer.display + ":" + layer.z : "-");
         }
@@ -418,7 +417,7 @@ final class DimDaemon {
                 continue;
             }
             String exe = cols[1].substring("/tmp/".length());
-            if (exe.matches(NAME + "([1-5]?|-(clock|fuel|temp|background|telemetry|gear|coolant|oil|battery)[1-3])")) {
+            if (exe.matches(NAME + "([1-5]?|-(information|clock|fuel|temp|background|telemetry|gear|coolant|oil|battery)[1-3])")) {
                 String cmd = String.join(" ", Arrays.copyOfRange(cols, 1, cols.length));
                 processes.add(new String[] {cols[0], cmd, exe});
             }

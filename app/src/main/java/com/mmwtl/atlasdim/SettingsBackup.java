@@ -154,4 +154,22 @@ final class SettingsBackup {
         }
         edit.apply();
     }
+
+    static void migrateInformation(SharedPreferences prefs) {
+        String key = SceneConfig.Kind.INFORMATION.id + ".";
+        if (prefs.contains(key + "display")) {
+            return;
+        }
+        JSONObject entries = new JSONObject(prefs.getAll());
+        SceneConfig config = new SceneConfig();
+        for (SceneConfig.Layer layer : config.layers()) {
+            String prefix = layer.id() + ".";
+            layer.enabled = entries.optBoolean(prefix + "enabled", layer.enabled);
+            layer.display = entries.optInt(prefix + "display", layer.display);
+            layer.z = entries.optInt(prefix + "z", layer.z);
+        }
+        config.inheritInformationPlacement();
+        prefs.edit().putString(key + "display", String.valueOf(config.information.display))
+                .putString(key + "z", String.valueOf(config.information.z)).apply();
+    }
 }

@@ -77,6 +77,7 @@ public final class MainActivity extends ScaledActivity {
     private static final int KEEP_REPORTS = 20;
     private static final String KEY_UNRESTRICTED = "unrestricted";
     private static final String KEY_DIRECT_CAR = "directCar";
+    private static final String KEY_SEPARATE_INFORMATION = "separateInformation";
     private static final String STATE_DIRTY = "dirty";
     private static final int[] TAB_LABELS = {R.string.tab_background, R.string.tab_info, R.string.tab_system};
     private boolean ready;
@@ -100,6 +101,9 @@ public final class MainActivity extends ScaledActivity {
     private Button diagButton;
     private TextView diagStatus;
     private LayerEditor background;
+    private View informationWindowCard;
+    private QnxPlacement informationPlacement;
+    private Switch separateInformation;
     private final EnumMap<SceneConfig.Kind, LayerEditor> editors = new EnumMap<>(SceneConfig.Kind.class);
     private final EnumMap<SceneConfig.Kind, LinearLayout> infoPanels = new EnumMap<>(SceneConfig.Kind.class);
     private final EnumMap<SceneConfig.Kind, TextView> infoSelectors = new EnumMap<>(SceneConfig.Kind.class);
@@ -146,6 +150,7 @@ public final class MainActivity extends ScaledActivity {
         UserFonts.init(this);
         SharedPreferences prefs = prefs();
         SettingsBackup.migrateTelemetry(prefs);
+        SettingsBackup.migrateInformation(prefs);
         fill = prefs.getString("fill", Backgrounds.ASSET + "c02-neon-horizon.webp");
 
         LinearLayout root = column();
@@ -309,6 +314,9 @@ public final class MainActivity extends ScaledActivity {
         LinearLayout fields = card(page, R.string.info_fields);
         addFieldSelectors(fields, SceneConfig.Kind.CLOCK, SceneConfig.Kind.FUEL, SceneConfig.Kind.TEMP);
         addFieldSelectors(fields, SceneConfig.TELEMETRY);
+        LinearLayout shared = card(page, R.string.info_common_window);
+        informationWindowCard = shared;
+        informationPlacement = new QnxPlacement(shared, previewConfig.information);
         buildClockTab(infoPanel(page, SceneConfig.Kind.CLOCK));
         buildFuelTab(infoPanel(page, SceneConfig.Kind.FUEL));
         buildTempTab(infoPanel(page, SceneConfig.Kind.TEMP));
@@ -525,6 +533,17 @@ public final class MainActivity extends ScaledActivity {
         vehicle.addView(hint(detected.equals(Vehicle.current())
                 ? getString(R.string.vehicle_detected, Build.MODEL)
                 : getString(R.string.vehicle_mismatch, Build.MODEL, Vehicle.label(detected))));
+
+        LinearLayout information = card(page, R.string.info_windows_title);
+        separateInformation = toggle(information, R.string.info_separate_windows,
+                prefs.getBoolean(KEY_SEPARATE_INFORMATION, false));
+        information.addView(hint(R.string.info_separate_windows_hint));
+        updateInformationControls(separateInformation.isChecked());
+        separateInformation.setOnCheckedChangeListener((v, separate) -> {
+            prefs.edit().putBoolean(KEY_SEPARATE_INFORMATION, separate).apply();
+            updateInformationControls(separate);
+            refreshPreview();
+        });
 
         LinearLayout car = card(page, R.string.sensors_title);
         directCar = toggle(car, R.string.direct_car, prefs.getBoolean(KEY_DIRECT_CAR, false));
@@ -946,9 +965,11 @@ public final class MainActivity extends ScaledActivity {
         SceneConfig config = new SceneConfig();
         config.unrestricted = unrestricted.isChecked();
         config.directCar = directCar.isChecked();
+        config.separateInformation = separateInformation.isChecked();
         config.host = host.getText().toString().trim();
         String typed = password.getText().toString();
         config.password = typed.isEmpty() ? BuildConfig.QNX_PASSWORD : typed;
+        informationPlacement.read(config.information);
         for (SceneConfig.Layer layer : config.layers()) {
             editors.get(layer.kind).read(layer);
         }
@@ -990,6 +1011,13 @@ public final class MainActivity extends ScaledActivity {
         }
         config.validate();
         return config;
+    }
+
+    private void updateInformationControls(boolean separate) {
+        informationWindowCard.setVisibility(separate ? View.GONE : View.VISIBLE);
+        for (LayerEditor editor : editors.values()) {
+            editor.updateWindowControls(separate);
+        }
     }
 
     private void refreshPreview() {
@@ -1089,6 +1117,7 @@ public final class MainActivity extends ScaledActivity {
         edit.putBoolean(SceneService.KEY_BOOT, boot.isChecked());
         edit.putBoolean(KEY_UNRESTRICTED, unrestricted.isChecked());
         edit.putBoolean(KEY_DIRECT_CAR, directCar.isChecked());
+        informationPlacement.save(edit);
         for (LayerEditor editor : editors.values()) {
             editor.save(edit);
         }
@@ -1534,36 +1563,31 @@ public final class MainActivity extends ScaledActivity {
         }
     }
 
-    private final class LayerEditor {
-        final String key;
-        final Switch enabled;
-        final TextView[] displays = new TextView[2];
-        final TextView zValue;
-        final TextView zHint;
-        final TextView placementHead;
-        final LinearLayout placement;
-        final EditText x;
-        final EditText y;
-        final EditText w;
-        final EditText h;
-        final Switch plate;
-        final CaptionEditor caption;
-        final FontPicker font;
-        final SceneConfig.Layer defaults;
-        int display;
-        int z;
+    private Button stepper(String description, String text, Runnable change) {
+        Button button = Ui.button(this, text);
+        button.setTextSize(20);
+        button.setPadding(0, 0, 0, 0);
+        button.setContentDescription(description);
+        button.setOnClickListener(v -> change.run());
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(44)));
+        return button;
+    }
 
-        LayerEditor(LinearLayout parent, SceneConfig.Layer defaults) {
+    private final class QnxPlacement {
+        private final SceneConfig.Layer defaults;
+        private final String key;
+        private final TextView[] displays = new TextView[2];
+        private final TextView zValue;
+        private final TextView zHint;
+        private final TextView placementHead;
+        private final LinearLayout placement;
+        private int display;
+        private int z;
+
+        QnxPlacement(LinearLayout parent, SceneConfig.Layer defaults) {
             this.defaults = defaults;
-            editors.put(defaults.kind, this);
             key = defaults.id() + ".";
             SharedPreferences prefs = prefs();
-            LinearLayout card = card(parent, 0);
-            enabled = toggle(card, defaults.label(), prefs.getBoolean(key + "enabled", defaults.enabled));
-            enabled.setTextSize(20);
-            enabled.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            enabled.setPadding(0, 0, 0, 0);
-            enabled.setContentDescription(defaults.label() + ": включить");
             SceneConfig.Layer saved = new SceneConfig.Layer(defaults.kind);
             saved.display = parse(prefs.getString(key + "display", null), defaults.display);
             saved.z = parse(prefs.getString(key + "z", null), defaults.z);
@@ -1577,9 +1601,9 @@ public final class MainActivity extends ScaledActivity {
             placementHead = label(R.string.layer_display);
             placementHead.setClickable(true);
             placementHead.setPadding(0, dp(8), 0, dp(8));
-            card.addView(placementHead);
+            parent.addView(placementHead);
             placement = column();
-            card.addView(placement);
+            parent.addView(placement);
             placementHead.setOnClickListener(v -> paintPlacement(placement.getVisibility() != View.VISIBLE));
             LinearLayout segments = new LinearLayout(MainActivity.this);
             int[] names = {R.string.layer_display_1, R.string.layer_display_2};
@@ -1605,9 +1629,9 @@ public final class MainActivity extends ScaledActivity {
             zRow.addView(zTitle);
             zValue = Ui.heading(MainActivity.this, "", 18);
             zValue.setGravity(Gravity.CENTER);
-            zRow.addView(stepper("−", -1));
+            zRow.addView(placementStepper("−", -1));
             zRow.addView(zValue, new LinearLayout.LayoutParams(dp(64), -2));
-            zRow.addView(stepper("+", 1));
+            zRow.addView(placementStepper("+", 1));
             zHint = Ui.text(MainActivity.this, "", 13, Ui.TEXT_SECONDARY);
             zHint.setPadding(dp(12), 0, 0, 0);
             zRow.addView(zHint, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1615,7 +1639,107 @@ public final class MainActivity extends ScaledActivity {
             placement.addView(hint(getString(R.string.layer_port, defaults.port())));
             zValue.setText(String.valueOf(z));
             paintSegments();
-            paintPlacement(display != defaults.display || z != defaults.z);
+            paintPlacement(defaults.kind != SceneConfig.Kind.INFORMATION
+                    && (display != defaults.display || z != defaults.z));
+        }
+
+        /** Заголовок ката показывает текущие экран и z и в свёрнутом виде. */
+        private void paintPlacement(boolean expanded) {
+            setExpanded(placementHead, placement, getString(R.string.layer_placement, display, z), expanded);
+        }
+
+        /** Сегменты экрана и подсказка о штатных z именно на выбранном экране. */
+        private void paintSegments() {
+            for (int i = 0; i < displays.length; i++) {
+                Ui.setSegmentSelected(MainActivity.this, displays[i], display == i + 1);
+            }
+            paintPlacement(placement.getVisibility() == View.VISIBLE);
+            boolean single = SceneConfig.singleLayer(Vehicle.current());
+            zHint.setText(display == 2 ? single ? R.string.layer_z_hint_dpy2_single
+                            : R.string.layer_z_hint_dpy2
+                    : defaults.background ? R.string.layer_z_hint_dpy1_background
+                    : single ? R.string.layer_z_hint_dpy1_single
+                    : R.string.layer_z_hint_dpy1);
+        }
+
+        private Button placementStepper(String text, int delta) {
+            return stepper(defaults.label() + ": z " + text, text, () -> {
+                z = Math.max(-100, Math.min(100, z + delta));
+                zValue.setText(String.valueOf(z));
+                paintPlacement(true);
+                refreshPreview();
+            });
+        }
+
+        void reset() {
+            display = defaults.display;
+            z = defaults.z;
+            paintSegments();
+            zValue.setText(String.valueOf(z));
+        }
+
+        void read(SceneConfig.Layer layer) {
+            layer.display = display;
+            layer.z = z;
+        }
+
+        void save(SharedPreferences.Editor edit) {
+            edit.putString(key + "display", String.valueOf(display));
+            edit.putString(key + "z", String.valueOf(z));
+        }
+    }
+
+    private final class LayerEditor {
+        final String key;
+        final Switch enabled;
+        final QnxPlacement qnx;
+        final View individualPlacement;
+        final LinearLayout orderRow;
+        final TextView orderValue;
+        final EditText x;
+        final EditText y;
+        final EditText w;
+        final EditText h;
+        final Switch plate;
+        final CaptionEditor caption;
+        final FontPicker font;
+        final SceneConfig.Layer defaults;
+        int order;
+
+        LayerEditor(LinearLayout parent, SceneConfig.Layer defaults) {
+            this.defaults = defaults;
+            editors.put(defaults.kind, this);
+            key = defaults.id() + ".";
+            SharedPreferences prefs = prefs();
+            LinearLayout card = card(parent, 0);
+            enabled = toggle(card, defaults.label(), prefs.getBoolean(key + "enabled", defaults.enabled));
+            enabled.setTextSize(20);
+            enabled.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            enabled.setPadding(0, 0, 0, 0);
+            enabled.setContentDescription(defaults.label() + ": включить");
+            if (defaults.background) {
+                individualPlacement = null;
+                orderRow = null;
+                orderValue = null;
+                qnx = new QnxPlacement(card, defaults);
+            } else {
+                LinearLayout window = column();
+                individualPlacement = window;
+                card.addView(window);
+                qnx = new QnxPlacement(window, defaults);
+                order = parse(prefs.getString(key + "order", null),
+                        parse(prefs.getString(key + "z", null), defaults.order));
+                orderRow = new LinearLayout(MainActivity.this);
+                orderRow.setGravity(Gravity.CENTER_VERTICAL);
+                TextView orderTitle = Ui.text(MainActivity.this, R.string.info_order, 14, Ui.TEXT);
+                orderRow.addView(orderTitle, new LinearLayout.LayoutParams(0, -2, 1));
+                orderValue = Ui.heading(MainActivity.this, String.valueOf(order), 18);
+                orderValue.setGravity(Gravity.CENTER);
+                orderRow.addView(orderStepper("−", -1));
+                orderRow.addView(orderValue, new LinearLayout.LayoutParams(dp(64), -2));
+                orderRow.addView(orderStepper("+", 1));
+                card.addView(orderRow, margin(6));
+            }
 
             card.addView(label(R.string.layer_geometry));
             boolean splitCoords = !defaults.background
@@ -1683,6 +1807,21 @@ public final class MainActivity extends ScaledActivity {
             return button;
         }
 
+        private Button orderStepper(String text, int delta) {
+            return stepper(defaults.label() + ": " + getString(R.string.info_order) + " " + text, text, () -> {
+                order = Math.max(-100, Math.min(100, order + delta));
+                orderValue.setText(String.valueOf(order));
+                refreshPreview();
+            });
+        }
+
+        private void updateWindowControls(boolean separate) {
+            if (individualPlacement != null) {
+                individualPlacement.setVisibility(separate ? View.VISIBLE : View.GONE);
+                orderRow.setVisibility(separate ? View.GONE : View.VISIBLE);
+            }
+        }
+
         private void nudge(int dx, int dy) {
             int maxX = Math.max(0, SceneConfig.WIDTH - Math.max(1, num(w)));
             int maxY = Math.max(0, SceneConfig.HEIGHT - Math.max(1, num(h)));
@@ -1701,10 +1840,11 @@ public final class MainActivity extends ScaledActivity {
         /** Экран, z и геометрия — как при установке; включённость не меняется. */
         private void reset() {
             SceneConfig.Layer initial = new SceneConfig.Layer(defaults.kind);
-            display = initial.display;
-            z = initial.z;
-            paintSegments();
-            zValue.setText(String.valueOf(z));
+            qnx.reset();
+            order = initial.order;
+            if (orderValue != null) {
+                orderValue.setText(String.valueOf(order));
+            }
             setGeometry(initial);
         }
 
@@ -1733,40 +1873,6 @@ public final class MainActivity extends ScaledActivity {
             h.setText(String.valueOf(layer.h));
             syncing = false;
             refreshPreview();
-        }
-
-        /** Заголовок ката показывает текущие экран и z и в свёрнутом виде. */
-        private void paintPlacement(boolean expanded) {
-            setExpanded(placementHead, placement, getString(R.string.layer_placement, display, z), expanded);
-        }
-
-        /** Сегменты экрана и подсказка о штатных z именно на выбранном экране. */
-        private void paintSegments() {
-            for (int i = 0; i < displays.length; i++) {
-                Ui.setSegmentSelected(MainActivity.this, displays[i], display == i + 1);
-            }
-            paintPlacement(placement.getVisibility() == View.VISIBLE);
-            boolean single = SceneConfig.singleLayer(Vehicle.current());
-            zHint.setText(display == 2 ? single ? R.string.layer_z_hint_dpy2_single
-                            : R.string.layer_z_hint_dpy2
-                    : defaults.background ? R.string.layer_z_hint_dpy1_background
-                    : single ? R.string.layer_z_hint_dpy1_single
-                    : R.string.layer_z_hint_dpy1);
-        }
-
-        private Button stepper(String text, int delta) {
-            Button b = Ui.button(MainActivity.this, text);
-            b.setTextSize(20);
-            b.setPadding(0, 0, 0, 0);
-            b.setContentDescription(defaults.label() + ": z " + text);
-            b.setOnClickListener(v -> {
-                z = Math.max(-100, Math.min(100, z + delta));
-                zValue.setText(String.valueOf(z));
-                paintPlacement(true);
-                refreshPreview();
-            });
-            b.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(44)));
-            return b;
         }
 
         private EditText cell(LinearLayout row, String description, String title, String name, int value) {
@@ -1798,6 +1904,10 @@ public final class MainActivity extends ScaledActivity {
 
         void read(SceneConfig.Layer layer) {
             layer.enabled = enabled.isChecked();
+            qnx.read(layer);
+            if (orderValue != null) {
+                layer.order = order;
+            }
             if (font != null) {
                 caption.read(layer);
                 layer.plate = plate.isChecked();
@@ -1807,8 +1917,6 @@ public final class MainActivity extends ScaledActivity {
             if (!layer.enabled) {
                 return;
             }
-            layer.display = display;
-            layer.z = z;
             layer.x = number(x, layer.label() + ": x");
             layer.y = number(y, layer.label() + ": y");
             layer.w = number(w, layer.label() + ": ширина");
@@ -1817,8 +1925,10 @@ public final class MainActivity extends ScaledActivity {
 
         void save(SharedPreferences.Editor edit) {
             edit.putBoolean(key + "enabled", enabled.isChecked());
-            edit.putString(key + "display", String.valueOf(display));
-            edit.putString(key + "z", String.valueOf(z));
+            qnx.save(edit);
+            if (orderValue != null) {
+                edit.putString(key + "order", String.valueOf(order));
+            }
             edit.putString(key + "x", x.getText().toString());
             edit.putString(key + "y", y.getText().toString());
             edit.putString(key + "w", w.getText().toString());

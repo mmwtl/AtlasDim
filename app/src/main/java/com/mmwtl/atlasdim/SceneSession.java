@@ -13,10 +13,11 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Независимые окна gcp/1 (фон, часы, топливо) с общим запуском, остановкой и откатом при ошибке. */
+/** Окна фона, общей информации и отдельно вынесенных полей. */
 final class SceneSession {
     private static final String TAG = "AtlasDim";
     private static final Object SESSION_LOCK = new Object();
@@ -86,7 +87,7 @@ final class SceneSession {
             return false;
         }
         for (SceneConfig.Kind kind : SceneConfig.Kind.values()) {
-            if (!sameWindow(next.layer(kind), current.layer(kind))) {
+            if (!sameWindow(next.window(kind), current.window(kind))) {
                 return false;
             }
         }
@@ -134,11 +135,11 @@ final class SceneSession {
     }
 
     private static boolean sameWindow(SceneConfig.Layer a, SceneConfig.Layer b) {
-        if (a.enabled != b.enabled) {
-            return false;
+        if (a == null || !a.enabled) {
+            return b == null || !b.enabled;
         }
-        return !a.enabled || (a.display == b.display && a.z == b.z
-                && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
+        return b != null && b.enabled && a.display == b.display && a.z == b.z
+                && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
     }
 
     /** Закрывает окна; демоны на QNX остаются для следующей сессии. */
@@ -201,7 +202,7 @@ final class SceneSession {
                     try (QnxShell qnx = QnxShell.open(config.host, "root", config.password)) {
                         shell = qnx;
                         checkRunning();
-                        DimDaemon.prepare(context, qnx, layers(), this::state);
+                        DimDaemon.prepare(context, qnx, config.windows(), this::state);
                         fetchFont(qnx);
                     } finally {
                         shell = null;
@@ -211,14 +212,13 @@ final class SceneSession {
                 openLinks(false);
             }
             live = true;
-            updateTelemetry(managed);
             while (running) {
                 SceneConfig next = pending;
                 if (next != null) {
                     pending = null;
                     apply(next);
-                    updateTelemetry(managed);
                 }
+                updateTelemetry(managed);
                 StringBuilder text = new StringBuilder("Отправлено: ");
                 for (Link link : links) {
                     if (text.length() > 12) {
@@ -281,14 +281,14 @@ final class SceneSession {
     /** Поток сессии: telnet только ради новых окон, неизменные окна не закрываются. */
     private void apply(SceneConfig next) throws IOException, InterruptedException {
         for (Link link : links) {
-            if (!sameWindow(next.layer(link.layer.kind), link.layer)) {
+            if (!sameWindow(next.window(link.layer.kind), link.layer)) {
                 links.remove(link);
                 link.finish();
             }
         }
         config = next;
         List<SceneConfig.Layer> added = new ArrayList<>();
-        for (SceneConfig.Layer layer : layers()) {
+        for (SceneConfig.Layer layer : config.windows()) {
             if (layer.enabled && !hasLink(layer.kind)) {
                 added.add(layer);
             }
@@ -299,7 +299,7 @@ final class SceneSession {
             shell = qnx;
             checkRunning();
             // Демоны открытых окон совпадают по командной строке и остаются работать.
-            DimDaemon.prepare(context, qnx, layers(), this::state);
+            DimDaemon.prepare(context, qnx, config.windows(), this::state);
             fetchFont(qnx);
         } finally {
             shell = null;
@@ -324,7 +324,7 @@ final class SceneSession {
 
     /** reusing — демоны могли пропасть (перезагрузка QNX): отказ в подключении не ждём. */
     private void openLinks(boolean reusing) throws IOException, InterruptedException {
-        for (SceneConfig.Layer layer : layers()) {
+        for (SceneConfig.Layer layer : config.windows()) {
             if (layer.enabled) {
                 Link link = new Link(layer);
                 links.add(link);
@@ -345,10 +345,6 @@ final class SceneSession {
         links.clear();
     }
 
-    private SceneConfig.Layer[] layers() {
-        return config.layers();
-    }
-
     private void state(String text) {
         listener.onState(text);
     }
@@ -359,7 +355,8 @@ final class SceneSession {
         private OutputStream out;
         private Bitmap bitmap;
         private byte[] rgba;
-        private String shown;
+        private SceneConfig.Layer[] fields;
+        private String[] shown;
         private SceneConfig drawn;
         private int sequence;
         private volatile int frames;
@@ -463,16 +460,26 @@ final class SceneSession {
         }
 
         void tick(SceneConfig config) throws IOException {
-            SceneConfig.Layer currentLayer = config.layer(layer.kind);
-            String text = layer.kind.telemetry()
-                    ? telemetry(config.host).value(layer.kind) : SceneRenderer.text(config, currentLayer);
-            String content = layer.background ? "background" : text;
-            if (!content.equals(shown) || config != drawn) {
+            boolean changed = config != drawn;
+            if (changed) {
+                fields = layer.kind == SceneConfig.Kind.INFORMATION ? config.commonFields()
+                        : new SceneConfig.Layer[] {config.layer(layer.kind)};
+            }
+            QnxTelemetry.Sample sample = telemetry(config.host);
+            String[] text = new String[fields.length];
+            for (int i = 0; i < fields.length; i++) {
+                SceneConfig.Layer field = fields[i];
+                text[i] = field.kind.telemetry() ? sample.value(field.kind) : SceneRenderer.text(config, field);
+            }
+            if (changed || !Arrays.equals(text, shown)) {
                 bitmap.eraseColor(Color.TRANSPARENT);
-                SceneRenderer.draw(new Canvas(bitmap), config, currentLayer, text);
+                Canvas canvas = new Canvas(bitmap);
+                for (int i = 0; i < fields.length; i++) {
+                    SceneRenderer.drawAt(canvas, config, fields[i], text[i], layer.x, layer.y);
+                }
                 bitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgba));
                 send(Gcp.T_FRAME, Gcp.FRAME_LAST, Gcp.frame(rgba, layer.w, layer.h));
-                shown = content;
+                shown = text;
                 drawn = config;
                 frames++;
             } else {

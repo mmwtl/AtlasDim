@@ -90,6 +90,15 @@ final class SceneRenderer {
         }
     }
 
+    static void drawAt(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text,
+            int originX, int originY) {
+        canvas.save();
+        canvas.translate(layer.x - originX, layer.y - originY);
+        canvas.clipRect(0, 0, layer.w, layer.h);
+        draw(canvas, config, layer, text);
+        canvas.restore();
+    }
+
     static void draw(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         if (layer.background) {

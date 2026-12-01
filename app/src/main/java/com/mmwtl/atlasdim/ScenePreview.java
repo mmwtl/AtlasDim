@@ -8,6 +8,9 @@ import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
 
+import java.util.Arrays;
+import java.util.Comparator;
+
 /**
  * Схема только наших окон; аппаратную композицию штатного Kanzi не имитирует.
  * С {@link EditListener} окна можно выбирать, перетаскивать и тянуть за угол.
@@ -124,8 +127,11 @@ final class ScenePreview extends View {
     /** Порядок снизу вверх: z сравнивается только внутри дисплея; dpy-1 физически поверх dpy-2. */
     private SceneConfig.Layer[] order() {
         SceneConfig.Layer[] order = config.layers();
-        java.util.Arrays.sort(order, (a, b) -> a.display != b.display
-                ? Integer.compare(rank(a.display), rank(b.display)) : Integer.compare(a.z, b.z));
+        Arrays.sort(order, Comparator
+                .comparingInt((SceneConfig.Layer layer) -> rank(config.placementFor(layer).display))
+                .thenComparingInt(layer -> config.placementFor(layer).z)
+                .thenComparingInt(layer -> config.placementFor(layer).kind.ordinal())
+                .thenComparingInt(layer -> layer.order));
         return order;
     }
 
@@ -141,11 +147,7 @@ final class ScenePreview extends View {
         if (!here(layer)) {
             return;
         }
-        canvas.save();
-        canvas.translate(layer.x, layer.y);
-        canvas.clipRect(0, 0, layer.w, layer.h);
-        SceneRenderer.draw(canvas, config, layer, SceneRenderer.text(config, layer));
-        canvas.restore();
+        SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.text(config, layer), 0, 0);
     }
 
     private void drawFrame(Canvas canvas, SceneConfig.Layer layer, boolean selected) {

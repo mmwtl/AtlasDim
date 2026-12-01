@@ -91,7 +91,7 @@ final class Diagnostics {
                 .append('\n')
                 .append("Состояние: ").append(app.state).append('\n');
         if (app.config != null) {
-            for (SceneConfig.Layer layer : app.config.layers()) {
+            for (SceneConfig.Layer layer : app.config.windows()) {
                 body.append(layer.label()).append(": ")
                         .append(layer.enabled ? "вкл" : "выкл")
                         .append(", dpy-").append(layer.display).append(" z=").append(layer.z)
@@ -177,7 +177,7 @@ final class Diagnostics {
             ourPids.add(process[0]);
         }
         if (app.config != null) {
-            for (SceneConfig.Layer layer : app.config.layers()) {
+            for (SceneConfig.Layer layer : app.config.windows()) {
                 if (!layer.enabled) {
                     continue;
                 }

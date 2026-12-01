@@ -6,6 +6,11 @@
     <string name="tab_info">Информация</string>
     <string name="tab_system">Система</string>
     <string name="info_fields">Показания</string>
+    <string name="info_common_window">Общее окно информации</string>
+    <string name="info_windows_title">Вывод информации</string>
+    <string name="info_separate_windows">Отдельный экран и слой для каждого поля</string>
+    <string name="info_separate_windows_hint">Откройте «Информация», чтобы задать экран и z отдельно для каждого поля. По умолчанию поля рисуются в одном окне.</string>
+    <string name="info_order">Порядок наложения</string>
     <string name="info_enabled">%1$s · вкл.</string>
     <string name="info_disabled">%1$s · выкл.</string>
     <string name="telemetry_style">Оформление</string>
@@ -177,7 +182,7 @@
     <string name="link_password">Пароль root</string>
     <string name="link_password_built">из сборки</string>
     <string name="link_password_missing">не задан</string>
-    <string name="link_ports_hint">TCP-порт каждого окна указан в его настройках «Экран QNX и слой».</string>
+    <string name="link_ports_hint">TCP-порты указаны в настройках экрана и слоя общих и отдельных окон.</string>
 
     <string name="limits_title">Ограничения</string>
     <string name="limits_off">Снять ограничения экранов и z</string>
