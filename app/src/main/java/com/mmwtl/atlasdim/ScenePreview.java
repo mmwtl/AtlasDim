@@ -17,7 +17,6 @@ final class ScenePreview extends View {
     static final int BACKGROUND_COLOR = 0xff38bdf8;
     static final int FUEL_COLOR = 0xffa78bfa;
     static final int TEMP_COLOR = 0xff4ade80;
-    static final int TELEMETRY_COLOR = 0xfff472b6;
     private static final int SNAP = 4;
     private static final int EDGE = 16;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -53,10 +52,16 @@ final class ScenePreview extends View {
     }
 
     static int color(SceneConfig.Kind kind) {
-        return kind == SceneConfig.Kind.CLOCK ? CLOCK_COLOR
-                : kind == SceneConfig.Kind.FUEL ? FUEL_COLOR
-                : kind == SceneConfig.Kind.TEMP ? TEMP_COLOR
-                : kind == SceneConfig.Kind.TELEMETRY ? TELEMETRY_COLOR : BACKGROUND_COLOR;
+        switch (kind) {
+            case CLOCK: return CLOCK_COLOR;
+            case FUEL: return FUEL_COLOR;
+            case TEMP: return TEMP_COLOR;
+            case GEAR: return 0xfff472b6;
+            case COOLANT: return 0xff2dd4bf;
+            case OIL: return 0xfffb923c;
+            case BATTERY: return 0xffa3e635;
+            default: return BACKGROUND_COLOR;
+        }
     }
 
     void update(SceneConfig config, boolean valid) {

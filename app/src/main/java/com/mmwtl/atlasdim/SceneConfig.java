@@ -3,6 +3,8 @@ package com.mmwtl.atlasdim;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.EnumMap;
+
 /** Настройки одной композиции. При запуске сессия получает отдельную копию. */
 final class SceneConfig {
     static final int WIDTH = 1920;
@@ -17,8 +19,8 @@ final class SceneConfig {
     final Layer clock;
     final Layer fuel;
     final Layer temp;
-    final Layer telemetry;
     final Layer background;
+    private final EnumMap<Kind, Layer> layers = new EnumMap<>(Kind.class);
     /** Датчики напрямую через ECarX API, без GInputBridge (эксперимент). */
     boolean directCar;
     /** Без проверок под модель (лампы, слои приборки): только для экспериментов. */
@@ -65,7 +67,33 @@ final class SceneConfig {
     int tempFont = ClusterFont.SYSTEM;
     String tempFontFile = "";
 
-    enum Kind { CLOCK, FUEL, TEMP, BACKGROUND, TELEMETRY }
+    enum Kind {
+        BACKGROUND("background", "Фон", 50211),
+        CLOCK("clock", "Часы", 50210),
+        FUEL("fuel", "Топливо", 50212),
+        TEMP("temp", "Температура", 50213),
+        GEAR("gear", "Передача", 50214),
+        COOLANT("coolant", "ОЖ", 50215),
+        OIL("oil", "Масло", 50216),
+        BATTERY("battery", "АКБ", 50217);
+
+        final String id;
+        final String label;
+        final int port;
+
+        Kind(String id, String label, int port) {
+            this.id = id;
+            this.label = label;
+            this.port = port;
+        }
+
+        boolean telemetry() {
+            return ordinal() >= GEAR.ordinal();
+        }
+    }
+
+    static final Kind[] TELEMETRY = {Kind.GEAR, Kind.COOLANT, Kind.OIL, Kind.BATTERY};
+    static final String OLD_TELEMETRY = "telemetry";
 
     /**
      * На Ситирее (G426_J1) приборы и фон — одно окно на dpy-2 с z=3, фон под приборами
@@ -91,6 +119,10 @@ final class SceneConfig {
         int y;
         int w;
         int h;
+        boolean plate;
+        boolean caption = true;
+        int font = ClusterFont.SYSTEM;
+        String fontFile = "";
 
         // Умолчания при установке — раскладка, проверенная на ГУ: часы в левом нижнем углу
         // приборов, фон выключен. Место топлива на ГУ ещё не проверено — выключено.
@@ -114,27 +146,24 @@ final class SceneConfig {
             y = background ? 0 : 482;
             w = background ? WIDTH : kind == Kind.CLOCK ? 100 : kind == Kind.TEMP ? 200 : 300;
             h = background ? HEIGHT : 50;
-            if (kind == Kind.TELEMETRY) {
-                w = 560;
-                x = (WIDTH - w) / 2;
+            if (kind.telemetry()) {
+                w = 140;
+                x = (WIDTH - w * TELEMETRY.length) / 2 + w * (kind.ordinal() - Kind.GEAR.ordinal());
                 z = single ? top + 1 : CLUSTER_Z + 2;
             }
         }
 
         // 4921x занят ANHUD (его демон слушает 49210) — берём 5021x.
         int port() {
-            return background ? 50211 : kind == Kind.CLOCK ? 50210
-                    : kind == Kind.TEMP ? 50213 : kind == Kind.TELEMETRY ? 50214 : 50212;
+            return kind.port;
         }
 
         String id() {
-            return background ? "background" : kind == Kind.CLOCK ? "clock"
-                    : kind == Kind.TEMP ? "temp" : kind == Kind.TELEMETRY ? "telemetry" : "fuel";
+            return kind.id;
         }
 
         String label() {
-            return background ? "Фон" : kind == Kind.CLOCK ? "Часы"
-                    : kind == Kind.TEMP ? "Температура" : kind == Kind.TELEMETRY ? "Авто" : "Топливо";
+            return kind.label;
         }
 
         void copyFrom(Layer other) {
@@ -145,6 +174,15 @@ final class SceneConfig {
             y = other.y;
             w = other.w;
             h = other.h;
+            plate = other.plate;
+            caption = other.caption;
+            font = other.font;
+            fontFile = other.fontFile;
+        }
+
+        boolean overlaps(Layer other) {
+            return x < other.x + other.w && other.x < x + w
+                    && y < other.y + other.h && other.y < y + h;
         }
 
         void validate(boolean unrestricted) {
@@ -187,8 +225,12 @@ final class SceneConfig {
         }
 
         JSONObject toJson() throws JSONException {
-            return new JSONObject().put("enabled", enabled).put("display", display).put("z", z)
+            JSONObject json = new JSONObject().put("enabled", enabled).put("display", display).put("z", z)
                     .put("x", x).put("y", y).put("w", w).put("h", h);
+            if (kind.telemetry()) {
+                json.put("plate", plate).put("caption", caption).put("font", font).put("fontFile", fontFile);
+            }
+            return json;
         }
 
         void fromJson(JSONObject json) {
@@ -199,6 +241,10 @@ final class SceneConfig {
             y = json.optInt("y", y);
             w = json.optInt("w", w);
             h = json.optInt("h", h);
+            plate = json.optBoolean("plate", plate);
+            caption = json.optBoolean("caption", caption);
+            font = json.optInt("font", font);
+            fontFile = json.optString("fontFile", fontFile);
         }
     }
 
@@ -208,11 +254,13 @@ final class SceneConfig {
 
     SceneConfig(String vehicle) {
         this.vehicle = Vehicle.valid(vehicle);
-        clock = new Layer(Kind.CLOCK, this.vehicle);
-        fuel = new Layer(Kind.FUEL, this.vehicle);
-        temp = new Layer(Kind.TEMP, this.vehicle);
-        telemetry = new Layer(Kind.TELEMETRY, this.vehicle);
-        background = new Layer(Kind.BACKGROUND, this.vehicle);
+        for (Kind kind : Kind.values()) {
+            layers.put(kind, new Layer(kind, this.vehicle));
+        }
+        clock = layer(Kind.CLOCK);
+        fuel = layer(Kind.FUEL);
+        temp = layer(Kind.TEMP);
+        background = layer(Kind.BACKGROUND);
     }
 
     SceneConfig(SceneConfig other) {
@@ -255,17 +303,40 @@ final class SceneConfig {
     }
 
     Layer layer(Kind kind) {
-        return kind == Kind.CLOCK ? clock : kind == Kind.FUEL ? fuel
-                : kind == Kind.TEMP ? temp : kind == Kind.TELEMETRY ? telemetry : background;
+        return layers.get(kind);
     }
 
     /** Снизу вверх по порядку запуска: фон первым, затем окна поверх него. */
     Layer[] layers() {
-        return new Layer[] {background, clock, fuel, temp, telemetry};
+        return layers.values().toArray(new Layer[0]);
     }
 
     boolean anyEnabled() {
-        return clock.enabled || fuel.enabled || temp.enabled || background.enabled || telemetry.enabled;
+        return clock.enabled || fuel.enabled || temp.enabled || background.enabled || telemetryEnabled();
+    }
+
+    boolean telemetryEnabled() {
+        for (Kind kind : TELEMETRY) {
+            if (layer(kind).enabled) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Перенос прямоугольника прежнего окна «Авто» в четыре непересекающихся поля. */
+    void splitTelemetry(JSONObject old) {
+        Layer legacy = new Layer(Kind.GEAR, vehicle);
+        legacy.w *= TELEMETRY.length;
+        legacy.fromJson(old);
+        int width = Math.max(TELEMETRY.length, Math.min(WIDTH, legacy.w));
+        int left = Math.max(0, Math.min(WIDTH - width, legacy.x));
+        for (int i = 0; i < TELEMETRY.length; i++) {
+            Layer field = layer(TELEMETRY[i]);
+            field.copyFrom(legacy);
+            field.x = left + width * i / TELEMETRY.length;
+            field.w = left + width * (i + 1) / TELEMETRY.length - field.x;
+        }
     }
 
     void validate() {
@@ -277,9 +348,12 @@ final class SceneConfig {
             for (int j = i + 1; j < layers.length; j++) {
                 Layer a = layers[i];
                 Layer b = layers[j];
-                if (a.enabled && b.enabled && a.display == b.display && a.z == b.z) {
-                    throw new IllegalArgumentException(a.label() + " и " + b.label()
-                            + ": у окон на одном дисплее должны различаться z");
+                if (a.enabled && b.enabled && a.display == b.display && a.z == b.z
+                        && (!a.kind.telemetry() || !b.kind.telemetry() || a.overlaps(b))) {
+                    String hint = a.kind.telemetry() && b.kind.telemetry()
+                            ? "выберите разные z или разведите поля по экрану"
+                            : "у окон на одном дисплее должны различаться z";
+                    throw new IllegalArgumentException(a.label() + " и " + b.label() + ": " + hint);
                 }
             }
         }
@@ -383,6 +457,10 @@ final class SceneConfig {
         config.tempFontFile = json.optString("tempFontFile", config.tempFontFile);
         config.unrestricted = json.optBoolean("unrestricted", config.unrestricted);
         config.directCar = json.optBoolean("directCar", config.directCar);
+        JSONObject oldTelemetry = json.optJSONObject(OLD_TELEMETRY);
+        if (oldTelemetry != null) {
+            config.splitTelemetry(oldTelemetry);
+        }
         for (Layer layer : config.layers()) {
             JSONObject item = json.optJSONObject(layer.id());
             if (item != null) {
@@ -399,7 +477,9 @@ final class SceneConfig {
         allowPlacement(config.clock);
         allowPlacement(config.fuel);
         allowPlacement(config.temp);
-        allowPlacement(config.telemetry);
+        for (Kind kind : TELEMETRY) {
+            allowPlacement(config.layer(kind));
+        }
         return config;
     }
 }

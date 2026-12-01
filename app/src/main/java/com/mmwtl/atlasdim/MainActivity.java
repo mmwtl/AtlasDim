@@ -46,6 +46,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -69,16 +70,14 @@ public final class MainActivity extends ScaledActivity {
     private static final int PICK_SETTINGS = 5;
     private static final int[] SWATCHES = {0xff10243a, 0xff000000, 0xff1b1f27, 0xff0f2a2a,
             0xff2a1838, 0xff3a1414, 0xff1a2f14, 0xff2b2b2b};
-    private static final SceneConfig.Kind[] KINDS = {SceneConfig.Kind.CLOCK,
-            SceneConfig.Kind.FUEL, SceneConfig.Kind.TEMP, SceneConfig.Kind.BACKGROUND};
-    private static final int TAB_TELEMETRY = 5;
-    private static final int TAB_SYSTEM = 4;
+    private static final int TAB_BACKGROUND = 0;
+    private static final int TAB_INFO = 1;
+    private static final int TAB_SYSTEM = 2;
     private static final int KEEP_REPORTS = 20;
     private static final String KEY_UNRESTRICTED = "unrestricted";
     private static final String KEY_DIRECT_CAR = "directCar";
     private static final String STATE_DIRTY = "dirty";
-    private static final int[] TAB_LABELS = {R.string.tab_clock, R.string.tab_fuel,
-            R.string.tab_temp, R.string.tab_background, R.string.tab_system, R.string.tab_telemetry};
+    private static final int[] TAB_LABELS = {R.string.tab_background, R.string.tab_info, R.string.tab_system};
     private boolean ready;
     private boolean syncing;
     private boolean dirty;
@@ -99,11 +98,11 @@ public final class MainActivity extends ScaledActivity {
     private TextView backgroundLocked;
     private Button diagButton;
     private TextView diagStatus;
-    private LayerEditor clock;
-    private LayerEditor fuel;
-    private LayerEditor temp;
-    private LayerEditor telemetry;
     private LayerEditor background;
+    private final EnumMap<SceneConfig.Kind, LayerEditor> editors = new EnumMap<>(SceneConfig.Kind.class);
+    private final EnumMap<SceneConfig.Kind, LinearLayout> infoPanels = new EnumMap<>(SceneConfig.Kind.class);
+    private final EnumMap<SceneConfig.Kind, TextView> infoSelectors = new EnumMap<>(SceneConfig.Kind.class);
+    private SceneConfig.Kind selectedField = SceneConfig.Kind.CLOCK;
     private final List<TextView> tabs = new ArrayList<>();
     private final List<View> panels = new ArrayList<>();
     private Switch seconds;
@@ -145,6 +144,7 @@ public final class MainActivity extends ScaledActivity {
         ClusterFont.init(this);
         UserFonts.init(this);
         SharedPreferences prefs = prefs();
+        SettingsBackup.migrateTelemetry(prefs);
         fill = prefs.getString("fill", Backgrounds.ASSET + "c02-neon-horizon.webp");
 
         LinearLayout root = column();
@@ -158,19 +158,29 @@ public final class MainActivity extends ScaledActivity {
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        buildClockTab(page(content));
-        buildFuelTab(page(content));
-        buildTempTab(page(content));
         buildBackgroundTab(page(content));
+        buildInfoTab(page(content));
         buildSystemTab(page(content));
-        buildTelemetryTab(page(content));
         root.addView(buildActions());
         setContentView(root);
         Ui.applySystemBarInsets(root);
 
         ready = true;
         rebuildFills();
-        showTab(prefs.getInt("tab", 0));
+        int legacyTab = prefs.getInt("tab", 0);
+        SceneConfig.Kind initialField = legacyTab == 1 ? SceneConfig.Kind.FUEL
+                : legacyTab == 2 ? SceneConfig.Kind.TEMP
+                : legacyTab == 5 ? SceneConfig.Kind.GEAR : SceneConfig.Kind.CLOCK;
+        String savedField = prefs.getString("infoField", initialField.id);
+        for (SceneConfig.Kind kind : infoPanels.keySet()) {
+            if (kind.id.equals(savedField)) {
+                selectedField = kind;
+                break;
+            }
+        }
+        paintInfoSelection();
+        showTab(prefs.getInt("mainTab", legacyTab == 3 ? TAB_BACKGROUND
+                : legacyTab == 4 ? TAB_SYSTEM : TAB_INFO));
         refreshPreview();
         dirty = savedInstanceState != null && savedInstanceState.getBoolean(STATE_DIRTY, false)
                 && SceneService.isActive(this);
@@ -270,14 +280,7 @@ public final class MainActivity extends ScaledActivity {
     private View buildStage() {
         LinearLayout box = column();
         Ui.topMargin(box, 12);
-        LinearLayout head = new LinearLayout(this);
-        head.addView(Ui.text(this, R.string.preview_title, 13, Ui.TEXT_SECONDARY),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        for (SceneConfig.Kind kind : KINDS) {
-            head.addView(legend(kind));
-        }
-        head.addView(legend(SceneConfig.Kind.TELEMETRY));
-        box.addView(head);
+        box.addView(Ui.text(this, R.string.preview_title, 13, Ui.TEXT_SECONDARY));
         preview = new ScenePreview(this);
         box.addView(rounded(preview), margin(8));
         previewStatus = Ui.text(this, "", 13, Ui.TEXT_SECONDARY);
@@ -285,21 +288,55 @@ public final class MainActivity extends ScaledActivity {
         box.addView(previewStatus, margin(6));
         preview.setEditListener(new ScenePreview.EditListener() {
             @Override public void onSelect(SceneConfig.Kind kind) {
-                showTab(kind == SceneConfig.Kind.TELEMETRY
-                        ? TAB_TELEMETRY : Arrays.asList(KINDS).indexOf(kind));
+                if (kind == SceneConfig.Kind.BACKGROUND) {
+                    showTab(TAB_BACKGROUND);
+                } else {
+                    selectField(kind);
+                    showTab(TAB_INFO);
+                }
             }
 
             @Override public void onMoved(SceneConfig.Layer layer, boolean done) {
-                editor(layer.kind).setGeometry(layer);
+                editors.get(layer.kind).setGeometry(layer);
             }
         });
         stage = box;
         return box;
     }
 
+    private void buildInfoTab(LinearLayout page) {
+        LinearLayout fields = card(page, R.string.info_fields);
+        addFieldSelectors(fields, SceneConfig.Kind.CLOCK, SceneConfig.Kind.FUEL, SceneConfig.Kind.TEMP);
+        addFieldSelectors(fields, SceneConfig.TELEMETRY);
+        buildClockTab(infoPanel(page, SceneConfig.Kind.CLOCK));
+        buildFuelTab(infoPanel(page, SceneConfig.Kind.FUEL));
+        buildTempTab(infoPanel(page, SceneConfig.Kind.TEMP));
+        for (SceneConfig.Kind kind : SceneConfig.TELEMETRY) {
+            new LayerEditor(infoPanel(page, kind), previewConfig.layer(kind));
+        }
+    }
+
+    private void addFieldSelectors(LinearLayout parent, SceneConfig.Kind... kinds) {
+        LinearLayout row = new LinearLayout(this);
+        for (SceneConfig.Kind kind : kinds) {
+            TextView selector = Ui.segment(this, kind.label);
+            selector.setOnClickListener(v -> selectField(kind));
+            Ui.addSegment(row, selector);
+            infoSelectors.put(kind, selector);
+        }
+        parent.addView(row, margin(8));
+    }
+
+    private LinearLayout infoPanel(LinearLayout page, SceneConfig.Kind kind) {
+        LinearLayout panel = column();
+        page.addView(panel);
+        infoPanels.put(kind, panel);
+        return panel;
+    }
+
     private void buildClockTab(LinearLayout page) {
         SharedPreferences prefs = prefs();
-        clock = new LayerEditor(page, previewConfig.clock);
+        new LayerEditor(page, previewConfig.clock);
         LinearLayout look = card(page, R.string.clock_look_title);
         seconds = toggle(look, R.string.clock_seconds, prefs.getBoolean("seconds", false));
         plate = toggle(look, R.string.digits_plate, prefs.getBoolean("plate", false));
@@ -309,7 +346,7 @@ public final class MainActivity extends ScaledActivity {
 
     private void buildFuelTab(LinearLayout page) {
         SharedPreferences prefs = prefs();
-        fuel = new LayerEditor(page, previewConfig.fuel);
+        new LayerEditor(page, previewConfig.fuel);
         LinearLayout shown = card(page, R.string.fuel_shown_title);
         fuelLiters = toggle(shown, R.string.fuel_liters, prefs.getBoolean("fuel.liters", true));
         fuelFree = toggle(shown, R.string.fuel_free, prefs.getBoolean("fuel.free", true));
@@ -369,7 +406,7 @@ public final class MainActivity extends ScaledActivity {
 
     private void buildTempTab(LinearLayout page) {
         SharedPreferences prefs = prefs();
-        temp = new LayerEditor(page, previewConfig.temp);
+        new LayerEditor(page, previewConfig.temp);
         LinearLayout shown = card(page, R.string.fuel_shown_title);
         tempCabin = toggle(shown, R.string.temp_cabin, prefs.getBoolean("temp.cabin", true));
         tempOutside = toggle(shown, R.string.temp_outside, prefs.getBoolean("temp.outside", false));
@@ -378,11 +415,6 @@ public final class MainActivity extends ScaledActivity {
         tempFont = new FontPicker(shown, prefs.getInt("temp.font", ClusterFont.SYSTEM),
                 prefs.getString("temp.fontFile", ""));
         shown.addView(hint(R.string.temp_hint));
-    }
-
-    private void buildTelemetryTab(LinearLayout page) {
-        telemetry = new LayerEditor(page, previewConfig.telemetry);
-        page.addView(hint(R.string.telemetry_hint));
     }
 
     private void buildBackgroundTab(LinearLayout page) {
@@ -587,8 +619,8 @@ public final class MainActivity extends ScaledActivity {
         }
         saveConfig();
         SharedPreferences.Editor edit = prefs().edit();
-        for (SceneConfig.Kind kind : KINDS) {
-            String key = previewConfig.layer(kind).id() + ".";
+        for (SceneConfig.Kind kind : SceneConfig.Kind.values()) {
+            String key = kind.id + ".";
             edit.remove(key + "display").remove(key + "z");
         }
         edit.commit();
@@ -849,10 +881,32 @@ public final class MainActivity extends ScaledActivity {
 
     // ---- Состояние ----
 
-    private LayerEditor editor(SceneConfig.Kind kind) {
-        return kind == SceneConfig.Kind.CLOCK ? clock : kind == SceneConfig.Kind.FUEL ? fuel
-                : kind == SceneConfig.Kind.TEMP ? temp
-                : kind == SceneConfig.Kind.TELEMETRY ? telemetry : background;
+    private void selectField(SceneConfig.Kind kind) {
+        selectedField = kind;
+        paintInfoSelection();
+        preview.select(kind);
+        prefs().edit().putString("infoField", kind.id).apply();
+    }
+
+    private void paintInfoSelection() {
+        for (SceneConfig.Kind kind : infoPanels.keySet()) {
+            boolean selected = kind == selectedField;
+            infoPanels.get(kind).setVisibility(selected ? View.VISIBLE : View.GONE);
+            Ui.setSegmentSelected(this, infoSelectors.get(kind), selected);
+        }
+        paintInfoIndicators();
+    }
+
+    private void paintInfoIndicators() {
+        for (SceneConfig.Kind kind : infoSelectors.keySet()) {
+            TextView selector = infoSelectors.get(kind);
+            boolean enabled = editors.get(kind).enabled.isChecked();
+            selector.setCompoundDrawablePadding(dp(6));
+            selector.setCompoundDrawablesRelative(
+                    dot(enabled ? ScenePreview.color(kind) : Ui.TEXT_SECONDARY), null, null, null);
+            selector.setContentDescription(getString(enabled ? R.string.info_enabled : R.string.info_disabled,
+                    kind.label));
+        }
     }
 
     private void showTab(int index) {
@@ -862,13 +916,11 @@ public final class MainActivity extends ScaledActivity {
             panels.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
         stage.setVisibility(index == TAB_SYSTEM ? View.GONE : View.VISIBLE);
-        if (index == TAB_TELEMETRY) {
-            preview.select(SceneConfig.Kind.TELEMETRY);
-        } else if (index < TAB_SYSTEM) {
-            preview.select(KINDS[index]);
+        if (index != TAB_SYSTEM) {
+            preview.select(index == TAB_INFO ? selectedField : SceneConfig.Kind.BACKGROUND);
         }
         scroll.scrollTo(0, 0);
-        prefs().edit().putInt("tab", index).apply();
+        prefs().edit().putInt("mainTab", index).apply();
     }
 
     /** На G426_J1 фон закрывает всю приборку: выключен, пока ограничения не сняты. */
@@ -896,17 +948,15 @@ public final class MainActivity extends ScaledActivity {
         config.host = host.getText().toString().trim();
         String typed = password.getText().toString();
         config.password = typed.isEmpty() ? BuildConfig.QNX_PASSWORD : typed;
-        clock.read(config.clock);
-        fuel.read(config.fuel);
-        temp.read(config.temp);
-        telemetry.read(config.telemetry);
+        for (SceneConfig.Layer layer : config.layers()) {
+            editors.get(layer.kind).read(layer);
+        }
         config.tempCabin = tempCabin.isChecked();
         config.tempOutside = tempOutside.isChecked();
         config.tempIcons = tempIcons.isChecked();
         config.tempPlate = tempPlate.isChecked();
         config.tempFont = tempFont.font;
         config.tempFontFile = tempFont.file;
-        background.read(config.background);
         config.fuelLiters = fuelLiters.isChecked();
         config.fuelFree = fuelFree.isChecked();
         config.fuelPlate = fuelPlate.isChecked();
@@ -951,9 +1001,7 @@ public final class MainActivity extends ScaledActivity {
         try {
             previewConfig = readConfig();
             saveConfig(); // Корректный черновик (позиция после перетаскивания) не теряется.
-            previewStatus.setText(getString(R.string.preview_hint, summary(previewConfig.clock),
-                    summary(previewConfig.fuel), summary(previewConfig.temp),
-                    summary(previewConfig.background), summary(previewConfig.telemetry)));
+            previewStatus.setText(R.string.preview_hint);
             previewStatus.setTextColor(Ui.TEXT_SECONDARY);
         } catch (IllegalArgumentException e) {
             valid = false;
@@ -961,18 +1009,12 @@ public final class MainActivity extends ScaledActivity {
             previewStatus.setTextColor(Ui.ERROR);
         }
         preview.update(previewConfig, valid);
-        clockFont.paint();
-        fuelFont.paint();
-        tempFont.paint();
+        paintInfoIndicators();
+        paintFonts();
         if (SceneService.isActive(this) && !dirty) {
             dirty = true;
             setPill(getString(R.string.pill_dirty), PENDING);
         }
-    }
-
-    private String summary(SceneConfig.Layer layer) {
-        return layer.enabled ? getString(R.string.layer_on, layer.label(), layer.display, layer.z)
-                : getString(R.string.layer_off, layer.label());
     }
 
     private void showScene() {
@@ -1013,9 +1055,7 @@ public final class MainActivity extends ScaledActivity {
     private void onSceneState(String state) {
         status.setText(state);
         // Шрифт приборки мог только что загрузиться с QNX.
-        clockFont.paint();
-        fuelFont.paint();
-        tempFont.paint();
+        paintFonts();
         boolean failed = state.startsWith("Ошибка") || state.contains("потеряна");
         status.setTextColor(failed ? Ui.ERROR : Ui.TEXT_SECONDARY);
         if (dirty) {
@@ -1048,17 +1088,15 @@ public final class MainActivity extends ScaledActivity {
         edit.putBoolean(SceneService.KEY_BOOT, boot.isChecked());
         edit.putBoolean(KEY_UNRESTRICTED, unrestricted.isChecked());
         edit.putBoolean(KEY_DIRECT_CAR, directCar.isChecked());
-        clock.save(edit);
-        fuel.save(edit);
-        temp.save(edit);
-        telemetry.save(edit);
+        for (LayerEditor editor : editors.values()) {
+            editor.save(edit);
+        }
         edit.putBoolean("temp.cabin", tempCabin.isChecked())
                 .putBoolean("temp.outside", tempOutside.isChecked())
                 .putBoolean("temp.icons", tempIcons.isChecked())
                 .putBoolean("temp.plate", tempPlate.isChecked())
                 .putInt("temp.font", tempFont.font)
                 .putString("temp.fontFile", tempFont.file);
-        background.save(edit);
         edit.putBoolean("fuel.liters", fuelLiters.isChecked())
                 .putBoolean("fuel.free", fuelFree.isChecked())
                 .putBoolean("fuel.plate", fuelPlate.isChecked())
@@ -1256,6 +1294,15 @@ public final class MainActivity extends ScaledActivity {
     /** Пикер, для которого открыт выбор своего шрифта (результат приходит в Activity). */
     private FontPicker fontTarget;
 
+    private void paintFonts() {
+        clockFont.paint();
+        fuelFont.paint();
+        tempFont.paint();
+        for (SceneConfig.Kind kind : SceneConfig.TELEMETRY) {
+            editors.get(kind).font.paint();
+        }
+    }
+
     private interface FontImport {
         String run() throws IOException;
     }
@@ -1279,9 +1326,7 @@ public final class MainActivity extends ScaledActivity {
                             if (!UserFonts.delete(name)) {
                                 status.setText(getString(R.string.background_delete_failed, name));
                             }
-                            clockFont.paint();
-                            fuelFont.paint();
-                            tempFont.paint();
+                            paintFonts();
                             refreshPreview();
                         })
                         .setNegativeButton(R.string.cancel, null)
@@ -1326,9 +1371,7 @@ public final class MainActivity extends ScaledActivity {
                 runOnUiThread(() -> {
                     picker.choose(name);
                     // Тот же файл мог быть выбран и в другом пикере: перерисовать все.
-                    clockFont.paint();
-                    fuelFont.paint();
-                    tempFont.paint();
+                    paintFonts();
                     status.setText(R.string.font_user_added);
                 });
             } catch (Exception e) {
@@ -1424,12 +1467,16 @@ public final class MainActivity extends ScaledActivity {
         final EditText y;
         final EditText w;
         final EditText h;
+        final Switch plate;
+        final Switch caption;
+        final FontPicker font;
         final SceneConfig.Layer defaults;
         int display;
         int z;
 
         LayerEditor(LinearLayout parent, SceneConfig.Layer defaults) {
             this.defaults = defaults;
+            editors.put(defaults.kind, this);
             key = defaults.id() + ".";
             SharedPreferences prefs = prefs();
             LinearLayout card = card(parent, 0);
@@ -1438,10 +1485,6 @@ public final class MainActivity extends ScaledActivity {
             enabled.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             enabled.setPadding(0, 0, 0, 0);
             enabled.setContentDescription(defaults.label() + ": включить");
-            TextView port = hint(getString(R.string.layer_port, defaults.port()));
-            port.setCompoundDrawablePadding(dp(8));
-            port.setCompoundDrawablesRelative(dot(ScenePreview.color(defaults.kind)), null, null, null);
-            card.addView(port);
             SceneConfig.Layer saved = new SceneConfig.Layer(defaults.kind);
             saved.display = parse(prefs.getString(key + "display", null), defaults.display);
             saved.z = parse(prefs.getString(key + "z", null), defaults.z);
@@ -1490,6 +1533,7 @@ public final class MainActivity extends ScaledActivity {
             zHint.setPadding(dp(12), 0, 0, 0);
             zRow.addView(zHint, new LinearLayout.LayoutParams(0, -2, 1));
             placement.addView(zRow, margin(14));
+            placement.addView(hint(getString(R.string.layer_port, defaults.port())));
             zValue.setText(String.valueOf(z));
             paintSegments();
             paintPlacement(display != defaults.display || z != defaults.z);
@@ -1530,6 +1574,17 @@ public final class MainActivity extends ScaledActivity {
             card.addView(quick, margin(10));
             if (!defaults.background) {
                 card.addView(hint(R.string.layer_nudge_step));
+            }
+            if (defaults.kind.telemetry()) {
+                LinearLayout appearance = card(parent, R.string.telemetry_style);
+                caption = toggle(appearance, R.string.telemetry_caption, prefs.getBoolean(key + "caption", true));
+                plate = toggle(appearance, R.string.digits_plate, prefs.getBoolean(key + "plate", false));
+                font = new FontPicker(appearance, prefs.getInt(key + "font", ClusterFont.SYSTEM),
+                        prefs.getString(key + "fontFile", ""));
+            } else {
+                caption = null;
+                plate = null;
+                font = null;
             }
         }
 
@@ -1664,6 +1719,12 @@ public final class MainActivity extends ScaledActivity {
 
         void read(SceneConfig.Layer layer) {
             layer.enabled = enabled.isChecked();
+            if (font != null) {
+                layer.caption = caption.isChecked();
+                layer.plate = plate.isChecked();
+                layer.font = font.font;
+                layer.fontFile = font.file;
+            }
             if (!layer.enabled) {
                 return;
             }
@@ -1683,6 +1744,12 @@ public final class MainActivity extends ScaledActivity {
             edit.putString(key + "y", y.getText().toString());
             edit.putString(key + "w", w.getText().toString());
             edit.putString(key + "h", h.getText().toString());
+            if (font != null) {
+                edit.putBoolean(key + "caption", caption.isChecked());
+                edit.putBoolean(key + "plate", plate.isChecked());
+                edit.putInt(key + "font", font.font);
+                edit.putString(key + "fontFile", font.file);
+            }
         }
     }
 
@@ -1759,14 +1826,6 @@ public final class MainActivity extends ScaledActivity {
     private View rounded(View view) {
         view.setBackground(Ui.rounded(Color.BLACK, dp(8)));
         view.setClipToOutline(true);
-        return view;
-    }
-
-    private View legend(SceneConfig.Kind kind) {
-        TextView view = Ui.text(this, new SceneConfig.Layer(kind).label(), 13, Ui.TEXT_SECONDARY);
-        view.setCompoundDrawablePadding(dp(6));
-        view.setCompoundDrawablesRelative(dot(ScenePreview.color(kind)), null, null, null);
-        view.setPadding(dp(14), 0, 0, 0);
         return view;
     }
 

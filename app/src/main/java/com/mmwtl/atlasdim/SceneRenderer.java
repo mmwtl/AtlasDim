@@ -80,8 +80,11 @@ final class SceneRenderer {
             case TEMP:
                 return temperature(config, CarSensors.value(CarSensors.SENSOR_TEMPERATURE_INDOOR),
                         CarSensors.value(CarSensors.SENSOR_TEMPERATURE_AMBIENT));
-            case TELEMETRY:
-                return SceneService.telemetry(config.host).text();
+            case GEAR:
+            case COOLANT:
+            case OIL:
+            case BATTERY:
+                return SceneService.telemetry(config.host).text(layer);
             default:
                 return "";
         }
@@ -112,25 +115,20 @@ final class SceneRenderer {
         }
         boolean isFuel = layer.kind == SceneConfig.Kind.FUEL;
         boolean isTemp = layer.kind == SceneConfig.Kind.TEMP;
-        if (layer.kind == SceneConfig.Kind.TELEMETRY) {
-            paint.setColor(Color.WHITE);
-            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            drawRow(canvas, paint, layer, text.split(String.valueOf(PARTS)), TEMP_GAP);
-            return;
-        }
-        if (isFuel ? config.fuelPlate : isTemp ? config.tempPlate : config.plate) {
+        boolean telemetry = layer.kind.telemetry();
+        if (telemetry ? layer.plate : isFuel ? config.fuelPlate : isTemp ? config.tempPlate : config.plate) {
             // Температура ставится поверх штатной — подложка её полностью закрывает.
             paint.setColor(Color.argb(isTemp ? 255 : 150, 0, 0, 0));
             float radius = layer.h * 0.2f;
             canvas.drawRoundRect(0, 0, layer.w, layer.h, radius, radius, paint);
         }
         paint.setColor(Color.WHITE);
-        int font = isFuel ? config.fuelFont : isTemp ? config.tempFont : config.clockFont;
+        int font = telemetry ? layer.font : isFuel ? config.fuelFont : isTemp ? config.tempFont : config.clockFont;
         if (!ClusterFont.allowed(font, config.vehicle)) {
             font = ClusterFont.SYSTEM;
         }
         Typeface cluster = font == ClusterFont.USER
-                ? UserFonts.typeface(isFuel ? config.fuelFontFile
+                ? UserFonts.typeface(telemetry ? layer.fontFile : isFuel ? config.fuelFontFile
                         : isTemp ? config.tempFontFile : config.clockFontFile)
                 : ClusterFont.typeface(font, config.vehicle);
         paint.setTypeface(cluster != null ? cluster

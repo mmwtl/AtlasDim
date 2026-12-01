@@ -26,8 +26,8 @@ final class SettingsBackup {
     static final int MAX_BYTES = 256 * 1024;
     private static final Set<String> LOCAL = new HashSet<>(Arrays.asList(
             SceneService.KEY_SCENE, SceneService.KEY_ACTIVE, DimDaemon.KEY_LAUNCHED,
-            "password", Vehicle.KEY, "unrestricted", "tab"));
-    private static final String[] LAYERS = {"clock", "fuel", "temp", "background", "telemetry"};
+            "password", Vehicle.KEY, "unrestricted", "tab", "mainTab", "infoField"));
+    private static final String[] LAYER_KEYS = {"enabled", "display", "z", "x", "y", "w", "h"};
 
     /** Модель ГУ, с которой сделан файл: раскладка слоёв переносится только на такую же. */
     final String vehicle;
@@ -106,11 +106,52 @@ final class SettingsBackup {
     }
 
     private static boolean placement(String key) {
-        for (String layer : LAYERS) {
-            if (key.equals(layer + ".display") || key.equals(layer + ".z")) {
+        if (key.equals(SceneConfig.OLD_TELEMETRY + ".display")
+                || key.equals(SceneConfig.OLD_TELEMETRY + ".z")) {
+            return true;
+        }
+        for (SceneConfig.Kind kind : SceneConfig.Kind.values()) {
+            if (key.equals(kind.id + ".display") || key.equals(kind.id + ".z")) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Старый черновик или импорт со сводным окном «Авто». */
+    static void migrateTelemetry(SharedPreferences prefs) {
+        String oldKey = SceneConfig.OLD_TELEMETRY + ".";
+        Map<String, ?> entries = prefs.getAll();
+        if (!entries.containsKey(oldKey + "enabled")) {
+            return;
+        }
+        JSONObject old = new JSONObject();
+        try {
+            for (String field : LAYER_KEYS) {
+                old.put(field, entries.get(oldKey + field));
+            }
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        SceneConfig config = new SceneConfig();
+        config.splitTelemetry(old);
+        SharedPreferences.Editor edit = prefs.edit();
+        for (SceneConfig.Kind kind : SceneConfig.TELEMETRY) {
+            String key = kind.id + ".";
+            if (!prefs.contains(key + "enabled")) {
+                SceneConfig.Layer layer = config.layer(kind);
+                edit.putBoolean(key + "enabled", layer.enabled)
+                        .putString(key + "display", String.valueOf(layer.display))
+                        .putString(key + "z", String.valueOf(layer.z))
+                        .putString(key + "x", String.valueOf(layer.x))
+                        .putString(key + "y", String.valueOf(layer.y))
+                        .putString(key + "w", String.valueOf(layer.w))
+                        .putString(key + "h", String.valueOf(layer.h));
+            }
+        }
+        for (String field : LAYER_KEYS) {
+            edit.remove(oldKey + field);
+        }
+        edit.apply();
     }
 }

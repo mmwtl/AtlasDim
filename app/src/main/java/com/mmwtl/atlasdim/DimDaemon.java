@@ -214,7 +214,8 @@ final class DimDaemon {
     /** Файл другой роли для того же дисплея и текущей версии демона, если есть. */
     private static String sibling(QnxShell qnx, SceneConfig.Layer layer, int size)
             throws IOException {
-        for (String role : new String[] {"background", "clock", "fuel", "temp", "telemetry"}) {
+        for (SceneConfig.Kind kind : SceneConfig.Kind.values()) {
+            String role = kind.id;
             String path = "/tmp/" + NAME + "-" + role + layer.display;
             if (!role.equals(layer.id()) && sizeOf(qnx, path) == size) {
                 return path;
@@ -417,7 +418,7 @@ final class DimDaemon {
                 continue;
             }
             String exe = cols[1].substring("/tmp/".length());
-            if (exe.matches(NAME + "([1-5]?|-(clock|fuel|temp|background|telemetry)[1-3])")) {
+            if (exe.matches(NAME + "([1-5]?|-(clock|fuel|temp|background|telemetry|gear|coolant|oil|battery)[1-3])")) {
                 String cmd = String.join(" ", Arrays.copyOfRange(cols, 1, cols.length));
                 processes.add(new String[] {cols[0], cmd, exe});
             }

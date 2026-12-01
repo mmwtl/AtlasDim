@@ -123,7 +123,7 @@ final class SceneSession {
     }
 
     private void updateTelemetry(boolean managed) {
-        if (managed && config.telemetry.enabled) {
+        if (managed && config.telemetryEnabled()) {
             if (telemetry == null) {
                 telemetry = new QnxTelemetry(context, config.host, config.password);
             }
@@ -463,12 +463,13 @@ final class SceneSession {
         }
 
         void tick(SceneConfig config) throws IOException {
-            String text = layer.kind == SceneConfig.Kind.TELEMETRY
-                    ? telemetry(config.host).text() : SceneRenderer.text(config, layer);
+            SceneConfig.Layer currentLayer = config.layer(layer.kind);
+            String text = layer.kind.telemetry()
+                    ? telemetry(config.host).text(currentLayer) : SceneRenderer.text(config, currentLayer);
             String content = layer.background ? "background" : text;
             if (!content.equals(shown) || config != drawn) {
                 bitmap.eraseColor(Color.TRANSPARENT);
-                SceneRenderer.draw(new Canvas(bitmap), config, layer, text);
+                SceneRenderer.draw(new Canvas(bitmap), config, currentLayer, text);
                 bitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgba));
                 send(Gcp.T_FRAME, Gcp.FRAME_LAST, Gcp.frame(rgba, layer.w, layer.h));
                 shown = content;

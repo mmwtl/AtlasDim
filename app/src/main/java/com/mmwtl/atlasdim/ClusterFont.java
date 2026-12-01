@@ -99,6 +99,12 @@ final class ClusterFont {
 
     /** Композиции нужно начертание, которого ещё нет, — без telnet не обойтись. */
     static boolean missing(SceneConfig config) {
+        for (SceneConfig.Kind kind : SceneConfig.TELEMETRY) {
+            SceneConfig.Layer layer = config.layer(kind);
+            if (layer.enabled && !saved(layer.font, config.vehicle)) {
+                return true;
+            }
+        }
         return config.clock.enabled && !saved(config.clockFont, config.vehicle)
                 || config.fuel.enabled && !saved(config.fuelFont, config.vehicle)
                 || config.temp.enabled && !saved(config.tempFont, config.vehicle);
@@ -114,6 +120,12 @@ final class ClusterFont {
         }
         if (config.temp.enabled) {
             fetch(qnx, config.tempFont, config.vehicle);
+        }
+        for (SceneConfig.Kind kind : SceneConfig.TELEMETRY) {
+            SceneConfig.Layer layer = config.layer(kind);
+            if (layer.enabled) {
+                fetch(qnx, layer.font, config.vehicle);
+            }
         }
     }
 
