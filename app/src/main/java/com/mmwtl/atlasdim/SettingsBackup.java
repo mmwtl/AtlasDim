@@ -136,7 +136,7 @@ final class SettingsBackup {
         SceneConfig config = new SceneConfig();
         config.splitTelemetry(old);
         SharedPreferences.Editor edit = prefs.edit();
-        for (SceneConfig.Kind kind : SceneConfig.TELEMETRY) {
+        for (SceneConfig.Kind kind : SceneConfig.LEGACY_TELEMETRY) {
             String key = kind.id + ".";
             if (!prefs.contains(key + "enabled")) {
                 SceneConfig.Layer layer = config.layer(kind);

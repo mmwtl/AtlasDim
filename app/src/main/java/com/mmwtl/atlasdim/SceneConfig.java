@@ -96,12 +96,17 @@ final class SceneConfig {
             return ordinal() >= GEAR.ordinal();
         }
 
+        boolean visible() {
+            return this != COOLANT && this != OIL;
+        }
+
         String defaultCaption() {
             return this == GEAR ? "КПП" : label;
         }
     }
 
-    static final Kind[] TELEMETRY = {Kind.GEAR, Kind.COOLANT, Kind.OIL, Kind.BATTERY};
+    static final Kind[] TELEMETRY = {Kind.GEAR, Kind.BATTERY};
+    static final Kind[] LEGACY_TELEMETRY = {Kind.GEAR, Kind.COOLANT, Kind.OIL, Kind.BATTERY};
     static final String OLD_TELEMETRY = "telemetry";
     static final int CAPTION_MAX = 32;
 
@@ -190,7 +195,8 @@ final class SceneConfig {
             h = background ? HEIGHT : 50;
             if (kind.telemetry()) {
                 w = 140;
-                x = (WIDTH - w * TELEMETRY.length) / 2 + w * (kind.ordinal() - Kind.GEAR.ordinal());
+                x = (WIDTH - w * LEGACY_TELEMETRY.length) / 2
+                        + w * (kind.ordinal() - Kind.GEAR.ordinal());
                 z = single ? top + 1 : CLUSTER_Z + 2;
             }
             order = z;
@@ -374,7 +380,7 @@ final class SceneConfig {
 
     /** Редактируемые поля и фон. */
     Layer[] layers() {
-        return layers.values().toArray(new Layer[0]);
+        return layers.values().stream().filter(layer -> layer.kind.visible()).toArray(Layer[]::new);
     }
 
     Layer placementFor(Layer layer) {
@@ -383,7 +389,7 @@ final class SceneConfig {
 
     Layer[] commonFields() {
         return layers.values().stream()
-                .filter(layer -> layer.enabled && !layer.background)
+                .filter(layer -> layer.enabled && !layer.background && layer.kind.visible())
                 .sorted(Comparator.comparingInt(layer -> layer.order))
                 .toArray(Layer[]::new);
     }
@@ -397,7 +403,7 @@ final class SceneConfig {
         int right = 0;
         int bottom = 0;
         for (Layer layer : layers.values()) {
-            if (layer.enabled && !layer.background) {
+            if (layer.enabled && !layer.background && layer.kind.visible()) {
                 window.enabled = true;
                 left = Math.min(left, layer.x);
                 top = Math.min(top, layer.y);
@@ -423,13 +429,13 @@ final class SceneConfig {
         if (kind == Kind.INFORMATION) {
             return separateInformation ? null : informationWindow();
         }
-        return kind == Kind.BACKGROUND || separateInformation ? layer(kind) : null;
+        return kind.visible() && (kind == Kind.BACKGROUND || separateInformation) ? layer(kind) : null;
     }
 
     /** Старый экран первого включённого поля и наибольший z полей на этом экране. */
     void inheritInformationPlacement() {
         boolean found = false;
-        for (Layer layer : layers.values()) {
+        for (Layer layer : layers()) {
             if (!layer.enabled || layer.background) {
                 continue;
             }
@@ -459,21 +465,22 @@ final class SceneConfig {
     /** Перенос прямоугольника прежнего окна «Авто» в четыре непересекающихся поля. */
     void splitTelemetry(JSONObject old) {
         Layer legacy = new Layer(Kind.GEAR, vehicle);
-        legacy.w *= TELEMETRY.length;
+        legacy.w *= LEGACY_TELEMETRY.length;
         legacy.fromJson(old);
-        int width = Math.max(TELEMETRY.length, Math.min(WIDTH, legacy.w));
+        int slots = LEGACY_TELEMETRY.length;
+        int width = Math.max(slots, Math.min(WIDTH, legacy.w));
         int left = Math.max(0, Math.min(WIDTH - width, legacy.x));
-        for (int i = 0; i < TELEMETRY.length; i++) {
-            Layer field = layer(TELEMETRY[i]);
+        for (int i = 0; i < slots; i++) {
+            Layer field = layer(LEGACY_TELEMETRY[i]);
             field.copyFrom(legacy);
             field.captionText = field.kind.defaultCaption();
-            field.x = left + width * i / TELEMETRY.length;
-            field.w = left + width * (i + 1) / TELEMETRY.length - field.x;
+            field.x = left + width * i / slots;
+            field.w = left + width * (i + 1) / slots - field.x;
         }
     }
 
     void validate() {
-        for (Layer layer : layers.values()) {
+        for (Layer layer : layers()) {
             layer.validateGeometry();
         }
         Layer[] windows = windows();
@@ -536,7 +543,7 @@ final class SceneConfig {
                     .put("tempOutside", tempOutside).put("tempIcons", tempIcons)
                     .put("tempPlate", tempPlate).put("tempFont", tempFont)
                     .put("tempFontFile", tempFontFile).put("unrestricted", unrestricted).put("directCar", directCar);
-            for (Layer layer : layers()) {
+            for (Layer layer : layers.values()) {
                 json.put(layer.id(), layer.toJson());
             }
             json.put(information.id(), new JSONObject().put("display", information.display).put("z", information.z));
@@ -600,7 +607,7 @@ final class SceneConfig {
         if (oldTelemetry != null) {
             config.splitTelemetry(oldTelemetry);
         }
-        for (Layer layer : config.layers()) {
+        for (Layer layer : config.layers.values()) {
             JSONObject item = json.optJSONObject(layer.id());
             if (item != null) {
                 layer.fromJson(item);

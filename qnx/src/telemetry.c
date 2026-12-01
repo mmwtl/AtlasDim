@@ -181,9 +181,10 @@ static struct {
     int (*invoke)(void *, int, const uint8_t *, int, int, int, uintptr_t, const char *);
     int (*subscribe)(void *, const struct lcm_subscription *, int, int);
     void (*destroy)(void *);
-    int (*disconnect)(void *);
-    atomic_int sid;
-    atomic_int registered;
+    int sid; /* Used only by the FDBus callbacks. */
+    uint32_t connection_sequence;
+    _Atomic(uint32_t) connection;
+    _Atomic(bool) registered;
     atomic_uintptr_t pending;
     atomic_uint_fast64_t voltage;
     char name[48];
@@ -193,15 +194,23 @@ static void lcm_online(void *client, int sid, int qos)
 {
     (void)client;
     (void)qos;
-    atomic_store(&lcm.sid, sid > 0 ? sid : 0);
+    if (atomic_load(&lcm.connection) && lcm.sid == sid) {
+        return;
+    }
+    atomic_store(&lcm.connection, 0);
+    atomic_store(&lcm.registered, false);
+    atomic_store(&lcm.pending, 0);
+    atomic_store(&lcm.voltage, 0);
+    lcm.sid = sid;
+    atomic_store(&lcm.connection, ++lcm.connection_sequence);
 }
 
 static void lcm_offline(void *client, int sid)
 {
     (void)client;
-    int expected = sid;
-    if (atomic_compare_exchange_strong(&lcm.sid, &expected, 0)) {
-        atomic_store(&lcm.registered, 0);
+    if (lcm.sid == sid) {
+        atomic_store(&lcm.connection, 0);
+        atomic_store(&lcm.registered, false);
         atomic_store(&lcm.pending, 0);
         atomic_store(&lcm.voltage, 0);
     }
@@ -210,15 +219,19 @@ static void lcm_offline(void *client, int sid)
 static void lcm_response(void *client, const struct lcm_reply *reply)
 {
     (void)client;
-    if (!reply || !reply->sid || reply->sid != atomic_load(&lcm.sid)) {
+    /* OneOS reports an online SID of 0 and a reply SID of -1. Match the request token. */
+    if (!reply) {
         return;
     }
     uintptr_t token = reply->token;
-    if (token == 0 || !atomic_compare_exchange_strong(&lcm.pending, &token, 0)) {
+    int expected_code = (token & 1) ? LCM_VOLTAGE : LCM_REGISTER;
+    if (!token || (token >> 32) != atomic_load(&lcm.connection)
+            || reply->code != expected_code
+            || !atomic_compare_exchange_strong(&lcm.pending, &token, 0)) {
         return;
     }
     if (reply->code == LCM_REGISTER && (reply->status == 0 || reply->status == -11)) {
-        atomic_store(&lcm.registered, reply->sid);
+        atomic_store(&lcm.registered, true);
     } else if (reply->code == LCM_VOLTAGE && reply->status == 0 && reply->data
             && reply->size >= 2 && reply->size <= 3 && reply->data[0] == 8) {
         unsigned int value = 0;
@@ -266,10 +279,9 @@ static void lcm_open(void)
     int (*connect)(void *, const char *) = dlsym(lib, "fdb_client_connect");
     lcm.invoke = dlsym(lib, "fdb_client_invoke_async");
     lcm.subscribe = dlsym(lib, "fdb_client_subscribe");
-    lcm.disconnect = dlsym(lib, "fdb_client_disconnect");
     lcm.destroy = dlsym(lib, "fdb_client_destroy");
     if (!start || !create || !handlers || !connect || !lcm.invoke || !lcm.subscribe
-            || !lcm.disconnect || !lcm.destroy || !start()) {
+            || !lcm.destroy || !start()) {
         return;
     }
     snprintf(lcm.name, sizeof(lcm.name), "atlasdim-telemetry-%d", (int)getpid());
@@ -321,17 +333,17 @@ static int lcm_registration(uint8_t *out, bool registering)
 static int lcm_sample(uint64_t now)
 {
     static uint64_t request_at;
-    static uintptr_t sequence;
-    static int connected_sid;
-    int sid = atomic_load(&lcm.sid);
-    if (!lcm.client || !sid) {
+    static uint32_t sequence;
+    static uint32_t last_connection;
+    uint32_t connection = atomic_load(&lcm.connection);
+    if (!lcm.client || !connection) {
         return MISSING;
     }
-    if (connected_sid != sid) {
+    if (last_connection != connection) {
         request_at = 0;
-        connected_sid = sid;
+        last_connection = connection;
     }
-    bool registered = atomic_load(&lcm.registered) == sid;
+    bool registered = atomic_load(&lcm.registered);
     if (now >= request_at) {
         uint8_t payload[96] = {8, 12};
         int size = 2;
@@ -342,14 +354,19 @@ static int lcm_sample(uint64_t now)
             lcm.subscribe(lcm.client, events, 3, LCM_QOS);
             size = lcm_registration(payload, true);
         }
-        uintptr_t token = ++sequence;
+        /* Identify the connection and request kind even if the vendor SID is missing. */
+        uintptr_t token = ((uintptr_t)connection << 32) | ((++sequence << 1) | registered);
         atomic_store(&lcm.pending, token);
+        if (connection != atomic_load(&lcm.connection)) {
+            return MISSING;
+        }
         int queued = lcm.invoke(lcm.client, registered ? LCM_VOLTAGE : LCM_REGISTER,
                 payload, size, 2000, LCM_QOS, token, NULL);
         request_at = now + (registered && queued ? 10000 : 2500);
     }
     uint64_t voltage = atomic_load(&lcm.voltage);
-    return voltage && now - (voltage >> 16) <= 30000 ? (int)(voltage & 65535) : MISSING;
+    return connection == atomic_load(&lcm.connection) && voltage && now - (voltage >> 16) <= 30000
+            ? (int)(voltage & 65535) : MISSING;
 }
 
 static void cleanup(void)
@@ -366,7 +383,7 @@ static void cleanup(void)
             int length = lcm_registration(payload, false);
             lcm.invoke(lcm.client, LCM_UNREGISTER, payload, length, 500, LCM_QOS, 0, NULL);
         }
-        lcm.disconnect(lcm.client);
+        /* The client destructor disconnects the session during prepareDestroy(). */
         lcm.destroy(lcm.client);
     }
 }

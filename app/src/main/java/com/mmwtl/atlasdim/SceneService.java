@@ -146,6 +146,11 @@ public final class SceneService extends Service {
             halt();
             return;
         }
+        if (!config.anyEnabled()) {
+            prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
+            halt();
+            return;
+        }
         if (config.fuel.enabled || config.temp.enabled) {
             if (sensors != null && sensors.direct != config.directCar) {
                 stopSensors();
