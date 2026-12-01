@@ -199,7 +199,7 @@ final class ScenePreview extends View {
         if (!here(layer)) {
             return;
         }
-        SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.text(config, layer), 0, 0);
+        SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.previewText(config, layer), 0, 0);
     }
 
     private void drawFrame(Canvas canvas, SceneConfig.Layer layer, boolean selected) {

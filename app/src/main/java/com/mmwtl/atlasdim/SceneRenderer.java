@@ -90,6 +90,26 @@ final class SceneRenderer {
         }
     }
 
+    static String previewText(SceneConfig config, SceneConfig.Layer layer) {
+        if (!layer.driveGearOnly) {
+            return text(config, layer);
+        }
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(typeface(config, layer.font, layer.fontFile));
+        paint.setTextSize(layer.h * 0.7f);
+        String digits = "87654321";
+        int widest = 0;
+        float maxWidth = 0;
+        for (int i = 0; i < digits.length(); i++) {
+            float width = paint.measureText(digits, i, i + 1);
+            if (width > maxWidth) {
+                widest = i;
+                maxWidth = width;
+            }
+        }
+        return digits.substring(widest, widest + 1);
+    }
+
     static void drawAt(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text,
             int originX, int originY) {
         canvas.save();
@@ -136,15 +156,9 @@ final class SceneRenderer {
         }
         paint.setColor(Color.WHITE);
         int font = telemetry ? layer.font : isFuel ? config.fuelFont : isTemp ? config.tempFont : config.clockFont;
-        if (!ClusterFont.allowed(font, config.vehicle)) {
-            font = ClusterFont.SYSTEM;
-        }
-        Typeface cluster = font == ClusterFont.USER
-                ? UserFonts.typeface(telemetry ? layer.fontFile : isFuel ? config.fuelFontFile
-                        : isTemp ? config.tempFontFile : config.clockFontFile)
-                : ClusterFont.typeface(font, config.vehicle);
-        paint.setTypeface(cluster != null ? cluster
-                : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        String fontFile = telemetry ? layer.fontFile : isFuel ? config.fuelFontFile
+                : isTemp ? config.tempFontFile : config.clockFontFile;
+        paint.setTypeface(typeface(config, font, fontFile));
         if (telemetry) {
             drawTelemetry(canvas, paint, layer, text);
             return;
@@ -163,6 +177,15 @@ final class SceneRenderer {
         } else {
             drawRow(canvas, paint, layer, parts, 0);
         }
+    }
+
+    private static Typeface typeface(SceneConfig config, int font, String fontFile) {
+        if (!ClusterFont.allowed(font, config.vehicle)) {
+            font = ClusterFont.SYSTEM;
+        }
+        Typeface cluster = font == ClusterFont.USER ? UserFonts.typeface(fontFile)
+                : ClusterFont.typeface(font, config.vehicle);
+        return cluster != null ? cluster : Typeface.create("sans-serif-medium", Typeface.NORMAL);
     }
 
     /** Центрирует значение и подпись или значок как одну группу. */
