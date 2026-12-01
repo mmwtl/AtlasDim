@@ -163,6 +163,7 @@ final class SceneConfig {
         int h;
         int order;
         boolean plate;
+        boolean driveGearOnly;
         CaptionMode captionMode = CaptionMode.TEXT;
         CaptionSide captionSide = CaptionSide.LEFT;
         String captionText;
@@ -225,6 +226,7 @@ final class SceneConfig {
             h = other.h;
             order = other.order;
             plate = other.plate;
+            driveGearOnly = kind == Kind.GEAR && other.driveGearOnly;
             captionMode = other.captionMode;
             captionSide = other.captionSide;
             captionText = other.captionText;
@@ -293,6 +295,9 @@ final class SceneConfig {
                         .put("captionMode", captionMode.ordinal()).put("captionSide", captionSide.ordinal())
                         .put("captionText", captionText);
             }
+            if (kind == Kind.GEAR) {
+                json.put("driveGearOnly", driveGearOnly);
+            }
             return json;
         }
 
@@ -306,6 +311,7 @@ final class SceneConfig {
             h = json.optInt("h", h);
             order = json.optInt("order", z);
             plate = json.optBoolean("plate", plate);
+            driveGearOnly = kind == Kind.GEAR && json.optBoolean("driveGearOnly", false);
             captionMode = CaptionMode.read(json.optInt("captionMode", -1),
                     json.optBoolean("caption", captionMode != CaptionMode.NONE));
             captionSide = CaptionSide.read(json.optInt("captionSide", captionSide.ordinal()));

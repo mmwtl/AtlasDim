@@ -13,6 +13,7 @@
     <string name="info_order">Порядок наложения</string>
     <string name="info_enabled">%1$s · вкл.</string>
     <string name="info_disabled">%1$s · выкл.</string>
+    <string name="gear_drive_only">Только номер передачи в D</string>
     <string name="telemetry_style">Оформление</string>
     <string name="telemetry_caption">Рядом со значением</string>
     <string name="telemetry_caption_text">Текст</string>

@@ -469,7 +469,7 @@ final class SceneSession {
             String[] text = new String[fields.length];
             for (int i = 0; i < fields.length; i++) {
                 SceneConfig.Layer field = fields[i];
-                text[i] = field.kind.telemetry() ? sample.value(field.kind) : SceneRenderer.text(config, field);
+                text[i] = field.kind.telemetry() ? sample.value(field) : SceneRenderer.text(config, field);
             }
             if (changed || !Arrays.equals(text, shown)) {
                 bitmap.eraseColor(Color.TRANSPARENT);

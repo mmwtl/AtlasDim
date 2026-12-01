@@ -84,7 +84,7 @@ final class SceneRenderer {
             case COOLANT:
             case OIL:
             case BATTERY:
-                return SceneService.telemetry(config.host).value(layer.kind);
+                return SceneService.telemetry(config.host).value(layer);
             default:
                 return "";
         }
@@ -100,6 +100,9 @@ final class SceneRenderer {
     }
 
     static void draw(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text) {
+        if (layer.driveGearOnly && text.isEmpty()) {
+            return;
+        }
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         if (layer.background) {
             // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
@@ -164,6 +167,10 @@ final class SceneRenderer {
 
     /** Центрирует значение и подпись или значок как одну группу. */
     private static void drawTelemetry(Canvas canvas, Paint paint, SceneConfig.Layer layer, String value) {
+        if (layer.driveGearOnly) {
+            drawRow(canvas, paint, layer, new String[] {value}, 0);
+            return;
+        }
         Path icon = layer.captionMode == SceneConfig.CaptionMode.ICON ? MdiIcons.forTelemetry(layer.kind) : null;
         String label = layer.captionMode == SceneConfig.CaptionMode.TEXT ? layer.captionText : "";
         if (icon == null && label.isEmpty()) {

@@ -1714,6 +1714,7 @@ public final class MainActivity extends ScaledActivity {
         final EditText w;
         final EditText h;
         final Switch plate;
+        final Switch driveGearOnly;
         final CaptionEditor caption;
         final FontPicker font;
         final SceneConfig.Layer defaults;
@@ -1730,6 +1731,9 @@ public final class MainActivity extends ScaledActivity {
             enabled.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             enabled.setPadding(0, 0, 0, 0);
             enabled.setContentDescription(defaults.label() + ": включить");
+            driveGearOnly = defaults.kind == SceneConfig.Kind.GEAR
+                    ? toggle(card, R.string.gear_drive_only, prefs.getBoolean(key + "driveGearOnly", false))
+                    : null;
             if (defaults.background) {
                 individualPlacement = null;
                 orderRow = null;
@@ -1927,6 +1931,9 @@ public final class MainActivity extends ScaledActivity {
                 layer.font = font.font;
                 layer.fontFile = font.file;
             }
+            if (driveGearOnly != null) {
+                layer.driveGearOnly = driveGearOnly.isChecked();
+            }
             if (!layer.enabled) {
                 return;
             }
@@ -1951,6 +1958,9 @@ public final class MainActivity extends ScaledActivity {
                 edit.putBoolean(key + "plate", plate.isChecked());
                 edit.putInt(key + "font", font.font);
                 edit.putString(key + "fontFile", font.file);
+            }
+            if (driveGearOnly != null) {
+                edit.putBoolean(key + "driveGearOnly", driveGearOnly.isChecked());
             }
         }
     }
