@@ -14,9 +14,9 @@ import android.util.Log;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Датчики автомобиля: топливо и температуры в салоне и за бортом. Источник — GInputBridge
- * (ГИБ, {@code com.salat.gbinder}) или, если выбрано «без GInputBridge», ECarX API ГУ
- * напрямую ({@link EcarxSensors}); без ECarX API прямой режим откатывается на мост.
+ * Датчики автомобиля: топливо и температуры в салоне и за бортом. Источник по умолчанию —
+ * ECarX API ГУ напрямую ({@link EcarxSensors}). GInputBridge (ГИБ, {@code com.salat.gbinder})
+ * используется по настройке или когда ECarX API недоступен.
  * Контракт моста — по образцу AtlasClimateWidget ({@code Gib.java}, {@code ClimateService},
  * id из {@code Hvac.java}): запросы — явные broadcast в пакет моста по одному id, ответы и
  * изменения — неявные broadcast с extras id/value, их получает только динамически

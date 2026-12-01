@@ -24,8 +24,9 @@ final class SceneConfig {
     final Layer information;
     private final EnumMap<Kind, Layer> layers = new EnumMap<>(Kind.class);
     boolean separateInformation;
-    /** Датчики напрямую через ECarX API, без GInputBridge (эксперимент). */
-    boolean directCar;
+    static final boolean DEFAULT_DIRECT_CAR = true;
+    /** Датчики напрямую через ECarX API, без GInputBridge. */
+    boolean directCar = DEFAULT_DIRECT_CAR;
     /** Без проверок под модель (лампы, слои приборки): только для экспериментов. */
     boolean unrestricted;
     boolean seconds;

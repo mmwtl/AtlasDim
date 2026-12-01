@@ -95,7 +95,7 @@ public final class MainActivity extends ScaledActivity {
     private Switch boot;
     private TextView autostart;
     private Switch unrestricted;
-    private Switch directCar;
+    private Switch useGib;
     private TextView sensorSource;
     private TextView backgroundLocked;
     private Button diagButton;
@@ -217,7 +217,7 @@ public final class MainActivity extends ScaledActivity {
         if (sensors != null) {
             sensors.stop();
         }
-        sensors = new CarSensors(this, directCar.isChecked());
+        sensors = new CarSensors(this, !useGib.isChecked());
         sensors.start();
         paintSensorSource();
     }
@@ -552,15 +552,16 @@ public final class MainActivity extends ScaledActivity {
         });
         information.addView(hint(R.string.limits_hint));
 
-        LinearLayout car = card(page, R.string.sensors_title);
-        directCar = toggle(car, R.string.direct_car, prefs.getBoolean(KEY_DIRECT_CAR, false));
-        directCar.setOnCheckedChangeListener((v, value) -> {
+        useGib = toggle(information, R.string.use_gib,
+                !prefs.getBoolean(KEY_DIRECT_CAR, SceneConfig.DEFAULT_DIRECT_CAR));
+        Ui.topMargin(useGib, 6);
+        useGib.setOnCheckedChangeListener((v, value) -> {
             startSensors();
             refreshPreview();
         });
-        car.addView(hint(R.string.direct_car_hint));
+        information.addView(hint(R.string.use_gib_hint));
         sensorSource = hint("");
-        car.addView(sensorSource);
+        information.addView(sensorSource);
 
         LinearLayout diag = card(page, R.string.diag_title);
         diag.addView(hint(R.string.diag_hint));
@@ -963,7 +964,7 @@ public final class MainActivity extends ScaledActivity {
     private SceneConfig readConfig() {
         SceneConfig config = new SceneConfig();
         config.unrestricted = unrestricted.isChecked();
-        config.directCar = directCar.isChecked();
+        config.directCar = !useGib.isChecked();
         config.separateInformation = separateInformation.isChecked();
         config.host = host.getText().toString().trim();
         String typed = password.getText().toString();
@@ -1115,7 +1116,7 @@ public final class MainActivity extends ScaledActivity {
         edit.putString("password", password.getText().toString());
         edit.putBoolean(SceneService.KEY_BOOT, boot.isChecked());
         edit.putBoolean(KEY_UNRESTRICTED, unrestricted.isChecked());
-        edit.putBoolean(KEY_DIRECT_CAR, directCar.isChecked());
+        edit.putBoolean(KEY_DIRECT_CAR, !useGib.isChecked());
         informationPlacement.save(edit);
         for (LayerEditor editor : editors.values()) {
             editor.save(edit);
