@@ -90,10 +90,42 @@ final class SceneConfig {
         boolean telemetry() {
             return ordinal() >= GEAR.ordinal();
         }
+
+        String defaultCaption() {
+            return this == GEAR ? "КПП" : label;
+        }
     }
 
     static final Kind[] TELEMETRY = {Kind.GEAR, Kind.COOLANT, Kind.OIL, Kind.BATTERY};
     static final String OLD_TELEMETRY = "telemetry";
+    static final int CAPTION_MAX = 32;
+
+    enum CaptionMode {
+        TEXT, ICON, NONE;
+
+        static CaptionMode read(int value, boolean legacyCaption) {
+            CaptionMode[] modes = values();
+            return value >= 0 && value < modes.length ? modes[value] : legacyCaption ? TEXT : NONE;
+        }
+    }
+
+    enum CaptionSide {
+        LEFT, RIGHT, ABOVE, BELOW;
+
+        static CaptionSide read(int value) {
+            CaptionSide[] sides = values();
+            return value >= 0 && value < sides.length ? sides[value] : LEFT;
+        }
+    }
+
+    static String captionText(String value) {
+        String text = value.replace('\n', ' ').replace('\r', ' ').trim();
+        if (text.length() <= CAPTION_MAX) {
+            return text;
+        }
+        int end = Character.isHighSurrogate(text.charAt(CAPTION_MAX - 1)) ? CAPTION_MAX - 1 : CAPTION_MAX;
+        return text.substring(0, end);
+    }
 
     /**
      * На Ситирее (G426_J1) приборы и фон — одно окно на dpy-2 с z=3, фон под приборами
@@ -120,7 +152,9 @@ final class SceneConfig {
         int w;
         int h;
         boolean plate;
-        boolean caption = true;
+        CaptionMode captionMode = CaptionMode.TEXT;
+        CaptionSide captionSide = CaptionSide.LEFT;
+        String captionText;
         int font = ClusterFont.SYSTEM;
         String fontFile = "";
 
@@ -133,6 +167,7 @@ final class SceneConfig {
         Layer(Kind kind, String vehicle) {
             this.kind = kind;
             this.vehicle = vehicle;
+            captionText = kind.defaultCaption();
             background = kind == Kind.BACKGROUND;
             enabled = kind == Kind.CLOCK;
             boolean single = singleLayer(vehicle);
@@ -175,7 +210,9 @@ final class SceneConfig {
             w = other.w;
             h = other.h;
             plate = other.plate;
-            caption = other.caption;
+            captionMode = other.captionMode;
+            captionSide = other.captionSide;
+            captionText = other.captionText;
             font = other.font;
             fontFile = other.fontFile;
         }
@@ -228,7 +265,9 @@ final class SceneConfig {
             JSONObject json = new JSONObject().put("enabled", enabled).put("display", display).put("z", z)
                     .put("x", x).put("y", y).put("w", w).put("h", h);
             if (kind.telemetry()) {
-                json.put("plate", plate).put("caption", caption).put("font", font).put("fontFile", fontFile);
+                json.put("plate", plate).put("font", font).put("fontFile", fontFile)
+                        .put("captionMode", captionMode.ordinal()).put("captionSide", captionSide.ordinal())
+                        .put("captionText", captionText);
             }
             return json;
         }
@@ -242,7 +281,10 @@ final class SceneConfig {
             w = json.optInt("w", w);
             h = json.optInt("h", h);
             plate = json.optBoolean("plate", plate);
-            caption = json.optBoolean("caption", caption);
+            captionMode = CaptionMode.read(json.optInt("captionMode", -1),
+                    json.optBoolean("caption", captionMode != CaptionMode.NONE));
+            captionSide = CaptionSide.read(json.optInt("captionSide", captionSide.ordinal()));
+            captionText = SceneConfig.captionText(json.optString("captionText", captionText));
             font = json.optInt("font", font);
             fontFile = json.optString("fontFile", fontFile);
         }
@@ -334,6 +376,7 @@ final class SceneConfig {
         for (int i = 0; i < TELEMETRY.length; i++) {
             Layer field = layer(TELEMETRY[i]);
             field.copyFrom(legacy);
+            field.captionText = field.kind.defaultCaption();
             field.x = left + width * i / TELEMETRY.length;
             field.w = left + width * (i + 1) / TELEMETRY.length - field.x;
         }

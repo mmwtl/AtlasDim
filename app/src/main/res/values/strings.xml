@@ -9,7 +9,16 @@
     <string name="info_enabled">%1$s · вкл.</string>
     <string name="info_disabled">%1$s · выкл.</string>
     <string name="telemetry_style">Оформление</string>
-    <string name="telemetry_caption">Подпись рядом со значением</string>
+    <string name="telemetry_caption">Рядом со значением</string>
+    <string name="telemetry_caption_text">Текст</string>
+    <string name="telemetry_caption_icon">Иконка</string>
+    <string name="telemetry_caption_none">Только значение</string>
+    <string name="telemetry_caption_label">Текст подписи</string>
+    <string name="telemetry_caption_side">Положение относительно значения</string>
+    <string name="telemetry_caption_left">Слева</string>
+    <string name="telemetry_caption_right">Справа</string>
+    <string name="telemetry_caption_above">Сверху</string>
+    <string name="telemetry_caption_below">Снизу</string>
     <string name="vehicle_title">Модель ГУ</string>
     <string name="vehicle_hint">От модели зависят раскладка слоёв приборки (экран, z, доступность фона) и штатные шрифты (Atlas — GeelyBCTF, Cityray — Adelle Sans Regular). При смене модели экран и z слоёв сбрасываются на проверенные для неё; на приборку изменения уходят по «Показать / применить».</string>
     <string name="vehicle_detected">Совпадает с прошивкой (%1$s).</string>

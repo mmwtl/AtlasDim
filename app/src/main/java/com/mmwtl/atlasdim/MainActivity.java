@@ -18,6 +18,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.Log;
@@ -1455,6 +1456,84 @@ public final class MainActivity extends ScaledActivity {
 
     // ---- Редактор слоя ----
 
+    private final class CaptionEditor {
+        private final EditText text;
+        private final LinearLayout textRow;
+        private final LinearLayout position;
+        private final TextView[] modes = new TextView[SceneConfig.CaptionMode.values().length];
+        private final TextView[] sides = new TextView[SceneConfig.CaptionSide.values().length];
+        private SceneConfig.CaptionMode mode;
+        private SceneConfig.CaptionSide side;
+
+        CaptionEditor(LinearLayout parent, SharedPreferences prefs, String key, SceneConfig.Layer defaults) {
+            mode = SceneConfig.CaptionMode.read(prefs.getInt(key + "captionMode", -1),
+                    prefs.getBoolean(key + "caption", true));
+            side = SceneConfig.CaptionSide.read(prefs.getInt(key + "captionSide", defaults.captionSide.ordinal()));
+            parent.addView(label(R.string.telemetry_caption));
+            LinearLayout modeRow = new LinearLayout(MainActivity.this);
+            int[] modeLabels = {R.string.telemetry_caption_text, R.string.telemetry_caption_icon,
+                    R.string.telemetry_caption_none};
+            for (SceneConfig.CaptionMode item : SceneConfig.CaptionMode.values()) {
+                int index = item.ordinal();
+                modes[index] = Ui.segment(MainActivity.this, modeLabels[index]);
+                modes[index].setOnClickListener(v -> {
+                    mode = item;
+                    paint();
+                    refreshPreview();
+                });
+                Ui.addSegment(modeRow, modes[index]);
+            }
+            parent.addView(modeRow, margin(6));
+
+            textRow = column();
+            parent.addView(textRow);
+            String saved = SceneConfig.captionText(prefs.getString(key + "captionText", defaults.captionText));
+            text = field(textRow, R.string.telemetry_caption_label, saved, InputType.TYPE_CLASS_TEXT);
+            text.setFilters(new InputFilter[] {new InputFilter.LengthFilter(SceneConfig.CAPTION_MAX)});
+
+            position = column();
+            parent.addView(position);
+            position.addView(label(R.string.telemetry_caption_side));
+            LinearLayout sideRow = new LinearLayout(MainActivity.this);
+            int[] sideLabels = {R.string.telemetry_caption_left, R.string.telemetry_caption_right,
+                    R.string.telemetry_caption_above, R.string.telemetry_caption_below};
+            for (SceneConfig.CaptionSide item : SceneConfig.CaptionSide.values()) {
+                int index = item.ordinal();
+                sides[index] = Ui.segment(MainActivity.this, sideLabels[index]);
+                sides[index].setOnClickListener(v -> {
+                    side = item;
+                    paint();
+                    refreshPreview();
+                });
+                Ui.addSegment(sideRow, sides[index]);
+            }
+            position.addView(sideRow, margin(6));
+            paint();
+        }
+
+        private void paint() {
+            for (int i = 0; i < modes.length; i++) {
+                Ui.setSegmentSelected(MainActivity.this, modes[i], i == mode.ordinal());
+            }
+            for (int i = 0; i < sides.length; i++) {
+                Ui.setSegmentSelected(MainActivity.this, sides[i], i == side.ordinal());
+            }
+            textRow.setVisibility(mode == SceneConfig.CaptionMode.TEXT ? View.VISIBLE : View.GONE);
+            position.setVisibility(mode == SceneConfig.CaptionMode.NONE ? View.GONE : View.VISIBLE);
+        }
+
+        void read(SceneConfig.Layer layer) {
+            layer.captionMode = mode;
+            layer.captionSide = side;
+            layer.captionText = SceneConfig.captionText(text.getText().toString());
+        }
+
+        void save(SharedPreferences.Editor edit, String key) {
+            edit.remove(key + "caption").putInt(key + "captionMode", mode.ordinal())
+                    .putInt(key + "captionSide", side.ordinal()).putString(key + "captionText", text.getText().toString());
+        }
+    }
+
     private final class LayerEditor {
         final String key;
         final Switch enabled;
@@ -1468,7 +1547,7 @@ public final class MainActivity extends ScaledActivity {
         final EditText w;
         final EditText h;
         final Switch plate;
-        final Switch caption;
+        final CaptionEditor caption;
         final FontPicker font;
         final SceneConfig.Layer defaults;
         int display;
@@ -1577,7 +1656,7 @@ public final class MainActivity extends ScaledActivity {
             }
             if (defaults.kind.telemetry()) {
                 LinearLayout appearance = card(parent, R.string.telemetry_style);
-                caption = toggle(appearance, R.string.telemetry_caption, prefs.getBoolean(key + "caption", true));
+                caption = new CaptionEditor(appearance, prefs, key, defaults);
                 plate = toggle(appearance, R.string.digits_plate, prefs.getBoolean(key + "plate", false));
                 font = new FontPicker(appearance, prefs.getInt(key + "font", ClusterFont.SYSTEM),
                         prefs.getString(key + "fontFile", ""));
@@ -1720,7 +1799,7 @@ public final class MainActivity extends ScaledActivity {
         void read(SceneConfig.Layer layer) {
             layer.enabled = enabled.isChecked();
             if (font != null) {
-                layer.caption = caption.isChecked();
+                caption.read(layer);
                 layer.plate = plate.isChecked();
                 layer.font = font.font;
                 layer.fontFile = font.file;
@@ -1745,7 +1824,7 @@ public final class MainActivity extends ScaledActivity {
             edit.putString(key + "w", w.getText().toString());
             edit.putString(key + "h", h.getText().toString());
             if (font != null) {
-                edit.putBoolean(key + "caption", caption.isChecked());
+                caption.save(edit, key);
                 edit.putBoolean(key + "plate", plate.isChecked());
                 edit.putInt(key + "font", font.font);
                 edit.putString(key + "fontFile", font.file);

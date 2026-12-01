@@ -465,7 +465,7 @@ final class SceneSession {
         void tick(SceneConfig config) throws IOException {
             SceneConfig.Layer currentLayer = config.layer(layer.kind);
             String text = layer.kind.telemetry()
-                    ? telemetry(config.host).text(currentLayer) : SceneRenderer.text(config, currentLayer);
+                    ? telemetry(config.host).value(layer.kind) : SceneRenderer.text(config, currentLayer);
             String content = layer.background ? "background" : text;
             if (!content.equals(shown) || config != drawn) {
                 bitmap.eraseColor(Color.TRANSPARENT);

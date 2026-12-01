@@ -112,27 +112,20 @@ final class QnxTelemetry implements AutoCloseable {
             return number >= min && number <= max ? number : null;
         }
 
-        String text(SceneConfig.Layer layer) {
-            String value;
-            switch (layer.kind) {
+        String value(SceneConfig.Kind kind) {
+            switch (kind) {
                 case GEAR:
-                    value = transmission();
-                    break;
+                    return transmission();
                 case COOLANT:
-                    value = degrees(coolant);
-                    break;
+                    return degrees(coolant);
                 case OIL:
-                    value = degrees(oil);
-                    break;
+                    return degrees(oil);
                 case BATTERY:
-                    value = battery == null ? "—"
+                    return battery == null ? "—"
                             : String.format(Locale.ROOT, "%d,%d В", battery / 10, battery % 10);
-                    break;
                 default:
-                    throw new IllegalArgumentException(layer.id());
+                    throw new IllegalArgumentException(kind.id);
             }
-            String label = layer.kind == SceneConfig.Kind.GEAR ? "КПП" : layer.label();
-            return layer.caption ? label + " " + value : value;
         }
 
         private String transmission() {

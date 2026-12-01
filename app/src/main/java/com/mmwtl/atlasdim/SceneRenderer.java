@@ -84,7 +84,7 @@ final class SceneRenderer {
             case COOLANT:
             case OIL:
             case BATTERY:
-                return SceneService.telemetry(config.host).text(layer);
+                return SceneService.telemetry(config.host).value(layer.kind);
             default:
                 return "";
         }
@@ -133,6 +133,10 @@ final class SceneRenderer {
                 : ClusterFont.typeface(font, config.vehicle);
         paint.setTypeface(cluster != null ? cluster
                 : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        if (telemetry) {
+            drawTelemetry(canvas, paint, layer, text);
+            return;
+        }
         String[] parts = text.split(String.valueOf(PARTS));
         if (isTemp) {
             if (config.tempIcons) {
@@ -147,6 +151,49 @@ final class SceneRenderer {
         } else {
             drawRow(canvas, paint, layer, parts, 0);
         }
+    }
+
+    /** Центрирует значение и подпись или значок как одну группу. */
+    private static void drawTelemetry(Canvas canvas, Paint paint, SceneConfig.Layer layer, String value) {
+        Path icon = layer.captionMode == SceneConfig.CaptionMode.ICON ? MdiIcons.forTelemetry(layer.kind) : null;
+        String label = layer.captionMode == SceneConfig.CaptionMode.TEXT ? layer.captionText : "";
+        if (icon == null && label.isEmpty()) {
+            drawRow(canvas, paint, layer, new String[] {value}, 0);
+            return;
+        }
+
+        boolean vertical = layer.captionSide == SceneConfig.CaptionSide.ABOVE
+                || layer.captionSide == SceneConfig.CaptionSide.BELOW;
+        boolean captionFirst = layer.captionSide == SceneConfig.CaptionSide.LEFT
+                || layer.captionSide == SceneConfig.CaptionSide.ABOVE;
+        float size = layer.h * 0.7f;
+        paint.setTextSize(size);
+        Paint.FontMetrics metrics = paint.getFontMetrics();
+        float valueHeight = metrics.descent - metrics.ascent;
+        float valueWidth = paint.measureText(value);
+        float labelHeight = icon == null ? valueHeight : size * 0.9f;
+        float labelWidth = icon == null ? paint.measureText(label) : iconWidth(icon) * labelHeight;
+        float gap = vertical ? size * 0.12f : paint.measureText(" ");
+        float width = vertical ? Math.max(valueWidth, labelWidth) : valueWidth + gap + labelWidth;
+        float height = vertical ? valueHeight + gap + labelHeight : Math.max(valueHeight, labelHeight);
+        float scale = Math.min(1, Math.min(layer.w * 0.9f / width, layer.h * 0.9f / height));
+
+        float valueX = vertical ? (width - valueWidth) / 2f : captionFirst ? labelWidth + gap : 0;
+        float valueY = vertical ? captionFirst ? labelHeight + gap : 0 : (height - valueHeight) / 2f;
+        float labelX = vertical ? (width - labelWidth) / 2f : captionFirst ? 0 : valueWidth + gap;
+        float labelY = vertical ? captionFirst ? 0 : valueHeight + gap : (height - labelHeight) / 2f;
+        canvas.save();
+        canvas.translate((layer.w - width * scale) / 2f, (layer.h - height * scale) / 2f);
+        canvas.scale(scale, scale);
+        canvas.drawText(value, valueX, valueY - metrics.ascent, paint);
+        if (icon == null) {
+            canvas.drawText(label, labelX, labelY - metrics.ascent, paint);
+        } else {
+            canvas.translate(labelX, labelY);
+            canvas.scale(labelHeight, labelHeight);
+            canvas.drawPath(icon, paint);
+        }
+        canvas.restore();
     }
 
     /** Иконки к частям {@link #temperature}: салон — сиденье, улица — облако с солнцем (MDI). */
