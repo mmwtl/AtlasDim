@@ -10,7 +10,8 @@
     <string name="info_windows_title">Вывод информации</string>
     <string name="info_separate_windows">Отдельный экран и слой для каждого поля</string>
     <string name="info_separate_windows_hint">Откройте «Информация», чтобы задать экран и z отдельно для каждого поля. По умолчанию поля рисуются в одном окне.</string>
-    <string name="info_order">Порядок наложения</string>
+    <string name="info_order">Порядок отрисовки</string>
+    <string name="info_order_hint">При пересечении сверху поле с большим числом.</string>
     <string name="info_enabled">%1$s · вкл.</string>
     <string name="info_disabled">%1$s · выкл.</string>
     <string name="gear_drive_only">Только номер передачи в D</string>

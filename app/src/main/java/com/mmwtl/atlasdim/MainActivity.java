@@ -101,7 +101,7 @@ public final class MainActivity extends ScaledActivity {
     private Button diagButton;
     private TextView diagStatus;
     private LayerEditor background;
-    private View informationWindowCard;
+    private View commonInformationControls;
     private QnxPlacement informationPlacement;
     private Switch separateInformation;
     private final EnumMap<SceneConfig.Kind, LayerEditor> editors = new EnumMap<>(SceneConfig.Kind.class);
@@ -314,9 +314,6 @@ public final class MainActivity extends ScaledActivity {
         LinearLayout fields = card(page, R.string.info_fields);
         addFieldSelectors(fields, SceneConfig.Kind.CLOCK, SceneConfig.Kind.FUEL, SceneConfig.Kind.TEMP);
         addFieldSelectors(fields, SceneConfig.TELEMETRY);
-        LinearLayout shared = card(page, R.string.info_common_window);
-        informationWindowCard = shared;
-        informationPlacement = new QnxPlacement(shared, previewConfig.information);
         buildClockTab(infoPanel(page, SceneConfig.Kind.CLOCK));
         buildFuelTab(infoPanel(page, SceneConfig.Kind.FUEL));
         buildTempTab(infoPanel(page, SceneConfig.Kind.TEMP));
@@ -538,6 +535,11 @@ public final class MainActivity extends ScaledActivity {
         separateInformation = toggle(information, R.string.info_separate_windows,
                 prefs.getBoolean(KEY_SEPARATE_INFORMATION, false));
         information.addView(hint(R.string.info_separate_windows_hint));
+        LinearLayout commonWindow = column();
+        information.addView(commonWindow, margin(8));
+        commonWindow.addView(label(R.string.info_common_window));
+        commonInformationControls = commonWindow;
+        informationPlacement = new QnxPlacement(commonWindow, previewConfig.information);
         updateInformationControls(separateInformation.isChecked());
         separateInformation.setOnCheckedChangeListener((v, separate) -> {
             prefs.edit().putBoolean(KEY_SEPARATE_INFORMATION, separate).apply();
@@ -1027,7 +1029,7 @@ public final class MainActivity extends ScaledActivity {
     }
 
     private void updateInformationControls(boolean separate) {
-        informationWindowCard.setVisibility(separate ? View.GONE : View.VISIBLE);
+        commonInformationControls.setVisibility(separate ? View.GONE : View.VISIBLE);
         for (LayerEditor editor : editors.values()) {
             editor.updateWindowControls(separate);
         }
@@ -1731,9 +1733,6 @@ public final class MainActivity extends ScaledActivity {
             enabled.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             enabled.setPadding(0, 0, 0, 0);
             enabled.setContentDescription(defaults.label() + ": включить");
-            driveGearOnly = defaults.kind == SceneConfig.Kind.GEAR
-                    ? toggle(card, R.string.gear_drive_only, prefs.getBoolean(key + "driveGearOnly", false))
-                    : null;
             if (defaults.background) {
                 individualPlacement = null;
                 orderRow = null;
@@ -1748,8 +1747,10 @@ public final class MainActivity extends ScaledActivity {
                         parse(prefs.getString(key + "z", null), defaults.order));
                 orderRow = new LinearLayout(MainActivity.this);
                 orderRow.setGravity(Gravity.CENTER_VERTICAL);
-                TextView orderTitle = Ui.text(MainActivity.this, R.string.info_order, 14, Ui.TEXT);
-                orderRow.addView(orderTitle, new LinearLayout.LayoutParams(0, -2, 1));
+                LinearLayout orderLabel = column();
+                orderLabel.addView(Ui.text(MainActivity.this, R.string.info_order, 14, Ui.TEXT));
+                orderLabel.addView(hint(R.string.info_order_hint));
+                orderRow.addView(orderLabel, new LinearLayout.LayoutParams(0, -2, 1));
                 orderValue = Ui.heading(MainActivity.this, String.valueOf(order), 18);
                 orderValue.setGravity(Gravity.CENTER);
                 orderRow.addView(orderStepper("−", -1));
@@ -1801,10 +1802,15 @@ public final class MainActivity extends ScaledActivity {
                 plate = toggle(appearance, R.string.digits_plate, prefs.getBoolean(key + "plate", false));
                 font = new FontPicker(appearance, prefs.getInt(key + "font", ClusterFont.SYSTEM),
                         prefs.getString(key + "fontFile", ""));
+                driveGearOnly = defaults.kind == SceneConfig.Kind.GEAR
+                        ? toggle(appearance, R.string.gear_drive_only,
+                                prefs.getBoolean(key + "driveGearOnly", false))
+                        : null;
             } else {
                 caption = null;
                 plate = null;
                 font = null;
+                driveGearOnly = null;
             }
         }
 
