@@ -804,7 +804,20 @@ public final class MainActivity extends ScaledActivity {
         text.setPadding(dp(20), dp(8), dp(20), dp(8));
         HorizontalScrollView wide = new HorizontalScrollView(this);
         wide.addView(text);
-        ScrollView body = new ScrollView(this);
+        ScrollView body = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                // Leave room for the dialog title and action buttons even for very long reports.
+                int maxHeight = MainActivity.this.findViewById(android.R.id.content).getHeight() / 2;
+                if (maxHeight > 0) {
+                    if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                        maxHeight = Math.min(maxHeight, MeasureSpec.getSize(heightMeasureSpec));
+                    }
+                    heightMeasureSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
         body.addView(wide);
         AlertDialog.Builder builder = new AlertDialog.Builder(this,
                 android.R.style.Theme_Material_Dialog_Alert)
