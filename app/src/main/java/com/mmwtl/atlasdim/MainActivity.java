@@ -544,6 +544,13 @@ public final class MainActivity extends ScaledActivity {
             updateInformationControls(separate);
             refreshPreview();
         });
+        unrestricted = toggle(information, R.string.limits_off, prefs.getBoolean(KEY_UNRESTRICTED, false));
+        Ui.topMargin(unrestricted, 6);
+        unrestricted.setOnCheckedChangeListener((v, value) -> {
+            lockBackground(value);
+            refreshPreview();
+        });
+        information.addView(hint(R.string.limits_hint));
 
         LinearLayout car = card(page, R.string.sensors_title);
         directCar = toggle(car, R.string.direct_car, prefs.getBoolean(KEY_DIRECT_CAR, false));
@@ -564,14 +571,6 @@ public final class MainActivity extends ScaledActivity {
         diagStatus = hint("");
         diagStatus.setVisibility(View.GONE);
         diag.addView(diagStatus);
-
-        LinearLayout limits = card(page, R.string.limits_title);
-        unrestricted = toggle(limits, R.string.limits_off, prefs.getBoolean(KEY_UNRESTRICTED, false));
-        unrestricted.setOnCheckedChangeListener((v, value) -> {
-            lockBackground(value);
-            refreshPreview();
-        });
-        limits.addView(hint(R.string.limits_hint));
 
         LinearLayout backup = card(page, R.string.backup_title);
         backup.addView(hint(R.string.backup_hint));

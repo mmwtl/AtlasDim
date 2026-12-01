@@ -184,7 +184,6 @@
     <string name="link_password_missing">не задан</string>
     <string name="link_ports_hint">TCP-порты указаны в настройках экрана и слоя общих и отдельных окон.</string>
 
-    <string name="limits_title">Ограничения</string>
     <string name="limits_off">Снять ограничения экранов и z</string>
     <string name="limits_hint">Для экспериментов: разрешает любой экран и z (в том числе выше ламп и под штатной приборкой) и фон на моделях, где он закрывает приборы. Остаются только границы окна и разные z на одном экране.</string>
     <string name="interface_title">Интерфейс приложения</string>
