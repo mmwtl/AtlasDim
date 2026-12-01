@@ -1760,23 +1760,24 @@ public final class MainActivity extends ScaledActivity {
             }
 
             card.addView(label(R.string.layer_geometry));
-            boolean splitCoords = !defaults.background
-                    && getResources().getConfiguration().screenWidthDp < 480;
+            boolean compact = getResources().getConfiguration().screenWidthDp < 480;
             LinearLayout row1 = new LinearLayout(MainActivity.this);
             x = cell(row1, "x", "X", "x", defaults.x);
-            LinearLayout yRow = splitCoords ? new LinearLayout(MainActivity.this) : row1;
+            LinearLayout yRow = compact && !defaults.background ? new LinearLayout(MainActivity.this) : row1;
             y = cell(yRow, "y", "Y", "y", defaults.y);
-            LinearLayout sizeRow = defaults.background ? row1 : new LinearLayout(MainActivity.this);
-            w = cell(sizeRow, "Ширина", defaults.background
-                    ? getString(R.string.layer_width) : "Ширина", "w", defaults.w);
-            h = cell(sizeRow, "Высота", defaults.background
-                    ? getString(R.string.layer_height) : "Высота", "h", defaults.h);
+            LinearLayout widthRow = new LinearLayout(MainActivity.this);
+            LinearLayout heightRow = compact ? new LinearLayout(MainActivity.this) : widthRow;
+            String widthLabel = getString(R.string.layer_width);
+            String heightLabel = getString(R.string.layer_height);
+            w = cell(widthRow, widthLabel, widthLabel, "w", defaults.w);
+            h = cell(heightRow, heightLabel, heightLabel, "h", defaults.h);
             card.addView(row1, margin(6));
-            if (splitCoords) {
+            if (yRow != row1) {
                 card.addView(yRow, margin(10));
             }
-            if (!defaults.background) {
-                card.addView(sizeRow, margin(10));
+            card.addView(widthRow, margin(10));
+            if (heightRow != widthRow) {
+                card.addView(heightRow, margin(10));
             }
 
             LinearLayout quick = new LinearLayout(MainActivity.this);
@@ -1793,19 +1794,17 @@ public final class MainActivity extends ScaledActivity {
             }
             Ui.addSegment(quick, chip(R.string.place_reset, this::reset));
             card.addView(quick, margin(10));
-            if (!defaults.background) {
-                card.addView(hint(R.string.layer_nudge_step));
-            }
+            card.addView(hint(R.string.layer_nudge_step));
             if (defaults.kind.telemetry()) {
                 LinearLayout appearance = card(parent, R.string.telemetry_style);
-                caption = new CaptionEditor(appearance, prefs, key, defaults);
-                plate = toggle(appearance, R.string.digits_plate, prefs.getBoolean(key + "plate", false));
-                font = new FontPicker(appearance, prefs.getInt(key + "font", ClusterFont.SYSTEM),
-                        prefs.getString(key + "fontFile", ""));
                 driveGearOnly = defaults.kind == SceneConfig.Kind.GEAR
                         ? toggle(appearance, R.string.gear_drive_only,
                                 prefs.getBoolean(key + "driveGearOnly", false))
                         : null;
+                caption = new CaptionEditor(appearance, prefs, key, defaults);
+                plate = toggle(appearance, R.string.digits_plate, prefs.getBoolean(key + "plate", false));
+                font = new FontPicker(appearance, prefs.getInt(key + "font", ClusterFont.SYSTEM),
+                        prefs.getString(key + "fontFile", ""));
             } else {
                 caption = null;
                 plate = null;
@@ -1835,6 +1834,23 @@ public final class MainActivity extends ScaledActivity {
                 order = Math.max(-100, Math.min(100, order + delta));
                 orderValue.setText(String.valueOf(order));
                 refreshPreview();
+            });
+        }
+
+        private Button dimensionStepper(EditText field, boolean horizontal, int delta) {
+            String description = defaults.label() + ": " + (delta < 0 ? "уменьшить " : "увеличить ")
+                    + (horizontal ? "ширину" : "высоту") + " на 1 пиксель";
+            return stepper(description, delta < 0 ? "−" : "+", () -> {
+                int edge = horizontal ? SceneConfig.WIDTH : SceneConfig.HEIGHT;
+                int limit = edge - Math.max(0, num(horizontal ? x : y));
+                if (limit < 1) {
+                    return;
+                }
+                int current = num(field);
+                int next = (int) Math.max(1, Math.min(limit, (long) current + delta));
+                if (next != current) {
+                    field.setText(String.valueOf(next));
+                }
             });
         }
 
@@ -1903,16 +1919,19 @@ public final class MainActivity extends ScaledActivity {
             box.addView(Ui.text(MainActivity.this, title, 12, Ui.TEXT_SECONDARY));
             EditText edit = new EditText(MainActivity.this);
             styleField(edit, description, prefs().getString(key + name, String.valueOf(value)), NUMBER);
-            if (!defaults.background && ("x".equals(name) || "y".equals(name))) {
-                boolean horizontal = "x".equals(name);
+            boolean position = "x".equals(name) || "y".equals(name);
+            boolean horizontal = "x".equals(name) || "w".equals(name);
+            if (!position || !defaults.background) {
                 LinearLayout controls = new LinearLayout(MainActivity.this);
                 controls.setGravity(Gravity.CENTER_VERTICAL);
-                controls.addView(nudgeButton(horizontal ? -1 : 0, horizontal ? 0 : -1));
+                controls.addView(position ? nudgeButton(horizontal ? -1 : 0, horizontal ? 0 : -1)
+                        : dimensionStepper(edit, horizontal, -1));
                 LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(0, -2, 1);
                 fieldParams.setMargins(dp(4), 0, dp(4), 0);
                 edit.setGravity(Gravity.CENTER);
                 controls.addView(edit, fieldParams);
-                controls.addView(nudgeButton(horizontal ? 1 : 0, horizontal ? 0 : 1));
+                controls.addView(position ? nudgeButton(horizontal ? 1 : 0, horizontal ? 0 : 1)
+                        : dimensionStepper(edit, horizontal, 1));
                 box.addView(controls, margin(4));
             } else {
                 box.addView(edit, margin(4));

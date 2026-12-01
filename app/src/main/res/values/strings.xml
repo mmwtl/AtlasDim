@@ -76,8 +76,8 @@
     <string name="layer_z_hint_dpy1_background">штатно: приборы 3 — ниже 3, чтобы быть под ними</string>
     <string name="layer_z_hint_dpy2">штатный фон z=0 — выше 0, чтобы быть поверх</string>
     <string name="layer_geometry">Положение и размер, px</string>
-    <string name="layer_width">Ш</string>
-    <string name="layer_height">В</string>
+    <string name="layer_width">Ширина</string>
+    <string name="layer_height">Высота</string>
     <string name="place_full">Во весь экран</string>
     <string name="place_bottom_left">Слева внизу</string>
     <string name="place_center">По центру</string>
