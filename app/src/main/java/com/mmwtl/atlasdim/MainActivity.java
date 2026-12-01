@@ -1501,6 +1501,7 @@ public final class MainActivity extends ScaledActivity {
     // ---- Редактор слоя ----
 
     private final class CaptionEditor {
+        private final LinearLayout controls;
         private final EditText text;
         private final LinearLayout textRow;
         private final LinearLayout position;
@@ -1513,7 +1514,9 @@ public final class MainActivity extends ScaledActivity {
             mode = SceneConfig.CaptionMode.read(prefs.getInt(key + "captionMode", -1),
                     prefs.getBoolean(key + "caption", true));
             side = SceneConfig.CaptionSide.read(prefs.getInt(key + "captionSide", defaults.captionSide.ordinal()));
-            parent.addView(label(R.string.telemetry_caption));
+            controls = column();
+            parent.addView(controls);
+            controls.addView(label(R.string.telemetry_caption));
             LinearLayout modeRow = new LinearLayout(MainActivity.this);
             int[] modeLabels = {R.string.telemetry_caption_text, R.string.telemetry_caption_icon,
                     R.string.telemetry_caption_none};
@@ -1527,16 +1530,16 @@ public final class MainActivity extends ScaledActivity {
                 });
                 Ui.addSegment(modeRow, modes[index]);
             }
-            parent.addView(modeRow, margin(6));
+            controls.addView(modeRow, margin(6));
 
             textRow = column();
-            parent.addView(textRow);
+            controls.addView(textRow);
             String saved = SceneConfig.captionText(prefs.getString(key + "captionText", defaults.captionText));
             text = field(textRow, R.string.telemetry_caption_label, saved, InputType.TYPE_CLASS_TEXT);
             text.setFilters(new InputFilter[] {new InputFilter.LengthFilter(SceneConfig.CAPTION_MAX)});
 
             position = column();
-            parent.addView(position);
+            controls.addView(position);
             position.addView(label(R.string.telemetry_caption_side));
             LinearLayout sideRow = new LinearLayout(MainActivity.this);
             int[] sideLabels = {R.string.telemetry_caption_left, R.string.telemetry_caption_right,
@@ -1553,6 +1556,17 @@ public final class MainActivity extends ScaledActivity {
             }
             position.addView(sideRow, margin(6));
             paint();
+        }
+
+        void setEnabled(boolean enabled) {
+            controls.setAlpha(enabled ? 1f : 0.45f);
+            text.setEnabled(enabled);
+            for (TextView item : modes) {
+                item.setEnabled(enabled);
+            }
+            for (TextView item : sides) {
+                item.setEnabled(enabled);
+            }
         }
 
         private void paint() {
@@ -1802,6 +1816,13 @@ public final class MainActivity extends ScaledActivity {
                                 prefs.getBoolean(key + "driveGearOnly", false))
                         : null;
                 caption = new CaptionEditor(appearance, prefs, key, defaults);
+                if (driveGearOnly != null) {
+                    caption.setEnabled(!driveGearOnly.isChecked());
+                    driveGearOnly.setOnCheckedChangeListener((v, onlyNumber) -> {
+                        caption.setEnabled(!onlyNumber);
+                        refreshPreview();
+                    });
+                }
                 plate = toggle(appearance, R.string.digits_plate, prefs.getBoolean(key + "plate", false));
                 font = new FontPicker(appearance, prefs.getInt(key + "font", ClusterFont.SYSTEM),
                         prefs.getString(key + "fontFile", ""));
