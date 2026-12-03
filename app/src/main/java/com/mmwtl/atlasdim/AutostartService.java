@@ -21,6 +21,7 @@ import android.view.accessibility.AccessibilityEvent;
 public final class AutostartService extends AccessibilityService {
     /** Проверка дешёвая, но смена окон бывает часто — не чаще раза в 10 с. */
     private static final long CHECK_MS = 10_000;
+    private static final String KEY_WAS_ENABLED = "autostart_was_enabled";
 
     private long checkedAt;
     private final BroadcastReceiver screenOn = new BroadcastReceiver() {
@@ -42,15 +43,22 @@ public final class AutostartService extends AccessibilityService {
         split.setString(list);
         for (String item : split) {
             if (self.equals(ComponentName.unflattenFromString(item))) {
+                SceneService.prefs(context).edit().putBoolean(KEY_WAS_ENABLED, true).apply();
                 return true;
             }
         }
         return false;
     }
 
+    /** Включал ли пользователь надёжный автозапуск ранее (до сброса системой/сервисным режимом). */
+    static boolean wasEnabled(Context context) {
+        return SceneService.prefs(context).getBoolean(KEY_WAS_ENABLED, false);
+    }
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        SceneService.prefs(this).edit().putBoolean(KEY_WAS_ENABLED, true).apply();
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
         ensureScene();
     }
