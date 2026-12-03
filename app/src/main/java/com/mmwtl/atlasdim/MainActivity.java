@@ -207,9 +207,9 @@ public final class MainActivity extends ScaledActivity {
         // Окна живут в сервисе; Activity только показывает его состояние.
         SceneService.setListener(this::onSceneState);
         // Пользователь мог только что вернуться из спецвозможностей или сервисного режима.
-        if (AutostartService.enabled(this)) {
+        if (AutostartService.isActive(this)) {
             autostart.setText(R.string.autostart_on);
-        } else if (AutostartService.wasEnabled(this)) {
+        } else if (AutostartService.enabled(this) || AutostartService.wasEnabled(this)) {
             autostart.setText(R.string.autostart_lost);
         } else {
             autostart.setText(R.string.autostart_hint);

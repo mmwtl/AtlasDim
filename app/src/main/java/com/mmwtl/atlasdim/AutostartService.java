@@ -1,6 +1,7 @@
 package com.mmwtl.atlasdim;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -10,6 +11,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityManager;
 
 /**
  * Резервный автозапуск через спецвозможности (идея — AutoApplyAccessibilityService
@@ -43,6 +45,23 @@ public final class AutostartService extends AccessibilityService {
         split.setString(list);
         for (String item : split) {
             if (self.equals(ComponentName.unflattenFromString(item))) {
+                SceneService.prefs(context).edit().putBoolean(KEY_WAS_ENABLED, true).apply();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Подключена ли служба прямо сейчас (после force-stop / pm disable-user галка может остаться, но служба отвязана). */
+    static boolean isActive(Context context) {
+        AccessibilityManager manager = context.getSystemService(AccessibilityManager.class);
+        if (manager == null) {
+            return false;
+        }
+        String id = new ComponentName(context, AutostartService.class).flattenToShortString();
+        for (AccessibilityServiceInfo info : manager.getEnabledAccessibilityServiceList(
+                AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            if (id.equals(info.getId())) {
                 SceneService.prefs(context).edit().putBoolean(KEY_WAS_ENABLED, true).apply();
                 return true;
             }
