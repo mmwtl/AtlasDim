@@ -27,8 +27,8 @@ final class ScenePreview extends View {
     private static final int EDGE = 16;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final Bitmap clusterReference;
-    private final Bitmap clusterBackground;
+    private Bitmap clusterReference;
+    private Bitmap clusterBackground;
     private SceneConfig config = new SceneConfig();
     private boolean valid = true;
     private EditListener listener;
@@ -48,8 +48,6 @@ final class ScenePreview extends View {
 
     ScenePreview(Context context) {
         super(context);
-        clusterReference = loadClusterReference();
-        clusterBackground = BitmapFactory.decodeResource(getResources(), R.drawable.cluster_background_g636);
         setContentDescription("Предпросмотр приборки 1920 на 532");
     }
 
@@ -132,9 +130,16 @@ final class ScenePreview extends View {
         paint.setPathEffect(null);
         boolean referencePending = Vehicle.G636.equals(config.vehicle);
         if (referencePending) {
+            if (clusterReference == null) {
+                clusterReference = loadClusterReference();
+            }
             if (config.background.enabled) {
                 canvas.drawColor(Color.BLACK);
             } else {
+                if (clusterBackground == null) {
+                    clusterBackground = BitmapFactory.decodeResource(getResources(),
+                            R.drawable.cluster_background_g636);
+                }
                 canvas.drawBitmap(clusterBackground, 0, 0, bitmapPaint);
             }
         } else {
