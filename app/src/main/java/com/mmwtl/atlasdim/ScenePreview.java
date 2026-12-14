@@ -177,8 +177,8 @@ final class ScenePreview extends View {
         }
         canvas.restore();
         if (isShown()) {
-            postInvalidateDelayed(config.background.enabled && config.snow > 0 && config.alpha > 0
-                    ? 1000 / SceneRenderer.SNOW_FPS : 1000);
+            postInvalidateDelayed(config.animatedBackground() && config.alpha > 0
+                    ? 1000 / SceneRenderer.PREVIEW_FPS : 1000);
         }
     }
 

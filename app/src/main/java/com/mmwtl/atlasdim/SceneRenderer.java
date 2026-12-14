@@ -114,10 +114,37 @@ final class SceneRenderer {
         return digits.substring(widest, widest + 1);
     }
 
-    static final int SNOW_FPS = 10;
+    static final int PREVIEW_FPS = 10;
+
+    // Траектории и цвета повторяются в qnx/src/background.c. За основу взят ранний ForestAnimation.
+    private static void drawFireflies(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
+        double seconds = timeMs / 1000.0;
+        double t = seconds * config.fireflySpeed / 100.0;
+        paint.setShader(new RadialGradient(0, 0, 1,
+                new int[] {0xfffffac2, 0xe6fff7a4, 0x4cd5e85c, 0x00b3d263},
+                new float[] {0, 0.12f, 0.35f, 1}, Shader.TileMode.CLAMP));
+        for (int i = 0; i < config.fireflies; i++) {
+            double phase = 0.5 + 0.5 * Math.sin(seconds * (0.72 + i % 5 * 0.09) + i * 2.17);
+            float x = (float) (w * (0.08 + (i * 317 + 99) % 840 / 1000.0)
+                    + 28 * Math.sin(t * (0.19 + i % 3 * 0.04) + i * 3.2));
+            float y = (float) (h * (0.27 + (i * 173 + 65) % 560 / 1000.0)
+                    + 16 * Math.sin(t * 0.31 + i) + 5 * Math.sin(t * 0.63 + i * 1.7));
+            float radius = (14 + i * 7 % 11) * config.fireflySize / 100f;
+            paint.setAlpha((int) (255 * (0.04 + 0.96 * phase * phase * phase)));
+            canvas.save();
+            canvas.translate(x, y);
+            canvas.scale(radius, radius);
+            canvas.drawCircle(0, 0, 1, paint);
+            canvas.restore();
+        }
+        paint.setShader(null);
+        paint.setAlpha(255);
+    }
 
     static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
-        if (config.snow > 0) {
+        if (config.fireflies > 0) {
+            drawFireflies(canvas, config, w, h, paint, timeMs);
+        } else if (config.snow > 0) {
             double seconds = timeMs / 1000.0;
             float size = config.snowSize / 100f;
             float margin = Math.max(4, 3.1f * size);
@@ -183,7 +210,7 @@ final class SceneRenderer {
             // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
             canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
             Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
-            if (config.snow == 0) {
+            if (!config.animatedBackground()) {
                 drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
             }
             if (config.grid) {
@@ -201,7 +228,7 @@ final class SceneRenderer {
                         16, 34, paint);
             }
             // Для QNX сетка входит в отправляемую основу, эффекты рисуются поверх неё.
-            if (config.snow > 0) {
+            if (config.animatedBackground()) {
                 drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
             }
             canvas.restore();

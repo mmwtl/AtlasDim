@@ -83,7 +83,7 @@ final class SceneSession {
     boolean update(SceneConfig next) {
         SceneConfig current = config;
         if (!running || !live || pending != null || !next.host.equals(current.host)
-                || !next.password.equals(current.password) || next.localSnow() != current.localSnow()
+                || !next.password.equals(current.password) || next.animatedBackground() != current.animatedBackground()
                 || ClusterFont.missing(next)) {
             return false;
         }
@@ -227,7 +227,7 @@ final class SceneSession {
                     }
                     text.append(link.layer.label()).append(" dpy-")
                             .append(link.layer.display).append(" z=").append(link.layer.z)
-                            .append(link.localSnow ? " (снег QNX, фонов " : " (кадров ").append(link.frames).append(")");
+                            .append(link.animatedBackground ? " (анимация QNX, фонов " : " (кадров ").append(link.frames).append(")");
                 }
                 state(text.toString());
                 Thread.sleep(500);
@@ -283,7 +283,7 @@ final class SceneSession {
     private void apply(SceneConfig next) throws IOException, InterruptedException {
         for (Link link : links) {
             if (!sameWindow(next.window(link.layer.kind), link.layer)
-                    || (link.layer.background && link.localSnow != next.localSnow())) {
+                    || (link.layer.background && link.animatedBackground != next.animatedBackground())) {
                 links.remove(link);
                 link.finish();
             }
@@ -357,7 +357,7 @@ final class SceneSession {
         private OutputStream out;
         private Bitmap bitmap;
         private byte[] rgba;
-        private final boolean localSnow;
+        private final boolean animatedBackground;
         private SceneConfig.Layer[] fields;
         private String[] shown;
         private SceneConfig drawn;
@@ -370,7 +370,7 @@ final class SceneSession {
 
         Link(SceneConfig.Layer layer) {
             this.layer = layer;
-            localSnow = layer.background && config.localSnow();
+            animatedBackground = layer.background && config.animatedBackground();
         }
 
         /**
@@ -395,14 +395,14 @@ final class SceneSession {
                     s.setSoTimeout(5000);
                     out = s.getOutputStream();
                     in = new DataInputStream(s.getInputStream());
-                    if (localSnow) {
+                    if (animatedBackground) {
                         send(Gcp.T_OPEN, 0, Gcp.bounds(layer));
                     } else {
                         send(Gcp.T_HELLO, 0, Gcp.hello("AtlasDim " + layer.id(),
                                 layer.x, layer.y, layer.w, layer.h, 2));
                     }
                     int type = read(in, payload);
-                    if (type == (localSnow ? Gcp.T_READY : Gcp.T_HELLO_ACK)) {
+                    if (type == (animatedBackground ? Gcp.T_READY : Gcp.T_HELLO_ACK)) {
                         break;
                     }
                     failure = new IOException(type == Gcp.T_ERROR
@@ -426,7 +426,7 @@ final class SceneSession {
             DataInputStream replies = in;
             // Ответ на PING раз в 500 мс; молчание дольше — связь потеряна, а не задержка QNX.
             socket.setSoTimeout(READ_TIMEOUT_MS);
-            Log.i(TAG, layer.id() + (localSnow ? ": atlasdim-background READY dpy=" : ": HELLO_ACK dpy=") + layer.display + " z=" + layer.z
+            Log.i(TAG, layer.id() + (animatedBackground ? ": atlasdim-background READY dpy=" : ": HELLO_ACK dpy=") + layer.display + " z=" + layer.z
                     + " " + layer.w + "x" + layer.h + " @" + layer.x + "," + layer.y);
             reader = new Thread(() -> {
                 try {
@@ -445,7 +445,7 @@ final class SceneSession {
                 }
             }, "atlasdim-" + layer.id() + "-read");
             reader.start();
-            if (!localSnow) {
+            if (!animatedBackground) {
                 bitmap = Bitmap.createBitmap(layer.w, layer.h, Bitmap.Config.ARGB_8888);
                 rgba = new byte[bitmap.getByteCount()];
             }
@@ -454,7 +454,7 @@ final class SceneSession {
             ticker = new Thread(() -> {
                 try {
                     while (running && !closed) {
-                        if (localSnow) {
+                        if (animatedBackground) {
                             updateBackground(config);
                         } else {
                             tick(config);
@@ -484,7 +484,7 @@ final class SceneSession {
                     || current.color != drawn.color || current.grid != drawn.grid;
             if (baseChanged) {
                 SceneConfig base = new SceneConfig(current);
-                base.snow = base.edgeShade = 0;
+                base.snow = base.fireflies = base.edgeShade = 0;
                 base.alpha = 255;
                 Bitmap image = Bitmap.createBitmap(layer.w, layer.h, Bitmap.Config.ARGB_8888);
                 try {
@@ -498,8 +498,9 @@ final class SceneSession {
                 }
             }
             byte[] effects = Gcp.effects(current);
-            if (baseChanged || !Arrays.equals(effects, Gcp.effects(drawn))) {
-                send(Gcp.T_EFFECTS, 0, effects);
+            if (baseChanged || (current.fireflies > 0) != (drawn.fireflies > 0)
+                    || !Arrays.equals(effects, Gcp.effects(drawn))) {
+                send(current.fireflies > 0 ? Gcp.T_FIREFLIES : Gcp.T_EFFECTS, 0, effects);
             } else {
                 send(Gcp.T_PING, 0, new byte[0]);
             }
@@ -561,7 +562,7 @@ final class SceneSession {
                     try {
                         // EOF после штатного закрытия окна не должен останавливать остальные окна.
                         closed = true;
-                        if (localSnow) {
+                        if (animatedBackground) {
                             send(Gcp.T_BYE, 0, new byte[0]);
                         } else {
                             send(Gcp.T_FRAME, Gcp.FRAME_LAST,

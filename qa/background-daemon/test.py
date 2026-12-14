@@ -9,7 +9,7 @@ import zlib
 from pathlib import Path
 
 MAGIC = 0x31504347
-OPEN, BASE, EFFECTS, READY = range(64, 68)
+OPEN, BASE, EFFECTS, READY, FIREFLIES = range(64, 69)
 bounds = struct.pack('<4i', 0, 0, 1920, 532)
 pixels = bytes([20, 40, 100, 255]) * (1920 * 532)
 
@@ -46,6 +46,9 @@ def test(proc):
         send(s, EFFECTS, struct.pack('<7I', 100, 300, 300, 100, 100, 15, 255))
         frames = {line().split()[1] for _ in range(8)}
         assert len(frames) == 8
+        send(s, FIREFLIES, struct.pack('<7I', 100, 300, 300, 100, 100, 15, 255))
+        lights = {line().split()[1] for _ in range(8)}
+        assert len(lights) == 8 and lights.isdisjoint(frames)
         send(s, 3, reply=4)
         send(s, 5, reply=None)
         last = line()
@@ -73,7 +76,7 @@ def test(proc):
     with connect() as s:
         send(s, OPEN, bounds, READY)
     assert line() == 'CLOSE'
-    print('PASS render, motion, BGRA, opacity, CRC, bounds, settings, timeout, EOF, reconnect')
+    print('PASS render, snow and fireflies, BGRA, opacity, CRC, bounds, settings, timeout, EOF, reconnect')
 
 
 with tempfile.TemporaryDirectory() as tmp:

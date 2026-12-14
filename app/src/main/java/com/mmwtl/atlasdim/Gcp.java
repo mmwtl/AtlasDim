@@ -58,6 +58,7 @@ final class Gcp {
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
     static final int T_READY = 0x43;
+    static final int T_FIREFLIES = 0x44;
 
     static byte[] bounds(SceneConfig.Layer layer) {
         return le(16).putInt(layer.x).putInt(layer.y).putInt(layer.w).putInt(layer.h).array();
@@ -66,8 +67,13 @@ final class Gcp {
     static byte[] effects(SceneConfig c) {
         int sides = (c.shadeLeft ? 1 : 0) | (c.shadeRight ? 2 : 0)
                 | (c.shadeTop ? 4 : 0) | (c.shadeBottom ? 8 : 0);
-        return le(28).putInt(c.snow).putInt(c.snowSize).putInt(c.snowSpeed)
-                .putInt(c.edgeShade).putInt(c.shadeWidth).putInt(sides).putInt(c.alpha).array();
+        ByteBuffer b = le(28);
+        if (c.fireflies > 0) {
+            b.putInt(c.fireflies).putInt(c.fireflySize).putInt(c.fireflySpeed);
+        } else {
+            b.putInt(c.snow).putInt(c.snowSize).putInt(c.snowSpeed);
+        }
+        return b.putInt(c.edgeShade).putInt(c.shadeWidth).putInt(sides).putInt(c.alpha).array();
     }
 
     /** Разобранный заголовок; IllegalArgumentException, если это не gcp/1. */

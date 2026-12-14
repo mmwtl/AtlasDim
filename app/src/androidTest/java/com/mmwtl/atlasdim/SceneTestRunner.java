@@ -433,9 +433,24 @@ public final class SceneTestRunner extends Instrumentation {
                 await(() -> bg.effects == 2, 2000, "settings received");
                 check(bg.frames == 1 && intAt(bg.params, 8) == 200 && intAt(bg.params, 20) == 8
                         && intAt(bg.params, 24) == 128, "no repeated base on effect change");
+                config.fireflies = config.snow;
+                config.snow = 0;
+                config.fireflySize = config.snowSize;
+                config.fireflySpeed = config.snowSpeed;
+                SceneConfig lights = SceneConfig.fromJson(config.toJson());
+                check(lights.fireflies == 70 && lights.fireflySize == 250 && lights.fireflySpeed == 200,
+                        "firefly persistence");
+                check(session.update(lights), "switch to fireflies with identical payload");
+                await(() -> bg.effects == 3, 2000, "fireflies received");
+                check(bg.frames == 1 && bg.effectType == Gcp.T_FIREFLIES, "switch without base");
+                config.snow = config.fireflies;
+                config.fireflies = 0;
+                check(session.update(config), "switch back to snow");
+                await(() -> bg.effects == 4, 2000, "snow received");
+                check(bg.frames == 1 && bg.effectType == Gcp.T_EFFECTS, "snow without base");
                 config.color = 0xff224466;
                 check(session.update(config), "replace base");
-                await(() -> bg.effects == 3, 2000, "replacement received");
+                await(() -> bg.effects == 5, 2000, "replacement received");
                 check(bg.frames == 2 && intAt(bg.frame, 0) == 0xff664422, "one replacement base");
                 config.snow = 0;
                 check(!session.update(config) && !DimDaemon.signature(copy).equals(DimDaemon.signature(config)),
@@ -448,7 +463,7 @@ public final class SceneTestRunner extends Instrumentation {
         check(DimDaemon.runningNames("123 /tmp/atlasdim-background 2 0 127 0 0 1\n"
                 + "124 /tmp/atlasdim-background-extra").equals(Arrays.asList("atlasdim-background")),
                 "only our exact daemon name");
-        pass("native snow, single base, 28-byte live effects, base replacement and daemon selection");
+        pass("native snow and fireflies, single base, 28-byte live effects, base replacement and daemon selection");
     }
 
     /** Requires the host test server on the emulator's 10.0.2.2 loopback alias. */
@@ -458,12 +473,12 @@ public final class SceneTestRunner extends Instrumentation {
         config.clock.enabled = false;
         config.grid = false;
         config.snow = 60;
-        config.fill = Backgrounds.ASSET + "c02-neon-horizon.webp";
+        config.fill = Backgrounds.ASSET + "c05-dusk-forest.webp";
         CountDownLatch sent = new CountDownLatch(1);
         CountDownLatch ended = new CountDownLatch(1);
         SceneSession session = new SceneSession(getTargetContext(), config, new SceneSession.Listener() {
             @Override public void onState(String text) {
-                if (text.contains("снег QNX, фонов 1")) sent.countDown();
+                if (text.contains("анимация QNX, фонов 1")) sent.countDown();
             }
             @Override public void onEnd() { ended.countDown(); }
         });
@@ -471,7 +486,9 @@ public final class SceneTestRunner extends Instrumentation {
         try {
             check(sent.await(6, TimeUnit.SECONDS), "host accepts base");
             config.edgeShade = 220;
-            config.snowSize = 250;
+            config.snow = 0;
+            config.fireflies = 18;
+            config.fireflySize = 150;
             check(session.update(config), "host effects update");
             check(!ended.await(2, TimeUnit.SECONDS), "host session alive");
         } finally {
@@ -840,6 +857,7 @@ public final class SceneTestRunner extends Instrumentation {
         volatile int frames;
         volatile byte[] params;
         volatile int effects;
+        volatile int effectType;
         volatile int pings;
         volatile boolean watchdogExpired;
         volatile Throwable failure;
@@ -872,7 +890,8 @@ public final class SceneTestRunner extends Instrumentation {
                             frame = body;
                             frames++;
                             reply = 0x11;
-                        } else if (header.type == Gcp.T_EFFECTS) {
+                        } else if (header.type == Gcp.T_EFFECTS || header.type == Gcp.T_FIREFLIES) {
+                            effectType = header.type;
                             params = body;
                             effects++;
                             reply = 0x11;

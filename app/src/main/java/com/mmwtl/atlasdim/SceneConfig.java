@@ -43,6 +43,9 @@ final class SceneConfig {
     int edgeShade;
     int shadeWidth = 45;
     int snow;
+    int fireflies;
+    int fireflySize = 100;
+    int fireflySpeed = 100;
     boolean shadeLeft = true;
     boolean shadeRight = true;
     boolean shadeTop = true;
@@ -369,6 +372,9 @@ final class SceneConfig {
         edgeShade = other.edgeShade;
         shadeWidth = other.shadeWidth;
         snow = other.snow;
+        fireflies = other.fireflies;
+        fireflySize = other.fireflySize;
+        fireflySpeed = other.fireflySpeed;
         shadeLeft = other.shadeLeft;
         shadeRight = other.shadeRight;
         shadeTop = other.shadeTop;
@@ -503,13 +509,13 @@ final class SceneConfig {
         }
     }
 
-    boolean localSnow() {
-        return background.enabled && snow > 0;
+    boolean animatedBackground() {
+        return background.enabled && (snow > 0 || fireflies > 0);
     }
 
     void validate() {
-        if (localSnow() && background.display == 1 && background.z >= CLUSTER_Z) {
-            throw new IllegalArgumentException("Снег на dpy-1 требует z ниже штатных приборов");
+        if (animatedBackground() && background.display == 1 && background.z >= CLUSTER_Z) {
+            throw new IllegalArgumentException("Анимация на dpy-1 требует z ниже штатных приборов");
         }
         for (Layer layer : layers()) {
             layer.validateGeometry();
@@ -537,6 +543,12 @@ final class SceneConfig {
         if (shadeWidth < 0 || shadeWidth > 100
                 || snow < 0 || snow > 100) {
             throw new IllegalArgumentException("Ширина затемнения и густота снега: 0…100%");
+        }
+        if (fireflies < 0 || fireflies > 100 || (fireflies > 0 && snow > 0)) {
+            throw new IllegalArgumentException("Выберите один эффект фона, количество светлячков 0…100");
+        }
+        if (fireflySize < 25 || fireflySize > 300 || fireflySpeed < 25 || fireflySpeed > 300) {
+            throw new IllegalArgumentException("Размер и скорость светлячков: 25…300%");
         }
         if (snowSize < 25 || snowSize > 300 || snowSpeed < 25 || snowSpeed > 300) {
             throw new IllegalArgumentException("Размер и скорость снежинок: 25…300%");
@@ -576,6 +588,7 @@ final class SceneConfig {
                     .put("edgeShade", edgeShade).put("shadeWidth", shadeWidth).put("snow", snow)
                     .put("shadeLeft", shadeLeft).put("shadeRight", shadeRight)
                     .put("shadeTop", shadeTop).put("shadeBottom", shadeBottom)
+                    .put("fireflies", fireflies).put("fireflySize", fireflySize).put("fireflySpeed", fireflySpeed)
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
                     .put("fuelLiters", fuelLiters).put("fuelFree", fuelFree)
@@ -627,6 +640,9 @@ final class SceneConfig {
         config.color = json.optInt("color", config.color);
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);
         config.shadeWidth = json.optInt("shadeWidth", config.shadeWidth);
+        config.fireflies = json.optInt("fireflies", config.fireflies);
+        config.fireflySize = json.optInt("fireflySize", config.fireflySize);
+        config.fireflySpeed = json.optInt("fireflySpeed", config.fireflySpeed);
         config.snow = json.optInt("snow", config.snow);
         config.shadeLeft = json.optBoolean("shadeLeft", config.shadeLeft);
         config.shadeRight = json.optBoolean("shadeRight", config.shadeRight);

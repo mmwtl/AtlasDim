@@ -59,7 +59,7 @@ final class DimDaemon {
         SceneConfig.Layer[] layers = config.windows();
         byte[] asset = readAsset(context, NAME);
         String backgroundCmd = null;
-        if (config.localSnow()) {
+        if (config.animatedBackground()) {
             SceneConfig.Layer bg = config.background;
             backgroundCmd = BACKGROUND_PATH + " " + bg.display + " " + bg.z + " " + qnx.clientAddressArgs();
         }
@@ -133,13 +133,13 @@ final class DimDaemon {
             sb.append(' ').append(layer.id())
                     .append(layer.enabled ? layer.display + ":" + layer.z : "-");
         }
-        if (config.localSnow()) sb.append(" atlasdim-background/1");
+        if (config.animatedBackground()) sb.append(" atlasdim-background/1");
         return sb.toString();
     }
 
     // В исследовательских сборках код демона меняется и без смены версии APK.
     private static String installedSignature(Context context, SceneConfig config) throws IOException {
-        return signature(config) + (config.localSnow()
+        return signature(config) + (config.animatedBackground()
                 ? " " + ClusterFont.sha256(readAsset(context, BACKGROUND)) : "");
     }
 

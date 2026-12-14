@@ -37,7 +37,7 @@ struct sockaddr_in {
 
 enum { MAX_W = 1920, MAX_H = 532, PORT = 50211, FRAME_MS = 40, TIMEOUT_MS = 3500 };
 enum { MAGIC = 0x31504347, OPEN = 0x40, BASE = 0x41, EFFECTS = 0x42,
-       READY = 0x43, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
+       READY = 0x43, FIREFLIES = 0x44, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
 typedef struct {
     uint32_t magic;
     uint16_t type, flags;
@@ -49,6 +49,7 @@ _Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) =
 
 static Bounds box;
 static Effects fx;
+static unsigned effect;
 /* RGBA from Android, cached premultiplied BGRA for Screen, light left after shading. */
 static uint32_t source[MAX_W * MAX_H], background[MAX_W * MAX_H];
 static uint8_t light[MAX_W * MAX_H];
@@ -106,22 +107,69 @@ static double fraction(uint64_t *state) {
 static double wrap(double x, double n) { return x - (uint64_t)(x / n) * n; }
 
 /* Short periodic sine approximation, subpixel error at 13 px amplitude. */
-static float sway(double phase) {
+static float wave(double phase) {
     float x = (float)(wrap(phase + 3.141592654, 6.283185307) - 3.141592654);
     float y = 1.27323954f*x - 0.405284735f*x*__builtin_fabsf(x);
-    return 13 * (y + 0.225f*(y*__builtin_fabsf(y)-y));
+    return y + 0.225f*(y*__builtin_fabsf(y)-y);
+}
+
+/* Same four radial stops as the Android preview. Interpolate BGRA in a lookup table. */
+static uint8_t glow[256][4];
+static void init_glow(void) {
+    const unsigned stops[] = {0, 31, 89, 255};
+    const int colors[][4] = {{194,250,255,255}, {164,247,255,230}, {92,232,213,76}, {99,210,179,0}};
+    for (int i = 0; i < 3; ++i) {
+        for (unsigned r = stops[i]; r <= stops[i+1]; ++r) {
+            float t = (float)(r - stops[i]) / (stops[i+1] - stops[i]);
+            for (int c = 0; c < 4; ++c)
+                glow[r][c] = colors[i][c] + t*(colors[i+1][c] - colors[i][c]);
+        }
+    }
+}
+
+static void fireflies(uint8_t *buffer, int stride, double seconds) {
+    double t = seconds * fx.speed / 100.0;
+    for (unsigned i = 0; i < fx.density; ++i) {
+        float phase = 0.5f + 0.5f*wave(seconds*(0.72 + i%5*0.09) + i*2.17);
+        float pulse = 0.04f + 0.96f*phase*phase*phase;
+        float cx = box.w*(0.08 + (i*317+99)%840/1000.0) + 28*wave(t*(0.19+i%3*0.04) + i*3.2);
+        float cy = box.h*(0.27 + (i*173+65)%560/1000.0) + 16*wave(t*0.31+i) + 5*wave(t*0.63+i*1.7);
+        float radius = (14 + i*7%11) * fx.size / 100.f;
+        for (int y = (int)(cy-radius); y <= cy+radius; ++y) {
+            if (y < 0 || y >= box.h) continue;
+            uint8_t *row = buffer + y*stride;
+            for (int x = (int)(cx-radius); x <= cx+radius; ++x) {
+                if (x < 0 || x >= box.w) continue;
+                float dx = x+0.5f-cx, dy = y+0.5f-cy;
+                unsigned r = __builtin_sqrtf(dx*dx + dy*dy) * (255.f/radius);
+                if (r >= 255) continue;
+                unsigned a = glow[r][3] * pulse;
+                if (!a) continue;
+                uint8_t *p = row + x*4;
+                unsigned l = light[y*box.w+x];
+                for (int c = 0; c < 4; ++c) {
+                    unsigned target = c == 3 ? fx.alpha : (glow[r][c]*l + 127)/255;
+                    p[c] = (p[c]*(255-a) + target*a + 127)/255;
+                }
+            }
+        }
+    }
 }
 
 static void render(uint8_t *buffer, int stride, double seconds) {
     for (int y = 0; y < box.h; ++y)
         memcpy(buffer + y*stride, background + y*box.w, box.w * 4);
+    if (effect == FIREFLIES) {
+        fireflies(buffer, stride, seconds);
+        return;
+    }
     uint64_t seed = 636 ^ 0x5deece66dULL;
     float size = fx.size / 100.f;
     float margin = size * 3.1f > 4 ? size * 3.1f : 4;
     double period = box.h + 2 * margin;
     for (unsigned i = 0; i < fx.density * 3; ++i) {
         float depth = bits(&seed, 24) / 16777216.f;
-        float cx = fraction(&seed)*box.w + sway(seconds*(0.4 + depth*0.3) + i);
+        float cx = fraction(&seed)*box.w + 13 * wave(seconds*(0.4 + depth*0.3) + i);
         float cy = wrap(fraction(&seed)*period + seconds*fx.speed/100*(12+depth*28), period) - margin;
         float radius = (0.9f + depth*2.2f)*size;
         for (int y = (int)(cy-radius-1); y <= cy+radius+1; ++y) {
@@ -215,7 +263,8 @@ static void session(int fd) {
                     || h.crc != crc(source, h.length)) return;
             loaded = 1;
             active = 0;
-        } else if (h.type == EFFECTS && loaded) {
+        } else if ((h.type == EFFECTS || h.type == FIREFLIES) && loaded) {
+            effect = h.type;
             Effects old = fx;
             if (h.length != sizeof fx || !receive(fd, &fx, sizeof fx, deadline) ||
                     h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
@@ -273,6 +322,7 @@ int main(int argc, char **argv) {
         for (int j = 0; j < 8; ++j) v = (v >> 1) ^ ((v & 1) ? 0xedb88320u : 0);
         table[i] = v;
     }
+    init_glow();
     signal(SIGPIPE, SIG_IGN);
     int server = socket(AF_INET, SOCK_STREAM, 0), one = 1;
     struct sockaddr_in addr = {0};

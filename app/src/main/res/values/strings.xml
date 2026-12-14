@@ -150,6 +150,10 @@
     <string name="background_color_hint">Цвет #RRGGBB</string>
     <string name="background_effect">Эффект</string>
     <string name="background_effect_none">Нет</string>
+    <string name="background_fireflies">Светлячки</string>
+    <string name="firefly_count">Количество светлячков</string>
+    <string name="firefly_size">Размер свечения</string>
+    <string name="firefly_speed">Скорость полёта</string>
     <string name="background_snowfall">Снегопад</string>
     <string name="shade_strength">Сила затемнения</string>
     <string name="background_shade">Затемнение краёв</string>
