@@ -1,0 +1,298 @@
+/* AtlasDim background server. Little-endian gcp/1 envelope, Atlas-specific payloads.
+ * The only platform-dependent graphics code is in background_screen.h. */
+#ifdef ATLAS_QNX_CROSS
+#include "qnx_libc.h"
+int socket(int, int, int);
+int bind(int, const void *, unsigned);
+int listen(int, int);
+int accept(int, void *, unsigned *);
+int setsockopt(int, int, int, const void *, unsigned);
+int close(int);
+void _exit(int);
+void (*signal(int, void (*)(int)))(int);
+#define SIGPIPE 13
+#define SIG_IGN ((void (*)(int))1)
+#define SOL_SOCKET 65535
+#define SO_REUSEADDR 4
+#define AF_INET 2
+#define SOCK_STREAM 1
+struct sockaddr_in {
+    uint8_t sin_len, sin_family;
+    uint16_t sin_port;
+    struct { uint32_t s_addr; } sin_addr;
+    uint8_t zero[8];
+};
+#define htons(x) __builtin_bswap16(x)
+#else
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <signal.h>
+#include <unistd.h>
+#include <poll.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#endif
+
+enum { MAX_W = 1920, MAX_H = 532, PORT = 50211, FRAME_MS = 40, TIMEOUT_MS = 3500 };
+enum { MAGIC = 0x31504347, OPEN = 0x40, BASE = 0x41, EFFECTS = 0x42,
+       READY = 0x43, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
+typedef struct {
+    uint32_t magic;
+    uint16_t type, flags;
+    uint32_t seq, length, crc, header_crc;
+} Header;
+typedef struct { int32_t x, y, w, h; } Bounds;
+typedef struct { uint32_t density, size, speed, shade, width, sides, alpha; } Effects;
+_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 28, "wire ABI");
+
+static Bounds box;
+static Effects fx;
+/* RGBA from Android, cached premultiplied BGRA for Screen, light left after shading. */
+static uint32_t source[MAX_W * MAX_H], background[MAX_W * MAX_H];
+static uint8_t light[MAX_W * MAX_H];
+static int display, z;
+static uint32_t peer;
+static uint64_t now_ms(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t)) _exit(1);
+    return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+#include "background_screen.h"
+
+static float clamp(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+
+static float brightness(float x, float y) {
+    if (!fx.width || !fx.shade || !fx.sides) return 1;
+    float scale = (float)fx.shade / fx.width;
+    float start = 1 - fx.width * 0.01f;
+    if (fx.sides == 15)
+        return 1 - clamp((__builtin_sqrtf(x*x + y*y) - start) * scale);
+    float v = 1;
+    if (fx.sides & 1) v *= 1 - clamp((-x - start) * scale);
+    if (fx.sides & 2) v *= 1 - clamp(( x - start) * scale);
+    if (fx.sides & 4) v *= 1 - clamp((-y - start) * scale);
+    if (fx.sides & 8) v *= 1 - clamp(( y - start) * scale);
+    return v;
+}
+
+static void prepare_background(void) {
+    for (int y = 0; y < box.h; ++y) {
+        for (int x = 0; x < box.w; ++x) {
+            int i = y * box.w + x;
+            float b = brightness((2*x+1)/(float)box.w - 1, (2*y+1)/(float)box.h - 1);
+            uint32_t p = source[i];
+            unsigned l = light[i] = (uint8_t)(fx.alpha * b + 0.5f);
+            unsigned a = fx.alpha - l + ((p >> 24) * l + 127) / 255;
+            unsigned r = ((p & 255) * l + 127) / 255;
+            unsigned g = (((p >> 8) & 255) * l + 127) / 255;
+            unsigned blue = (((p >> 16) & 255) * l + 127) / 255;
+            background[i] = (a << 24) | (r << 16) | (g << 8) | blue;
+        }
+    }
+}
+
+/* Same 48-bit LCG as java.util.Random in SceneRenderer. */
+static unsigned bits(uint64_t *state, int count) {
+    *state = (*state * 0x5deece66dULL + 11) & 0xffffffffffffULL;
+    return (unsigned)(*state >> (48 - count));
+}
+static double fraction(uint64_t *state) {
+    uint64_t high = bits(state, 26);
+    return ((high << 27) + bits(state, 27)) / 9007199254740992.0;
+}
+static double wrap(double x, double n) { return x - (uint64_t)(x / n) * n; }
+
+/* Short periodic sine approximation, subpixel error at 13 px amplitude. */
+static float sway(double phase) {
+    float x = (float)(wrap(phase + 3.141592654, 6.283185307) - 3.141592654);
+    float y = 1.27323954f*x - 0.405284735f*x*__builtin_fabsf(x);
+    return 13 * (y + 0.225f*(y*__builtin_fabsf(y)-y));
+}
+
+static void render(uint8_t *buffer, int stride, double seconds) {
+    for (int y = 0; y < box.h; ++y)
+        memcpy(buffer + y*stride, background + y*box.w, box.w * 4);
+    uint64_t seed = 636 ^ 0x5deece66dULL;
+    float size = fx.size / 100.f;
+    float margin = size * 3.1f > 4 ? size * 3.1f : 4;
+    double period = box.h + 2 * margin;
+    for (unsigned i = 0; i < fx.density * 3; ++i) {
+        float depth = bits(&seed, 24) / 16777216.f;
+        float cx = fraction(&seed)*box.w + sway(seconds*(0.4 + depth*0.3) + i);
+        float cy = wrap(fraction(&seed)*period + seconds*fx.speed/100*(12+depth*28), period) - margin;
+        float radius = (0.9f + depth*2.2f)*size;
+        for (int y = (int)(cy-radius-1); y <= cy+radius+1; ++y) {
+            if (y < 0 || y >= box.h) continue;
+            uint8_t *row = buffer + y*stride;
+            for (int x = (int)(cx-radius-1); x <= cx+radius+1; ++x) {
+                if (x < 0 || x >= box.w) continue;
+                float dx = x+0.5f-cx, dy = y+0.5f-cy;
+                float coverage = clamp(radius + 0.5f - __builtin_sqrtf(dx*dx + dy*dy));
+                unsigned a = (70 + (int)(150*depth)) * coverage;
+                if (!a) continue;
+                uint8_t *p = row + x*4;
+                for (int c = 0; c < 4; ++c) {
+                    unsigned white = c == 3 ? fx.alpha : light[y*box.w+x];
+                    p[c] = (p[c]*(255-a) + white*a + 127)/255;
+                }
+            }
+        }
+    }
+}
+
+static uint32_t table[256];
+static uint32_t crc(const void *data, unsigned size) {
+    const uint8_t *p = data;
+    uint32_t v = ~0u;
+    while (size--) v = table[(v ^ *p++) & 255] ^ (v >> 8);
+    return ~v;
+}
+
+static int receive(int fd, void *data, unsigned length, uint64_t deadline) {
+    uint8_t *p = data;
+    while (length) {
+        uint64_t now = now_ms();
+        struct pollfd f = {fd, POLLIN, 0};
+        if (now >= deadline || poll(&f, 1, (int)(deadline-now)) <= 0) return 0;
+        long n = read(fd, p, length);
+        if (n <= 0) return 0;
+        length -= n;
+        p += n;
+    }
+    return 1;
+}
+
+static int valid_effects(void) {
+    return fx.density <= 100 && fx.size >= 25 && fx.size <= 300 &&
+        fx.speed >= 25 && fx.speed <= 300 && fx.shade <= 300 &&
+        fx.width <= 100 && fx.sides <= 15 && fx.alpha <= 255;
+}
+
+static void log_status(const char *text) {
+    write(2, text, strlen(text));
+}
+
+static void session(int fd) {
+    int opened = 0, loaded = 0, active = 0;
+    uint64_t start = now_ms(), deadline = start + TIMEOUT_MS, next = deadline;
+    for (;;) {
+        uint64_t now = now_ms();
+        if (now >= deadline) return;
+        if (active && now >= next) {
+            if (!post_frame((now-start)/1000.0)) {
+                log_status("Screen: animation post failed\n");
+                return;
+            }
+            next = now + FRAME_MS;
+        }
+        uint64_t until = active && next < deadline ? next : deadline;
+        struct pollfd f = {fd, POLLIN, 0};
+        int ready = poll(&f, 1, (int)(until-now));
+        if (ready < 0) return;
+        if (!ready) continue;
+        Header h;
+        if (!receive(fd, &h, sizeof h, deadline) || h.magic != MAGIC ||
+            h.header_crc != crc(&h, 20) || h.flags) return;
+        unsigned reply = ACK;
+        if (!opened) {
+            if (h.type != OPEN || h.length != sizeof box || !receive(fd, &box, sizeof box, deadline)
+                    || h.crc != crc(&box, sizeof box) || box.w < 1 || box.w > MAX_W ||
+                    box.h < 1 || box.h > MAX_H || box.x < 0 || box.x > MAX_W-box.w ||
+                    box.y < 0 || box.y > MAX_H-box.h) return;
+            if (!open_window()) {
+                log_status("Screen: window setup failed\n");
+                return;
+            }
+            opened = 1;
+            reply = READY;
+        } else if (h.type == BASE) {
+            if (h.length != (unsigned)(box.w*box.h*4) || !receive(fd, source, h.length, deadline)
+                    || h.crc != crc(source, h.length)) return;
+            loaded = 1;
+            active = 0;
+        } else if (h.type == EFFECTS && loaded) {
+            if (h.length != sizeof fx || !receive(fd, &fx, sizeof fx, deadline) ||
+                    h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
+            prepare_background();
+            if (!post_frame((now_ms()-start)/1000.0)) {
+                log_status("Screen: first post failed\n");
+                return;
+            }
+            log_status("effects applied\n");
+            active = fx.density && fx.alpha;
+            next = now_ms() + FRAME_MS;
+        } else if (h.type == PING && !h.length && !h.crc) {
+            reply = PONG;
+        } else if (h.type == BYE) {
+            return;
+        } else return;
+        Header ack = {MAGIC, reply, 0, h.seq, 0, 0, 0};
+        ack.header_crc = crc(&ack, 20);
+        if (write(fd, &ack, sizeof ack) != sizeof ack) return;
+        deadline = now_ms() + TIMEOUT_MS;
+        alarm(8);
+    }
+}
+
+static int number(const char *s) {
+    int neg = *s == '-';
+    if (neg) ++s;
+    int n = 0;
+    if (!*s) return 999;
+    while (*s) {
+        if (*s < '0' || *s > '9' || n > 100) return 999;
+        n = n*10 + *s++ - '0';
+    }
+    return neg ? -n : n;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
+        const char version[] = "atlasdim-background/1\n";
+        write(1, version, sizeof version - 1);
+        return 0;
+    }
+    if (argc != 7) return 2;
+    display = number(argv[1]);
+    z = number(argv[2]);
+    if (display < 1 || display > 2 || z < -100 || z > 100 || (display == 1 && z >= 3)) return 2;
+    for (int i = 0; i < 4; ++i) {
+        int octet = number(argv[i+3]);
+        if (octet < 0 || octet > 255) return 2;
+        peer |= (unsigned)octet << (8*i);
+    }
+    for (unsigned i = 0; i < 256; ++i) {
+        uint32_t v = i;
+        for (int j = 0; j < 8; ++j) v = (v >> 1) ^ ((v & 1) ? 0xedb88320u : 0);
+        table[i] = v;
+    }
+    signal(SIGPIPE, SIG_IGN);
+    int server = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+    struct sockaddr_in addr = {0};
+#if defined(__APPLE__) || defined(__QNXNTO__) || defined(ATLAS_QNX_CROSS)
+    addr.sin_len = sizeof addr;
+#endif
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(PORT);
+#ifdef ATLAS_HOST_TEST
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+#endif
+    if (server < 0 || setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one)
+            || bind(server, (void *)&addr, sizeof addr) || listen(server, 1)) return 3;
+    for (;;) {
+        unsigned length = sizeof addr;
+        int fd = accept(server, (void *)&addr, &length);
+        if (fd < 0) return 4;
+        if (addr.sin_addr.s_addr == peer) {
+            alarm(8);
+            session(fd);
+            close_window();
+            alarm(0);
+            log_status("session closed\n");
+        }
+        close(fd);
+    }
+}

@@ -1,0 +1,91 @@
+"""Run from the repository root. Real TCP and renderer, mock Screen only."""
+import os
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+import zlib
+from pathlib import Path
+
+MAGIC = 0x31504347
+OPEN, BASE, EFFECTS, READY = range(64, 68)
+bounds = struct.pack('<4i', 0, 0, 1920, 532)
+pixels = bytes([20, 40, 100, 255]) * (1920 * 532)
+
+
+def connect():
+    for _ in range(100):
+        try:
+            return socket.create_connection(('127.0.0.1', 50211), timeout=5)
+        except ConnectionRefusedError:
+            time.sleep(.025)
+    raise RuntimeError('server did not start')
+
+
+def send(s, kind, body=b'', reply=17, corrupt=False):
+    header = struct.pack('<IHHIII', MAGIC, kind, 0, 1, len(body), zlib.crc32(body) ^ corrupt)
+    s.sendall(header + struct.pack('<I', zlib.crc32(header)))
+    s.sendall(body)
+    if reply is None:
+        assert not s.recv(1)
+        return
+    ack = s.recv(24, socket.MSG_WAITALL)
+    assert struct.unpack('<IHHIIII', ack) == (MAGIC, reply, 0, 1, 0, 0, zlib.crc32(ack[:20]))
+
+
+def test(proc):
+    def line():
+        return proc.stdout.readline().strip()
+
+    with connect() as s:
+        send(s, OPEN, bounds, READY)
+        send(s, BASE, pixels)
+        send(s, EFFECTS, struct.pack('<7I', 0, 100, 100, 300, 60, 1, 255))
+        assert line().split()[2:] == ['0', '100', '40', '20', '255']
+        send(s, EFFECTS, struct.pack('<7I', 100, 300, 300, 100, 100, 15, 255))
+        frames = {line().split()[1] for _ in range(8)}
+        assert len(frames) == 8
+        send(s, 3, reply=4)
+        send(s, 5, reply=None)
+        while line().startswith('POST'):
+            pass
+    with connect() as s:
+        send(s, OPEN, struct.pack('<4i', 1, 0, 1920, 532), None)
+    with connect() as s:
+        send(s, OPEN, bounds, READY)
+        send(s, BASE, pixels, None, corrupt=True)
+        assert line() == 'CLOSE'
+    with connect() as s:
+        send(s, OPEN, bounds, READY)
+        send(s, BASE, pixels)
+        send(s, EFFECTS, struct.pack('<7I', 10, 0, 100, 0, 0, 0, 255), None)
+        assert line() == 'CLOSE'
+    with connect() as s:
+        send(s, OPEN, bounds, READY)
+        send(s, BASE, pixels)
+        send(s, EFFECTS, struct.pack('<7I', 0, 100, 100, 0, 0, 0, 128))
+        assert line().split()[2:] == ['50', '50', '20', '10', '128']
+        s.sendall(b'x')
+        assert not s.recv(1) and line() == 'CLOSE'
+    with connect() as s:
+        send(s, OPEN, bounds, READY)
+    assert line() == 'CLOSE'
+    print('PASS render, motion, BGRA, opacity, CRC, bounds, settings, timeout, EOF, reconnect')
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    exe = str(Path(tmp) / 'background')
+    subprocess.run(['cc', '-DATLAS_HOST_TEST', '-Wall', '-Wextra', '-Werror', '-O2',
+                    '-fsanitize=address,undefined', 'qnx/src/background.c',
+                    'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/1'
+    assert subprocess.run([exe, '1', '3', '127', '0', '0', '1']).returncode == 2
+    server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
+                              text=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
+    try:
+        test(server)
+        assert server.poll() is None
+    finally:
+        server.terminate()
+        server.wait()
