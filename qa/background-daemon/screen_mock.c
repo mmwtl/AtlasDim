@@ -4,9 +4,13 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-static int width, height, index_, opened, shown;
+typedef struct {
+    int width, height, index, shown;
+    uint8_t buffers[2][532][1920*4+32];
+} Window;
+static Window windows[2];
+static int opened;
 static char displays[2];
-static uint8_t buffers[2][532][1920*4+32];
 int screen_create_context(void **out, int flags) {
     assert(!flags && !opened);
     *out = displays;
@@ -30,15 +34,16 @@ int screen_get_display_property_iv(void *d, int key, int *out) {
 }
 int screen_create_window(void **out, void *ctx) {
     assert(ctx);
-    *out = &opened;
-    opened = 1;
+    assert(opened < 2);
+    *out = &windows[opened++];
     return 0;
 }
 int screen_set_window_property_iv(void *w, int key, const int *value) {
     assert(w && opened);
-    if (key == 40) { width = value[0]; height = value[1]; }
-    if (key == 51) shown = *value;
-    if (key == 54) assert(*value == 0);
+    Window *win = w;
+    if (key == 40) { win->width = value[0]; win->height = value[1]; }
+    if (key == 51) win->shown = *value;
+    if (key == 54) assert(*value == win - windows);
     return 0;
 }
 int screen_set_window_property_pv(void *w, int key, void **d) {
@@ -51,18 +56,19 @@ int screen_create_window_buffers(void *w, int count) {
 }
 int screen_get_window_property_iv(void *w, int key, int *out) {
     assert(w && key == 5);
-    out[0] = width; out[1] = height;
+    out[0] = ((Window *)w)->width; out[1] = ((Window *)w)->height;
     return 0;
 }
 int screen_get_window_property_pv(void *w, int key, void **out) {
     if (key == 11) { *out = displays+1; return 0; }
     assert(w && key == 37);
-    out[0] = buffers[index_];
+    Window *win = w;
+    out[0] = win->buffers[win->index];
     return 0;
 }
 int screen_get_buffer_property_iv(void *b, int key, int *out) {
     assert(b && key == 44);
-    *out = sizeof buffers[0][0];
+    *out = sizeof windows[0].buffers[0][0];
     return 0;
 }
 int screen_get_buffer_property_pv(void *b, int key, void **out) {
@@ -71,23 +77,38 @@ int screen_get_buffer_property_pv(void *b, int key, void **out) {
     return 0;
 }
 int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
-    assert(w && shown && b == buffers[index_] && n == 1 && rect[2] == width &&
+    Window *win = w;
+    int width = win->width, height = win->height;
+    uint8_t (*pixels)[1920*4+32] = win->buffers[win->index];
+    assert(opened == 2 && win->shown && b == pixels && n == 1 && rect[2] == width &&
            rect[3] == height && !flags);
     unsigned hash = 0;
     for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width*4; ++x) hash = hash*31 + buffers[index_][y][x];
-    uint8_t *p = buffers[index_][height/2];
-    printf("POST %u %u %u %u %u %u\n", hash, p[0], p[width*2], p[width*2+1],
-           p[width*2+2], p[width*2+3]);
+        for (int x = 0; x < width*4; ++x) hash = hash*31 + pixels[y][x];
+    unsigned white = 0;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width/5; ++x) {
+            uint8_t *p = pixels[y] + 4*x;
+            if (p[3] > 80 && p[0] == p[3] && p[1] == p[3] && p[2] == p[3]) ++white;
+        }
+    }
+    uint8_t *p = pixels[height/2];
+    printf("%s %u %u %u %u %u %u", win == windows ? "BASE" : "POST", hash,
+           p[0], p[width*2], p[width*2+1], p[width*2+2], p[width*2+3]);
+    if (win != windows) printf(" %u", white);
+    putchar('\n');
     fflush(stdout);
-    index_ ^= 1;
+    win->index ^= 1;
     return 0;
 }
 int screen_destroy_window(void *w) {
-    assert(w && opened);
-    opened = shown = 0;
+    assert(opened && w == &windows[opened-1]);
+    windows[--opened].shown = 0;
+    return 0;
+}
+int screen_destroy_context(void *ctx) {
+    assert(ctx && !opened);
     puts("CLOSE");
     fflush(stdout);
     return 0;
 }
-int screen_destroy_context(void *ctx) { assert(ctx && !opened); return 0; }

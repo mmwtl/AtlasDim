@@ -393,6 +393,9 @@ final class SceneRenderer {
             deposits.draw(canvas, paint, timeMs);
             canvas.restore();
         }
+    }
+
+    private static void drawShade(Canvas canvas, SceneConfig config, int w, int h, Paint paint) {
         if (config.edgeShade > 0 && config.shadeWidth > 0) {
             canvas.save();
             canvas.scale(w / 2f, h / 2f);
@@ -447,9 +450,6 @@ final class SceneRenderer {
             if (!config.effectsOnly) {
                 Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
             }
-            if (!config.animatedBackground()) {
-                drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis(), deposits);
-            }
             if (config.grid) {
                 paint.setColor(Color.WHITE);
                 paint.setAlpha(85);
@@ -464,11 +464,13 @@ final class SceneRenderer {
                 canvas.drawText("AtlasDim · " + layer.w + "×" + layer.h + " · сетка 100 px",
                         16, 34, paint);
             }
-            // Для QNX сетка входит в отправляемую основу, эффекты рисуются поверх неё.
+            paint.setColor(Color.WHITE);
+            drawShade(canvas, config, layer.w, layer.h, paint);
+            canvas.restore();
+            // Отдельное прозрачное окно QNX над фоном, вне его альфы и затемнения.
             if (config.animatedBackground()) {
                 drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis(), deposits);
             }
-            canvas.restore();
             return;
         }
         boolean isFuel = layer.kind == SceneConfig.Kind.FUEL;

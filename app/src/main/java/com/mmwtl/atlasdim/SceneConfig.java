@@ -539,7 +539,7 @@ final class SceneConfig {
         }
     }
 
-    /** Выбор картинки и эффектов независим, для вывода достаточно одного окна. */
+    /** Эффекты используют геометрию фона даже без картинки. */
     void prepareBackground() {
         if (background.enabled || (singleLayer(vehicle) && !unrestricted)) return;
         boolean shade = edgeShade > 0 && shadeWidth > 0 && (shadeLeft || shadeRight || shadeTop || shadeBottom);
@@ -567,8 +567,11 @@ final class SceneConfig {
     }
 
     void validate() {
-        if (animatedBackground() && background.display == 1 && background.z >= CLUSTER_Z) {
-            throw new IllegalArgumentException("Анимация на dpy-1 требует z ниже штатных приборов");
+        if (animatedBackground()) {
+            if (background.z >= 100 || ((background.display == 1 || singleLayer(vehicle))
+                    && background.z >= CLUSTER_Z - 1)) {
+                throw new IllegalArgumentException("Для эффектов нужен свободный слой над фоном под приборами");
+            }
         }
         for (Layer layer : layers()) {
             layer.validateGeometry();
@@ -576,6 +579,12 @@ final class SceneConfig {
         Layer[] windows = windows();
         for (Layer window : windows) {
             window.validateWindow(unrestricted);
+            if (animatedBackground() && window.enabled && !window.background
+                    && (window.display > background.display
+                    || (window.display == background.display && window.z <= background.z + 1))) {
+                throw new IllegalArgumentException(window.label() + ": разместите выше слоя эффектов (dpy-"
+                        + background.display + ", z=" + (background.z + 1) + ")");
+            }
         }
         for (int i = 0; i < windows.length; i++) {
             for (int j = i + 1; j < windows.length; j++) {

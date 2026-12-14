@@ -179,7 +179,7 @@ final class ScenePreview extends View {
         }
         canvas.restore();
         if (isShown()) {
-            postInvalidateDelayed(config.animatedBackground() && config.alpha > 0
+            postInvalidateDelayed(config.animatedBackground()
                     ? 1000 / SceneRenderer.PREVIEW_FPS : 1000);
         }
     }

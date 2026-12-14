@@ -409,6 +409,38 @@ public final class SceneTestRunner extends Instrumentation {
 
     private void backgroundEffects() throws Exception {
         checkDeposits();
+        SceneConfig split = local();
+        split.snow = 100;
+        split.snowSize = 300;
+        split.background.display = 1;
+        split.background.z = 2;
+        invalid(split, "effects must stay below cluster");
+        split.background.z = 1;
+        split.validate();
+        split.background.display = 2;
+        split.background.z = 0;
+        split.information.display = split.clock.display = 2;
+        split.information.z = split.clock.z = 1;
+        invalid(split, "effects must stay below information");
+        split.information.z = split.clock.z = 2;
+        split.validate();
+        split.background.w = 400;
+        split.background.h = 100;
+        split.alpha = 0;
+        split.edgeShade = 300;
+        split.shadeWidth = 100;
+        Bitmap frame = Bitmap.createBitmap(400, 100, Bitmap.Config.ARGB_8888);
+        SceneRenderer.draw(new Canvas(frame), split, split.background, "");
+        int bright = 0;
+        for (int y = 0; y < 100; y++) {
+            for (int x = 0; x < 60; x++) {
+                int pixel = frame.getPixel(x, y);
+                if ((pixel >>> 24) > 80 && (pixel & 255) > 240) bright++;
+            }
+        }
+        check(bright > 0, "snow visible at fully shaded edge above transparent background");
+        frame.recycle();
+        pass("separate effects layer above shaded background and below instruments");
         SceneConfig config = local();
         config.clock.enabled = false;
         config.grid = false;

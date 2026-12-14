@@ -56,9 +56,8 @@ _Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) =
 
 static Bounds box;
 static Effects fx;
-/* RGBA from Android, cached premultiplied BGRA for Screen, light left after shading. */
-static uint32_t source[MAX_W * MAX_H], background[MAX_W * MAX_H];
-static uint8_t light[MAX_W * MAX_H];
+/* Keep the original RGBA for edits. Screen retains the posted static background. */
+static uint32_t source[MAX_W * MAX_H];
 static int display, z;
 static uint32_t peer;
 static uint64_t now_ms(void) {
@@ -85,18 +84,22 @@ static float brightness(float x, float y) {
     return v;
 }
 
-static void prepare_background(void) {
+static void render_background(uint8_t *buffer, int stride) {
     for (int y = 0; y < box.h; ++y) {
         for (int x = 0; x < box.w; ++x) {
             int i = y * box.w + x;
             float b = brightness((2*x+1)/(float)box.w - 1, (2*y+1)/(float)box.h - 1);
             uint32_t p = source[i];
-            unsigned l = light[i] = (uint8_t)(fx.alpha * b + 0.5f);
+            unsigned l = (uint8_t)(fx.alpha * b + 0.5f);
             unsigned a = fx.alpha - l + ((p >> 24) * l + 127) / 255;
             unsigned r = ((p & 255) * l + 127) / 255;
             unsigned g = (((p >> 8) & 255) * l + 127) / 255;
             unsigned blue = (((p >> 16) & 255) * l + 127) / 255;
-            background[i] = (a << 24) | (r << 16) | (g << 8) | blue;
+            uint8_t *pout = buffer + y*stride + x*4;
+            pout[0] = blue;
+            pout[1] = g;
+            pout[2] = r;
+            pout[3] = a;
         }
     }
 }
@@ -152,9 +155,8 @@ static void fireflies(uint8_t *buffer, int stride, double seconds) {
                 unsigned a = glow[r][3] * pulse;
                 if (!a) continue;
                 uint8_t *p = row + x*4;
-                unsigned l = light[y*box.w+x];
                 for (int c = 0; c < 4; ++c) {
-                    unsigned target = c == 3 ? fx.alpha : (glow[r][c]*l + 127)/255;
+                    unsigned target = c == 3 ? 255 : glow[r][c];
                     p[c] = (p[c]*(255-a) + target*a + 127)/255;
                 }
             }
@@ -201,11 +203,10 @@ static void fog(uint8_t *buffer, int stride, double seconds) {
                 unsigned a = ((256-f)*mist[v][k] + f*mist[v][(k+1)&511]) * strength >> 16;
                 if (!a) continue;
                 uint8_t *p = row + x*4;
-                unsigned l = light[y*box.w+x];
                 const uint8_t color[] = {218, 201, 181};
                 for (int c = 0; c < 3; ++c)
-                    p[c] = (p[c]*(255-a) + (color[c]*l+127)/255*a + 127)/255;
-                p[3] = (p[3]*(255-a) + fx.alpha*a + 127)/255;
+                    p[c] = (p[c]*(255-a) + color[c]*a + 127)/255;
+                p[3] = (p[3]*(255-a) + 255*a + 127)/255;
             }
         }
     }
@@ -214,9 +215,8 @@ static void fog(uint8_t *buffer, int stride, double seconds) {
 static void pixel(uint8_t *buffer, int stride, int x, int y, unsigned rgb, unsigned a) {
     if (!a || x < 0 || y < 0 || x >= box.w || y >= box.h) return;
     uint8_t *p = buffer + y*stride + x*4;
-    unsigned l = light[y*box.w+x];
     for (int c = 0; c < 4; ++c) {
-        unsigned target = c == 3 ? fx.alpha : (((rgb >> (8*c)) & 255)*l+127)/255;
+        unsigned target = c == 3 ? 255 : (rgb >> (8*c)) & 255;
         p[c] = (p[c]*(255-a) + target*a + 127)/255;
     }
 }
@@ -381,9 +381,9 @@ static void deposits(uint8_t *buffer, int stride, double now) {
     }
 }
 
-static void render(uint8_t *buffer, int stride, double seconds) {
+static void render_effects(uint8_t *buffer, int stride, double seconds) {
     for (int y = 0; y < box.h; ++y)
-        memcpy(buffer + y*stride, background + y*box.w, box.w * 4);
+        memset(buffer + y*stride, 0, box.w * 4);
     particles(buffer, stride, seconds, STARS);
     if (fx.fog) fog(buffer, stride, seconds);
     if (fx.lights) fireflies(buffer, stride, seconds);
@@ -407,8 +407,7 @@ static void render(uint8_t *buffer, int stride, double seconds) {
                 if (!a) continue;
                 uint8_t *p = row + x*4;
                 for (int c = 0; c < 4; ++c) {
-                    unsigned white = c == 3 ? fx.alpha : light[y*box.w+x];
-                    p[c] = (p[c]*(255-a) + white*a + 127)/255;
+                    p[c] = (p[c]*(255-a) + 255*a + 127)/255;
                 }
             }
         }
@@ -466,7 +465,7 @@ static void session(int fd) {
         uint64_t now = now_ms();
         if (now >= deadline) return;
         if (active && now >= next) {
-            if (!post_frame((now-start)/1000.0)) {
+            if (!post_frame(&overlay, (now-start)/1000.0)) {
                 log_status("Screen: animation post failed\n");
                 return;
             }
@@ -488,7 +487,7 @@ static void session(int fd) {
                     || h.crc != crc(&box, sizeof box) || box.w < 1 || box.w > MAX_W ||
                     box.h < 1 || box.h > MAX_H || box.x < 0 || box.x > MAX_W-box.w ||
                     box.y < 0 || box.y > MAX_H-box.h) return;
-            if (!open_window()) {
+            if (!open_windows()) {
                 log_status("Screen: window setup failed\n");
                 return;
             }
@@ -506,19 +505,22 @@ static void session(int fd) {
             Effects old = fx;
             if (h.length != sizeof fx || !receive(fd, &fx, sizeof fx, deadline) ||
                     h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
-            if (!active || fx.shade != old.shade || fx.width != old.width ||
-                    fx.sides != old.sides || fx.alpha != old.alpha) prepare_background();
+            if ((!active || fx.shade != old.shade || fx.width != old.width ||
+                    fx.sides != old.sides || fx.alpha != old.alpha) && !post_frame(&base, 0)) {
+                log_status("Screen: background post failed\n");
+                return;
+            }
             double seconds = (now_ms()-start)/1000.0;
             for (int i = 0; i < 3; ++i) {
                 if (fx.deposits & ~old.deposits & (1u << i)) deposit_start[i] = seconds;
             }
-            if (!post_frame(seconds)) {
+            if (!post_frame(&overlay, seconds)) {
                 log_status("Screen: first post failed\n");
                 return;
             }
             log_status("effects applied\n");
-            active = (fx.density || fx.lights || fx.fog || fx.particles[RAIN].density ||
-                    fx.particles[LEAVES].density || fx.particles[STARS].density || fx.particles[SPARKS].density) && fx.alpha;
+            active = fx.density || fx.lights || fx.fog || fx.particles[RAIN].density ||
+                    fx.particles[LEAVES].density || fx.particles[STARS].density || fx.particles[SPARKS].density;
             next = now_ms() + FRAME_MS;
         } else if (h.type == PING && !h.length && !h.crc) {
             reply = PONG;
@@ -547,14 +549,14 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/4\n";
+        const char version[] = "atlasdim-background/5\n";
         write(1, version, sizeof version - 1);
         return 0;
     }
     if (argc != 7) return 2;
     display = number(argv[1]);
     z = number(argv[2]);
-    if (display < 1 || display > 2 || z < -100 || z > 100 || (display == 1 && z >= 3)) return 2;
+    if (display < 1 || display > 2 || z < -100 || z >= 100 || (display == 1 && z+1 >= 3)) return 2;
     for (int i = 0; i < 4; ++i) {
         int octet = number(argv[i+3]);
         if (octet < 0 || octet > 255) return 2;
@@ -587,7 +589,7 @@ int main(int argc, char **argv) {
         if (addr.sin_addr.s_addr == peer) {
             alarm(8);
             session(fd);
-            close_window();
+            close_windows();
             alarm(0);
             log_status("session closed\n");
         }

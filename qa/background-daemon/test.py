@@ -44,21 +44,33 @@ def test(proc):
     def line():
         return proc.stdout.readline().strip()
 
+    def static_frame():
+        base = line().split()
+        assert base[0] == 'BASE'
+        assert line() == 'POST 0 0 0 0 0 0 0', 'effects window must be transparent'
+        return base[2:]
+
     with connect() as s:
         send(s, OPEN, bounds, READY)
         send(s, BASE, pixels)
         send(s, EFFECTS, effects(0, 100, 100, 300, 60, 1, 255, 0, 100, 100, 0, 100))
-        assert line().split()[2:] == ['0', '100', '40', '20', '255']
+        assert static_frame() == ['0', '100', '40', '20', '255']
         send(s, BASE)
         send(s, EFFECTS, effects(0, 100, 100, 300, 60, 1, 255, 0, 100, 100, 0, 100))
-        assert line().split()[2:] == ['0', '0', '0', '0', '0']
+        assert static_frame() == ['0', '0', '0', '0', '0']
         for mask in range(1, 128):
             snow = 100 if mask & 1 else 0
             lights = 100 if mask & 2 else 0
             fog = 100 if mask & 4 else 0
-            send(s, EFFECTS, effects(snow, 300, 300, 100, 100, 15, 255,
+            send(s, EFFECTS, effects(snow, 300, 300, 300, 100, 15, 0,
                                          lights, 300, 300, fog, 300, mask=mask))
-            frames = {line().split()[1] for _ in range(3)}
+            if mask == 1:
+                assert line() == 'BASE 0 0 0 0 0 0'
+            posts = [line().split() for _ in range(3)]
+            assert all(p[0] == 'POST' for p in posts), 'unexpected base redraw'
+            if mask == 1:
+                assert all(int(p[-1]) > 0 for p in posts), 'no white snow along shaded edge'
+            frames = {p[1] for p in posts}
             assert len(frames) == 3, mask
         send(s, 3, reply=4)
         send(s, 5, reply=None)
@@ -81,7 +93,7 @@ def test(proc):
         send(s, OPEN, bounds, READY)
         send(s, BASE, pixels)
         send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 128, 0, 100, 100, 0, 100))
-        assert line().split()[2:] == ['50', '50', '20', '10', '128']
+        assert static_frame() == ['50', '50', '20', '10', '128']
         s.sendall(b'x')
         assert not s.recv(1) and line() == 'CLOSE'
     with connect() as s:
@@ -95,8 +107,9 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['cc', '-DATLAS_HOST_TEST', '-Wall', '-Wextra', '-Werror', '-O2',
                     '-fsanitize=address,undefined', 'qnx/src/background.c',
                     'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/4'
-    assert subprocess.run([exe, '1', '3', '127', '0', '0', '1']).returncode == 2
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/5'
+    for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
+        assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
     try:

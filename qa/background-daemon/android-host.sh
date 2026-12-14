@@ -22,6 +22,7 @@ cat "$tmp/log"
 grep -q 'PASS Android to native' "$tmp/result"
 kill -0 "$pid"
 test "$(grep -c 'effects applied' "$tmp/log")" -eq 2
+test "$(grep -c '^BASE' "$tmp/frames")" -eq 2
 test "$(grep -c '^CLOSE' "$tmp/frames")" -eq 1
 awk '/^POST/ { unique[$2]=1; n++ } END {
     for (x in unique) count++
