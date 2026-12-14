@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.DataInputStream;
@@ -355,6 +356,8 @@ final class SceneSession {
         private OutputStream out;
         private Bitmap bitmap;
         private byte[] rgba;
+        private ByteBuffer snowPacket;
+        private long lastPing;
         private SceneConfig.Layer[] fields;
         private String[] shown;
         private SceneConfig drawn;
@@ -392,7 +395,7 @@ final class SceneSession {
                     out = s.getOutputStream();
                     in = new DataInputStream(s.getInputStream());
                     send(Gcp.T_HELLO, 0, Gcp.hello("AtlasDim " + layer.id(),
-                            layer.x, layer.y, layer.w, layer.h, 2));
+                            layer.x, layer.y, layer.w, layer.h, layer.background ? SceneRenderer.SNOW_FPS : 2));
                     int type = read(in, payload);
                     if (type == Gcp.T_HELLO_ACK) {
                         break;
@@ -438,13 +441,17 @@ final class SceneSession {
             }, "atlasdim-" + layer.id() + "-read");
             reader.start();
             bitmap = Bitmap.createBitmap(layer.w, layer.h, Bitmap.Config.ARGB_8888);
-            rgba = new byte[layer.w * layer.h * 4];
+
             // Каждое окно посылает heartbeat уже во время подключения следующего.
             ticker = new Thread(() -> {
                 try {
                     while (running && !closed) {
-                        tick(config);
-                        Thread.sleep(500);
+                        long start = SystemClock.uptimeMillis();
+                        SceneConfig current = config;
+                        boolean animate = layer.background && current.snow > 0 && current.alpha > 0;
+                        tick(current, animate);
+                        int interval = animate ? 1000 / SceneRenderer.SNOW_FPS : 500;
+                        Thread.sleep(Math.max(1, interval - (SystemClock.uptimeMillis() - start)));
                     }
                 } catch (InterruptedException ignored) {
                 } catch (IOException | RuntimeException e) {
@@ -459,7 +466,7 @@ final class SceneSession {
             ticker.start();
         }
 
-        void tick(SceneConfig config) throws IOException {
+        void tick(SceneConfig config, boolean animate) throws IOException {
             boolean changed = config != drawn;
             if (changed) {
                 fields = layer.kind == SceneConfig.Kind.INFORMATION ? config.commonFields()
@@ -471,14 +478,34 @@ final class SceneSession {
                 SceneConfig.Layer field = fields[i];
                 text[i] = field.kind.telemetry() ? sample.value(field) : SceneRenderer.text(config, field);
             }
-            if (changed || !Arrays.equals(text, shown)) {
+            if (animate && SystemClock.uptimeMillis() - lastPing >= 500) {
+                send(Gcp.T_PING, 0, new byte[0]);
+                lastPing = SystemClock.uptimeMillis();
+            }
+            if (animate || changed || !Arrays.equals(text, shown)) {
                 bitmap.eraseColor(Color.TRANSPARENT);
                 Canvas canvas = new Canvas(bitmap);
                 for (int i = 0; i < fields.length; i++) {
                     SceneRenderer.drawAt(canvas, config, fields[i], text[i], layer.x, layer.y);
                 }
-                bitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgba));
-                send(Gcp.T_FRAME, Gcp.FRAME_LAST, Gcp.frame(rgba, layer.w, layer.h));
+                if (animate) {
+                    if (snowPacket == null) {
+                        rgba = null;
+                        snowPacket = ByteBuffer.allocate(Gcp.PIXEL_OFFSET + bitmap.getByteCount());
+                    }
+                    snowPacket.position(Gcp.PIXEL_OFFSET);
+                    bitmap.copyPixelsToBuffer(snowPacket);
+                    Gcp.rawFrame(snowPacket, ++sequence, layer.w, layer.h);
+                    out.write(snowPacket.array());
+                    out.flush();
+                } else {
+                    if (rgba == null) {
+                        snowPacket = null;
+                        rgba = new byte[bitmap.getByteCount()];
+                    }
+                    bitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgba));
+                    send(Gcp.T_FRAME, Gcp.FRAME_LAST, Gcp.frame(rgba, layer.w, layer.h));
+                }
                 shown = text;
                 drawn = config;
                 frames++;

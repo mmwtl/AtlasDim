@@ -6,6 +6,9 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.os.SystemClock;
 import android.graphics.Typeface;
 
 import java.text.SimpleDateFormat;
@@ -110,6 +113,38 @@ final class SceneRenderer {
         return digits.substring(widest, widest + 1);
     }
 
+    static final int SNOW_FPS = 10;
+
+    private static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint) {
+        if (config.snow > 0) {
+            double seconds = SystemClock.uptimeMillis() / 1000.0;
+            // Одинаковое зерно сохраняет траектории при смене густоты и пропуске кадров.
+            java.util.Random random = new java.util.Random(636);
+            paint.setColor(Color.WHITE);
+            for (int i = 0; i < config.snow * 3; i++) {
+                float depth = random.nextFloat();
+                double x = random.nextDouble() * w;
+                double y = random.nextDouble() * (h + 8);
+                x += 13 * Math.sin(seconds * (0.4 + depth * 0.3) + i);
+                y = (y + seconds * (12 + depth * 28)) % (h + 8) - 4;
+                paint.setAlpha(70 + (int) (150 * depth));
+                canvas.drawCircle((float) x, (float) y, 0.9f + depth * 2.2f, paint);
+            }
+            paint.setAlpha(255);
+        }
+        if (config.edgeShade > 0 && config.shadeWidth > 0) {
+            canvas.save();
+            canvas.scale(w / 2f, h / 2f);
+            float start = 1 - config.shadeWidth / 100f;
+            int shade = Color.argb(Math.round(config.edgeShade * 2.55f), 0, 0, 0);
+            paint.setShader(new RadialGradient(1, 1, 1,
+                    new int[] {0, 0, shade}, new float[] {0, start, 1}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, 2, 2, paint);
+            paint.setShader(null);
+            canvas.restore();
+        }
+    }
+
     static void drawAt(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text,
             int originX, int originY) {
         canvas.save();
@@ -128,6 +163,7 @@ final class SceneRenderer {
             // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
             canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
             Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
+            drawEffects(canvas, config, layer.w, layer.h, paint);
             if (config.grid) {
                 paint.setColor(Color.WHITE);
                 paint.setAlpha(85);

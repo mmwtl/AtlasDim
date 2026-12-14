@@ -116,7 +116,9 @@ public final class MainActivity extends ScaledActivity {
     private Switch grid;
     private EditText color;
     private SeekBar alpha;
-    private TextView alphaValue;
+    private SeekBar edgeShade;
+    private SeekBar shadeWidth;
+    private SeekBar snow;
     private LinearLayout fills;
     private View colorRow;
     private String fill;
@@ -465,17 +467,32 @@ public final class MainActivity extends ScaledActivity {
         swatches.addView(color, new LinearLayout.LayoutParams(dp(130), -2));
         picture.addView(swatches, margin(10));
 
-        picture.addView(label(R.string.background_opacity));
-        LinearLayout alphaRow = new LinearLayout(this);
-        alphaRow.setGravity(Gravity.CENTER_VERTICAL);
-        alpha = new SeekBar(this);
-        alpha.setMax(255);
-        alpha.setContentDescription(getString(R.string.background_opacity));
-        alphaValue = Ui.text(this, "", 14, Ui.TEXT_SECONDARY);
-        alphaValue.setGravity(Gravity.END);
-        alpha.setProgress(Math.max(0, Math.min(255, parse(prefs.getString("alpha", "255"), 255))));
-        alpha.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        alpha = backgroundSlider(picture, R.string.background_opacity, 255,
+                parse(prefs.getString("alpha", "255"), 255));
+        edgeShade = backgroundSlider(picture, R.string.background_shade, 100, prefs.getInt("edgeShade", 0));
+        shadeWidth = backgroundSlider(picture, R.string.background_width, 100,
+                prefs.getInt("shadeWidth", previewConfig.shadeWidth));
+        snow = backgroundSlider(picture, R.string.background_snow, 100, prefs.getInt("snow", 0));
+        grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
+        if (!SceneConfig.singleLayer(Vehicle.current())) {
+            picture.addView(hint(R.string.background_hint));
+        }
+    }
+
+    private SeekBar backgroundSlider(LinearLayout picture, int title, int max, int initial) {
+        picture.addView(label(title));
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max);
+        bar.setContentDescription(getString(title));
+        TextView valueLabel = Ui.text(this, "", 14, Ui.TEXT_SECONDARY);
+        valueLabel.setGravity(Gravity.END);
+        bar.setProgress(initial);
+        valueLabel.setText(Math.round(bar.getProgress() * 100f / max) + "%");
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
+                valueLabel.setText(Math.round(value * 100f / max) + "%");
                 refreshPreview();
             }
 
@@ -483,13 +500,10 @@ public final class MainActivity extends ScaledActivity {
 
             @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
-        alphaRow.addView(alpha, new LinearLayout.LayoutParams(0, -2, 1));
-        alphaRow.addView(alphaValue, new LinearLayout.LayoutParams(dp(56), -2));
-        picture.addView(alphaRow);
-        grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
-        if (!SceneConfig.singleLayer(Vehicle.current())) {
-            picture.addView(hint(R.string.background_hint));
-        }
+        row.addView(bar, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(valueLabel, new LinearLayout.LayoutParams(dp(56), -2));
+        picture.addView(row);
+        return bar;
     }
 
     private void buildSystemTab(LinearLayout page) {
@@ -1026,6 +1040,9 @@ public final class MainActivity extends ScaledActivity {
         config.grid = grid.isChecked();
         config.fill = fill;
         config.alpha = alpha.getProgress();
+        config.edgeShade = edgeShade.getProgress();
+        config.shadeWidth = shadeWidth.getProgress();
+        config.snow = snow.getProgress();
         if (config.background.enabled && Backgrounds.COLOR.equals(fill)) {
             String hex = color.getText().toString().trim();
             if (!hex.matches("#[0-9a-fA-F]{6}")) {
@@ -1048,7 +1065,6 @@ public final class MainActivity extends ScaledActivity {
         if (!ready || syncing) {
             return;
         }
-        alphaValue.setText(Math.round(alpha.getProgress() * 100 / 255f) + "%");
         colorRow.setVisibility(Backgrounds.COLOR.equals(fill) ? View.VISIBLE : View.GONE);
         boolean valid = true;
         try {
@@ -1169,6 +1185,8 @@ public final class MainActivity extends ScaledActivity {
                 .putInt("clockFont", clockFont.font)
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putString("color", color.getText().toString())
+                .putInt("edgeShade", edgeShade.getProgress()).putInt("shadeWidth", shadeWidth.getProgress())
+                .putInt("snow", snow.getProgress())
                 .putString("alpha", String.valueOf(alpha.getProgress())).putString("fill", fill).apply();
     }
 

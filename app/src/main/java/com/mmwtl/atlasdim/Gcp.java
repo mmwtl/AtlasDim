@@ -42,11 +42,27 @@ final class Gcp {
 
     static byte[] message(int type, int flags, int seq, byte[] payload) {
         ByteBuffer b = le(HEADER_SIZE + payload.length);
-        b.putInt(MAGIC).putShort((short) type).putShort((short) flags)
-                .putInt(seq).putInt(payload.length).putInt(crc(payload, 0, payload.length));
-        b.putInt(crc(b.array(), 0, 20));
+        putHeader(b, type, flags, seq, payload.length, crc(payload, 0, payload.length));
         b.put(payload);
         return b.array();
+    }
+
+    private static void putHeader(ByteBuffer b, int type, int flags, int seq, int length, int checksum) {
+        b.putInt(MAGIC).putShort((short) type).putShort((short) flags)
+                .putInt(seq).putInt(length).putInt(checksum);
+        b.putInt(crc(b.array(), 0, 20));
+    }
+
+    /** Заголовки сообщения и RAW-кадра перед пикселями в переиспользуемом буфере. */
+    static final int PIXEL_OFFSET = HEADER_SIZE + 24;
+
+    static void rawFrame(ByteBuffer packet, int seq, int w, int h) {
+        packet.order(ByteOrder.LITTLE_ENDIAN).position(HEADER_SIZE);
+        packet.putShort((short) ENC_RAW).putShort((short) 0).putInt(0).putInt(0)
+                .putInt(w).putInt(h).putInt(w * h * 4);
+        int length = packet.capacity() - HEADER_SIZE;
+        packet.rewind();
+        putHeader(packet, T_FRAME, FRAME_LAST, seq, length, crc(packet.array(), HEADER_SIZE, length));
     }
 
     /** Разобранный заголовок; IllegalArgumentException, если это не gcp/1. */

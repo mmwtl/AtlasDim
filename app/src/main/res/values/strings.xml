@@ -148,6 +148,9 @@
     <string name="background_add">＋\nКартинка</string>
     <string name="background_add_description">Добавить картинку</string>
     <string name="background_color_hint">Цвет #RRGGBB</string>
+    <string name="background_shade">Затемнение краёв</string>
+    <string name="background_width">Ширина затемнения</string>
+    <string name="background_snow">Густота снегопада</string>
     <string name="background_opacity">Непрозрачность</string>
     <string name="background_grid">Тестовая сетка 100 px</string>
     <string name="background_single_layer">На %1$s приборы и их фон штатно рисуются одним слоем: свой фон закроет все приборы, поэтому он недоступен.</string>

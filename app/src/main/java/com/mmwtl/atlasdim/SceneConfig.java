@@ -40,6 +40,9 @@ final class SceneConfig {
     boolean grid = true;
     int color = 0xff10243a;
     int alpha = 255;
+    int edgeShade;
+    int shadeWidth = 45;
+    int snow;
     /** Заливка фона: id пресета из {@link Backgrounds} или "file:" + путь к картинке. */
     String fill = Backgrounds.COLOR;
     /** Топливо: показывать залитые и свободные литры, подложка, формула датчика. */
@@ -357,6 +360,9 @@ final class SceneConfig {
         grid = other.grid;
         color = other.color;
         alpha = other.alpha;
+        edgeShade = other.edgeShade;
+        shadeWidth = other.shadeWidth;
+        snow = other.snow;
         fill = other.fill;
         fuelLiters = other.fuelLiters;
         fuelFree = other.fuelFree;
@@ -506,6 +512,10 @@ final class SceneConfig {
                 }
             }
         }
+        if (edgeShade < 0 || edgeShade > 100 || shadeWidth < 0 || shadeWidth > 100
+                || snow < 0 || snow > 100) {
+            throw new IllegalArgumentException("Эффекты фона: 0…100%");
+        }
         if (alpha < 0 || alpha > 255) {
             throw new IllegalArgumentException("Прозрачность фона: 0…255");
         }
@@ -538,6 +548,7 @@ final class SceneConfig {
                     .put("seconds", seconds).put("plate", plate).put("grid", grid)
                     .put("clockFont", clockFont).put("fuelFont", fuelFont)
                     .put("clockFontFile", clockFontFile).put("fuelFontFile", fuelFontFile)
+                    .put("edgeShade", edgeShade).put("shadeWidth", shadeWidth).put("snow", snow)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
                     .put("fuelLiters", fuelLiters).put("fuelFree", fuelFree)
                     .put("fuelPlate", fuelPlate).put("fuelMultiplier", fuelMultiplier)
@@ -586,6 +597,9 @@ final class SceneConfig {
         config.fuelFontFile = json.optString("fuelFontFile", config.fuelFontFile);
         config.grid = json.optBoolean("grid", config.grid);
         config.color = json.optInt("color", config.color);
+        config.edgeShade = json.optInt("edgeShade", config.edgeShade);
+        config.shadeWidth = json.optInt("shadeWidth", config.shadeWidth);
+        config.snow = json.optInt("snow", config.snow);
         config.alpha = json.optInt("alpha", config.alpha);
         config.fill = json.optString("fill", config.fill);
         config.fuelLiters = json.optBoolean("fuelLiters", config.fuelLiters);

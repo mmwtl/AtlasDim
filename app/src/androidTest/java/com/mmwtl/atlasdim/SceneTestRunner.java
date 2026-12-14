@@ -22,9 +22,12 @@ import java.util.function.BooleanSupplier;
 public final class SceneTestRunner extends Instrumentation {
     private final StringBuilder report = new StringBuilder();
 
+    private boolean effectsOnly;
+
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        effectsOnly = arguments != null && "true".equals(arguments.getString("effects"));
         start();
     }
 
@@ -32,6 +35,14 @@ public final class SceneTestRunner extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
+            backgroundEffects();
+            if (effectsOnly) {
+                backgroundOnly();
+                liveUpdate();
+                result.putString("stream", "\n" + report);
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             validationAndOwnership();
             fuelData();
             renderAndCodec();
@@ -46,7 +57,7 @@ public final class SceneTestRunner extends Instrumentation {
             fuelWindow();
             activityLifecycle();
             bootAndRetry();
-            result.putString("stream", "\n" + report + "ALL 14 CHECKS PASSED\n");
+            result.putString("stream", "\n" + report + "ALL 15 CHECKS PASSED\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             result.putString("stream", "\n" + report + android.util.Log.getStackTraceString(e));
@@ -152,12 +163,12 @@ public final class SceneTestRunner extends Instrumentation {
     }
 
     private void fuelData() throws Exception {
-        Fuel fuel = Fuel.of(50d, Fuel.MULTIPLIER, Fuel.OFFSET);
+        Fuel fuel = Fuel.of(50d, Fuel.MULTIPLIER, Fuel.OFFSET, 0);
         check(fuel.liters == 29 && fuel.freeLiters == 25 && fuel.capacityLiters == 54, "default formula");
-        check(Fuel.of(0d, Fuel.MULTIPLIER, Fuel.OFFSET).litersText().equals("<4")
-                && Fuel.of(0d, Fuel.MULTIPLIER, Fuel.OFFSET).freeText().equals(">50"), "floor bounds");
-        check(Fuel.of(null, Fuel.MULTIPLIER, Fuel.OFFSET) == null, "no reading");
-        check(Fuel.of(100d, 0.6f, 0).liters == 60, "custom formula");
+        check(Fuel.of(0d, Fuel.MULTIPLIER, Fuel.OFFSET, 0).litersText().equals("<4")
+                && Fuel.of(0d, Fuel.MULTIPLIER, Fuel.OFFSET, 0).freeText().equals(">50"), "floor bounds");
+        check(Fuel.of(null, Fuel.MULTIPLIER, Fuel.OFFSET, 0) == null, "no reading");
+        check(Fuel.of(100d, 0.6f, 0, 0).liters == 60, "custom formula");
         SceneConfig config = new SceneConfig();
         check(SceneRenderer.fuel(config, 50d).equals("29 л · своб. 25 л"), "fuel text");
         check(SceneRenderer.fuel(config, null).equals("— л · своб. — л"), "fuel text without data");
@@ -301,7 +312,7 @@ public final class SceneTestRunner extends Instrumentation {
     }
 
     private int[] previewPixels(SceneConfig config) {
-        ScenePreview preview = new ScenePreview(getTargetContext(), false);
+        ScenePreview preview = new ScenePreview(getTargetContext());
         preview.update(config, true);
         preview.layout(0, 0, 1920, 532);
         Bitmap bitmap = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
@@ -340,6 +351,50 @@ public final class SceneTestRunner extends Instrumentation {
             }
         }
         pass("second-window refusal closes the first window");
+    }
+
+    private void backgroundEffects() throws Exception {
+        SceneConfig config = local();
+        config.clock.enabled = false;
+        config.grid = false;
+        config.color = 0xffffffff;
+        config.edgeShade = 100;
+        config.shadeWidth = 50;
+        Bitmap image = Bitmap.createBitmap(400, 100, Bitmap.Config.ARGB_8888);
+        config.background.w = 400;
+        config.background.h = 100;
+        SceneRenderer.draw(new Canvas(image), config, config.background, "");
+        check(image.getPixel(200, 50) == config.color && image.getPixel(120, 50) == config.color
+                && (image.getPixel(0, 50) & 255) < 10 && (image.getPixel(200, 0) & 255) < 10,
+                "shade preserves centre and darkens both axes");
+        image.recycle();
+        config.background.w = SceneConfig.WIDTH;
+        config.background.h = SceneConfig.HEIGHT;
+        config.color = 0xff10243a;
+        config.snow = 70;
+        SceneConfig copy = SceneConfig.fromJson(new SceneConfig(config).toJson());
+        check(copy.snow == 70 && copy.edgeShade == 100 && copy.shadeWidth == 50, "effect persistence");
+        try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
+            SceneSession session = new SceneSession(getTargetContext(), copy, s -> { });
+            session.start();
+            try {
+                await(() -> bg.frames >= 2, 4000, "snow starts");
+                byte[] first = bg.frame;
+                await(() -> bg.frames >= 6 && bg.pings >= 2, 4000, "snow heartbeat");
+                check(!Arrays.equals(first, bg.frame), "flakes move");
+                config.snow = 0;
+                check(session.update(config), "disable snow live");
+                int pings = bg.pings;
+                await(() -> bg.pings >= pings + 2, 3000, "static heartbeat");
+                int count = bg.frames;
+                await(() -> bg.pings >= pings + 3, 2000, "next heartbeat");
+                check(bg.frames == count, "snow stopped");
+            } finally {
+                session.stop();
+            }
+            check(bg.closed.await(3, TimeUnit.SECONDS), "background closes");
+        }
+        pass("edge shading, effect persistence, moving snow and live stop");
     }
 
     private void backgroundOnly() throws Exception {
