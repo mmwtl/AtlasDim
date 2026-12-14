@@ -367,13 +367,37 @@ public final class SceneTestRunner extends Instrumentation {
         check(image.getPixel(200, 50) == config.color && image.getPixel(120, 50) == config.color
                 && (image.getPixel(0, 50) & 255) < 10 && (image.getPixel(200, 0) & 255) < 10,
                 "shade preserves centre and darkens both axes");
+        for (int mask = 0; mask < 16; mask++) {
+            config.shadeLeft = (mask & 1) != 0;
+            config.shadeRight = (mask & 2) != 0;
+            config.shadeTop = (mask & 4) != 0;
+            config.shadeBottom = (mask & 8) != 0;
+            SceneRenderer.draw(new Canvas(image), config, config.background, "");
+            check(((image.getPixel(0, 50) & 255) < 10) == config.shadeLeft
+                    && ((image.getPixel(399, 50) & 255) < 10) == config.shadeRight
+                    && ((image.getPixel(200, 0) & 255) < 10) == config.shadeTop
+                    && ((image.getPixel(200, 99) & 255) < 10) == config.shadeBottom
+                    && image.getPixel(200, 50) == config.color, "shade sides " + mask);
+        }
+        config.shadeTop = false;
+        config.shadeRight = false;
+        config.snow = 70;
+        int normal = snowPixels(image, config, 1000);
+        config.snowSize = 250;
+        check(snowPixels(image, config, 1000) > normal * 2, "larger flakes");
+        Bitmap normalSpeed = image.copy(image.getConfig(), false);
+        config.snowSpeed = 50;
+        snowPixels(image, config, 1000);
+        check(!normalSpeed.sameAs(image), "fall speed changes flake positions");
+        normalSpeed.recycle();
         image.recycle();
         config.background.w = SceneConfig.WIDTH;
         config.background.h = SceneConfig.HEIGHT;
         config.color = 0xff10243a;
-        config.snow = 70;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(config).toJson());
-        check(copy.snow == 70 && copy.edgeShade == 100 && copy.shadeWidth == 50, "effect persistence");
+        check(copy.snow == 70 && copy.edgeShade == 100 && copy.shadeWidth == 50
+                && copy.snowSize == 250 && copy.snowSpeed == 50 && !copy.shadeTop && !copy.shadeRight
+                && copy.shadeLeft && copy.shadeBottom, "effect persistence");
         try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
             SceneSession session = new SceneSession(getTargetContext(), copy, s -> { });
             session.start();
@@ -395,6 +419,19 @@ public final class SceneTestRunner extends Instrumentation {
             check(bg.closed.await(3, TimeUnit.SECONDS), "background closes");
         }
         pass("edge shading, effect persistence, moving snow and live stop");
+    }
+
+    private static int snowPixels(Bitmap image, SceneConfig config, long timeMs) {
+        image.eraseColor(0);
+        SceneRenderer.drawEffects(new Canvas(image), config, image.getWidth(), image.getHeight(),
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), timeMs);
+        int[] pixels = new int[image.getWidth() * image.getHeight()];
+        image.getPixels(pixels, 0, image.getWidth(), 0, 0, image.getWidth(), image.getHeight());
+        int count = 0;
+        for (int pixel : pixels) {
+            if ((pixel & 255) > 0) count++;
+        }
+        return count;
     }
 
     private void backgroundOnly() throws Exception {

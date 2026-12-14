@@ -43,6 +43,12 @@ final class SceneConfig {
     int edgeShade;
     int shadeWidth = 45;
     int snow;
+    boolean shadeLeft = true;
+    boolean shadeRight = true;
+    boolean shadeTop = true;
+    boolean shadeBottom = true;
+    int snowSize = 100;
+    int snowSpeed = 100;
     /** Заливка фона: id пресета из {@link Backgrounds} или "file:" + путь к картинке. */
     String fill = Backgrounds.COLOR;
     /** Топливо: показывать залитые и свободные литры, подложка, формула датчика. */
@@ -363,6 +369,12 @@ final class SceneConfig {
         edgeShade = other.edgeShade;
         shadeWidth = other.shadeWidth;
         snow = other.snow;
+        shadeLeft = other.shadeLeft;
+        shadeRight = other.shadeRight;
+        shadeTop = other.shadeTop;
+        shadeBottom = other.shadeBottom;
+        snowSize = other.snowSize;
+        snowSpeed = other.snowSpeed;
         fill = other.fill;
         fuelLiters = other.fuelLiters;
         fuelFree = other.fuelFree;
@@ -516,6 +528,9 @@ final class SceneConfig {
                 || snow < 0 || snow > 100) {
             throw new IllegalArgumentException("Эффекты фона: 0…100%");
         }
+        if (snowSize < 25 || snowSize > 300 || snowSpeed < 25 || snowSpeed > 300) {
+            throw new IllegalArgumentException("Размер и скорость снежинок: 25…300%");
+        }
         if (alpha < 0 || alpha > 255) {
             throw new IllegalArgumentException("Прозрачность фона: 0…255");
         }
@@ -549,6 +564,9 @@ final class SceneConfig {
                     .put("clockFont", clockFont).put("fuelFont", fuelFont)
                     .put("clockFontFile", clockFontFile).put("fuelFontFile", fuelFontFile)
                     .put("edgeShade", edgeShade).put("shadeWidth", shadeWidth).put("snow", snow)
+                    .put("shadeLeft", shadeLeft).put("shadeRight", shadeRight)
+                    .put("shadeTop", shadeTop).put("shadeBottom", shadeBottom)
+                    .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
                     .put("fuelLiters", fuelLiters).put("fuelFree", fuelFree)
                     .put("fuelPlate", fuelPlate).put("fuelMultiplier", fuelMultiplier)
@@ -600,6 +618,12 @@ final class SceneConfig {
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);
         config.shadeWidth = json.optInt("shadeWidth", config.shadeWidth);
         config.snow = json.optInt("snow", config.snow);
+        config.shadeLeft = json.optBoolean("shadeLeft", config.shadeLeft);
+        config.shadeRight = json.optBoolean("shadeRight", config.shadeRight);
+        config.shadeTop = json.optBoolean("shadeTop", config.shadeTop);
+        config.shadeBottom = json.optBoolean("shadeBottom", config.shadeBottom);
+        config.snowSize = json.optInt("snowSize", config.snowSize);
+        config.snowSpeed = json.optInt("snowSpeed", config.snowSpeed);
         config.alpha = json.optInt("alpha", config.alpha);
         config.fill = json.optString("fill", config.fill);
         config.fuelLiters = json.optBoolean("fuelLiters", config.fuelLiters);

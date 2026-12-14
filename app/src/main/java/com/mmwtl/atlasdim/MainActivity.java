@@ -119,6 +119,12 @@ public final class MainActivity extends ScaledActivity {
     private SeekBar edgeShade;
     private SeekBar shadeWidth;
     private SeekBar snow;
+    private Switch shadeLeft;
+    private Switch shadeRight;
+    private Switch shadeTop;
+    private Switch shadeBottom;
+    private SeekBar snowSize;
+    private SeekBar snowSpeed;
     private LinearLayout fills;
     private View colorRow;
     private String fill;
@@ -467,32 +473,45 @@ public final class MainActivity extends ScaledActivity {
         swatches.addView(color, new LinearLayout.LayoutParams(dp(130), -2));
         picture.addView(swatches, margin(10));
 
-        alpha = backgroundSlider(picture, R.string.background_opacity, 255,
+        alpha = backgroundSlider(picture, R.string.background_opacity, 0, 255,
                 parse(prefs.getString("alpha", "255"), 255));
-        edgeShade = backgroundSlider(picture, R.string.background_shade, 100, prefs.getInt("edgeShade", 0));
-        shadeWidth = backgroundSlider(picture, R.string.background_width, 100,
+        edgeShade = backgroundSlider(picture, R.string.background_shade, 0, 100, prefs.getInt("edgeShade", 0));
+        shadeWidth = backgroundSlider(picture, R.string.background_width, 0, 100,
                 prefs.getInt("shadeWidth", previewConfig.shadeWidth));
-        snow = backgroundSlider(picture, R.string.background_snow, 100, prefs.getInt("snow", 0));
+        LinearLayout horizontal = new LinearLayout(this);
+        LinearLayout vertical = new LinearLayout(this);
+        picture.addView(horizontal);
+        picture.addView(vertical);
+        shadeLeft = toggle(horizontal, R.string.shade_left, prefs.getBoolean("shadeLeft", true));
+        shadeLeft.setPadding(0, dp(10), dp(16), dp(4));
+        shadeRight = toggle(horizontal, R.string.shade_right, prefs.getBoolean("shadeRight", true));
+        shadeTop = toggle(vertical, R.string.shade_top, prefs.getBoolean("shadeTop", true));
+        shadeTop.setPadding(0, dp(10), dp(16), dp(4));
+        shadeBottom = toggle(vertical, R.string.shade_bottom, prefs.getBoolean("shadeBottom", true));
+        snow = backgroundSlider(picture, R.string.background_snow, 0, 100, prefs.getInt("snow", 0));
+        snowSize = backgroundSlider(picture, R.string.snow_size, 25, 300, prefs.getInt("snowSize", 100));
+        snowSpeed = backgroundSlider(picture, R.string.snow_speed, 25, 300, prefs.getInt("snowSpeed", 100));
         grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
         if (!SceneConfig.singleLayer(Vehicle.current())) {
             picture.addView(hint(R.string.background_hint));
         }
     }
 
-    private SeekBar backgroundSlider(LinearLayout picture, int title, int max, int initial) {
+    private SeekBar backgroundSlider(LinearLayout picture, int title, int min, int max, int initial) {
         picture.addView(label(title));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         SeekBar bar = new SeekBar(this);
         bar.setMax(max);
+        bar.setMin(min);
         bar.setContentDescription(getString(title));
         TextView valueLabel = Ui.text(this, "", 14, Ui.TEXT_SECONDARY);
         valueLabel.setGravity(Gravity.END);
         bar.setProgress(initial);
-        valueLabel.setText(Math.round(bar.getProgress() * 100f / max) + "%");
+        valueLabel.setText(backgroundPercent(bar));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
-                valueLabel.setText(Math.round(value * 100f / max) + "%");
+                valueLabel.setText(backgroundPercent(bar));
                 refreshPreview();
             }
 
@@ -504,6 +523,11 @@ public final class MainActivity extends ScaledActivity {
         row.addView(valueLabel, new LinearLayout.LayoutParams(dp(56), -2));
         picture.addView(row);
         return bar;
+    }
+
+    private static String backgroundPercent(SeekBar bar) {
+        int value = bar.getProgress();
+        return (bar.getMax() == 255 ? Math.round(value * 100f / 255) : value) + "%";
     }
 
     private void buildSystemTab(LinearLayout page) {
@@ -1043,6 +1067,12 @@ public final class MainActivity extends ScaledActivity {
         config.edgeShade = edgeShade.getProgress();
         config.shadeWidth = shadeWidth.getProgress();
         config.snow = snow.getProgress();
+        config.shadeLeft = shadeLeft.isChecked();
+        config.shadeRight = shadeRight.isChecked();
+        config.shadeTop = shadeTop.isChecked();
+        config.shadeBottom = shadeBottom.isChecked();
+        config.snowSize = snowSize.getProgress();
+        config.snowSpeed = snowSpeed.getProgress();
         if (config.background.enabled && Backgrounds.COLOR.equals(fill)) {
             String hex = color.getText().toString().trim();
             if (!hex.matches("#[0-9a-fA-F]{6}")) {
@@ -1187,6 +1217,9 @@ public final class MainActivity extends ScaledActivity {
                 .putBoolean("grid", grid.isChecked()).putString("color", color.getText().toString())
                 .putInt("edgeShade", edgeShade.getProgress()).putInt("shadeWidth", shadeWidth.getProgress())
                 .putInt("snow", snow.getProgress())
+                .putInt("snowSize", snowSize.getProgress()).putInt("snowSpeed", snowSpeed.getProgress())
+                .putBoolean("shadeLeft", shadeLeft.isChecked()).putBoolean("shadeRight", shadeRight.isChecked())
+                .putBoolean("shadeTop", shadeTop.isChecked()).putBoolean("shadeBottom", shadeBottom.isChecked())
                 .putString("alpha", String.valueOf(alpha.getProgress())).putString("fill", fill).apply();
     }
 
@@ -2182,7 +2215,11 @@ public final class MainActivity extends ScaledActivity {
         view.setChecked(checked);
         view.setPadding(0, dp(10), 0, dp(4));
         view.setOnCheckedChangeListener((v, value) -> refreshPreview());
-        parent.addView(view, new LinearLayout.LayoutParams(-1, -2));
+        if (parent.getOrientation() == LinearLayout.HORIZONTAL) {
+            Ui.addSegment(parent, view);
+        } else {
+            parent.addView(view, new LinearLayout.LayoutParams(-1, -2));
+        }
         return view;
     }
 

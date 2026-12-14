@@ -150,6 +150,12 @@
     <string name="background_color_hint">Цвет #RRGGBB</string>
     <string name="background_shade">Затемнение краёв</string>
     <string name="background_width">Ширина затемнения</string>
+    <string name="shade_left">Слева</string>
+    <string name="shade_right">Справа</string>
+    <string name="shade_top">Сверху</string>
+    <string name="shade_bottom">Снизу</string>
+    <string name="snow_size">Размер снежинок</string>
+    <string name="snow_speed">Скорость падения</string>
     <string name="background_snow">Густота снегопада</string>
     <string name="background_opacity">Непрозрачность</string>
     <string name="background_grid">Тестовая сетка 100 px</string>

@@ -2,6 +2,7 @@ package com.mmwtl.atlasdim;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -115,20 +116,23 @@ final class SceneRenderer {
 
     static final int SNOW_FPS = 10;
 
-    private static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint) {
+    static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
         if (config.snow > 0) {
-            double seconds = SystemClock.uptimeMillis() / 1000.0;
+            double seconds = timeMs / 1000.0;
+            float size = config.snowSize / 100f;
+            float margin = Math.max(4, 3.1f * size);
+            double fallTime = seconds * config.snowSpeed / 100.0;
             // Одинаковое зерно сохраняет траектории при смене густоты и пропуске кадров.
             java.util.Random random = new java.util.Random(636);
             paint.setColor(Color.WHITE);
             for (int i = 0; i < config.snow * 3; i++) {
                 float depth = random.nextFloat();
                 double x = random.nextDouble() * w;
-                double y = random.nextDouble() * (h + 8);
+                double y = random.nextDouble() * (h + 2 * margin);
                 x += 13 * Math.sin(seconds * (0.4 + depth * 0.3) + i);
-                y = (y + seconds * (12 + depth * 28)) % (h + 8) - 4;
+                y = (y + fallTime * (12 + depth * 28)) % (h + 2 * margin) - margin;
                 paint.setAlpha(70 + (int) (150 * depth));
-                canvas.drawCircle((float) x, (float) y, 0.9f + depth * 2.2f, paint);
+                canvas.drawCircle((float) x, (float) y, (0.9f + depth * 2.2f) * size, paint);
             }
             paint.setAlpha(255);
         }
@@ -137,12 +141,26 @@ final class SceneRenderer {
             canvas.scale(w / 2f, h / 2f);
             float start = 1 - config.shadeWidth / 100f;
             int shade = Color.argb(Math.round(config.edgeShade * 2.55f), 0, 0, 0);
-            paint.setShader(new RadialGradient(1, 1, 1,
-                    new int[] {0, 0, shade}, new float[] {0, start, 1}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, 2, 2, paint);
+            if (config.shadeLeft && config.shadeRight && config.shadeTop && config.shadeBottom) {
+                paint.setShader(new RadialGradient(1, 1, 1,
+                        new int[] {0, 0, shade}, new float[] {0, start, 1}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, 2, 2, paint);
+            } else {
+                float width = config.shadeWidth / 100f;
+                if (config.shadeLeft) shadeEdge(canvas, paint, shade, 0, 0, width, 0);
+                if (config.shadeRight) shadeEdge(canvas, paint, shade, 2, 0, 2 - width, 0);
+                if (config.shadeTop) shadeEdge(canvas, paint, shade, 0, 0, 0, width);
+                if (config.shadeBottom) shadeEdge(canvas, paint, shade, 0, 2, 0, 2 - width);
+            }
             paint.setShader(null);
             canvas.restore();
         }
+    }
+
+    private static void shadeEdge(Canvas canvas, Paint paint, int shade, float x, float y,
+            float endX, float endY) {
+        paint.setShader(new LinearGradient(x, y, endX, endY, shade, 0, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, 2, 2, paint);
     }
 
     static void drawAt(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text,
@@ -163,7 +181,7 @@ final class SceneRenderer {
             // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
             canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
             Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
-            drawEffects(canvas, config, layer.w, layer.h, paint);
+            drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
             if (config.grid) {
                 paint.setColor(Color.WHITE);
                 paint.setAlpha(85);
