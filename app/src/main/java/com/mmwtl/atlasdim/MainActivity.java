@@ -116,8 +116,10 @@ public final class MainActivity extends ScaledActivity {
     private Switch grid;
     private EditText color;
     private SeekBar alpha;
+    private Switch shadeEnabled;
     private SeekBar edgeShade;
     private SeekBar shadeWidth;
+    private TextView snowfall;
     private SeekBar snow;
     private Switch shadeLeft;
     private Switch shadeRight;
@@ -475,22 +477,53 @@ public final class MainActivity extends ScaledActivity {
 
         alpha = backgroundSlider(picture, R.string.background_opacity, 0, 255,
                 parse(prefs.getString("alpha", "255"), 255));
-        edgeShade = backgroundSlider(picture, R.string.background_shade, 0, 300, prefs.getInt("edgeShade", 0));
-        shadeWidth = backgroundSlider(picture, R.string.background_width, 0, 100,
+        picture.addView(label(R.string.background_effect));
+        LinearLayout effects = new LinearLayout(this);
+        TextView none = Ui.segment(this, R.string.background_effect_none);
+        snowfall = Ui.segment(this, R.string.background_snowfall);
+        Ui.addSegment(effects, none);
+        Ui.addSegment(effects, snowfall);
+        picture.addView(effects, margin(6));
+        LinearLayout snowSettings = column();
+        picture.addView(snowSettings);
+        int density = prefs.getInt("snow", 0);
+        snow = backgroundSlider(snowSettings, R.string.background_snow, 1, 100, density > 0 ? density : 50);
+        snowSize = backgroundSlider(snowSettings, R.string.snow_size, 25, 300, prefs.getInt("snowSize", 100));
+        snowSpeed = backgroundSlider(snowSettings, R.string.snow_speed, 25, 300, prefs.getInt("snowSpeed", 100));
+        View.OnClickListener selectEffect = selected -> {
+            boolean enabled = selected == snowfall;
+            Ui.setSegmentSelected(this, none, !enabled);
+            Ui.setSegmentSelected(this, snowfall, enabled);
+            snowSettings.setVisibility(enabled ? View.VISIBLE : View.GONE);
+            refreshPreview();
+        };
+        none.setOnClickListener(selectEffect);
+        snowfall.setOnClickListener(selectEffect);
+        selectEffect.onClick(prefs.getBoolean("snowEnabled", density > 0) ? snowfall : none);
+
+        int strength = prefs.getInt("edgeShade", 0);
+        shadeEnabled = toggle(picture, R.string.background_shade, prefs.getBoolean("shadeEnabled", strength > 0));
+        LinearLayout shadeSettings = column();
+        picture.addView(shadeSettings);
+        shadeSettings.setVisibility(shadeEnabled.isChecked() ? View.VISIBLE : View.GONE);
+        shadeEnabled.setOnCheckedChangeListener((v, enabled) -> {
+            shadeSettings.setVisibility(enabled ? View.VISIBLE : View.GONE);
+            refreshPreview();
+        });
+        edgeShade = backgroundSlider(shadeSettings, R.string.shade_strength, 1, 300,
+                strength > 0 ? strength : 100);
+        shadeWidth = backgroundSlider(shadeSettings, R.string.background_width, 0, 100,
                 prefs.getInt("shadeWidth", previewConfig.shadeWidth));
         LinearLayout horizontal = new LinearLayout(this);
         LinearLayout vertical = new LinearLayout(this);
-        picture.addView(horizontal);
-        picture.addView(vertical);
+        shadeSettings.addView(horizontal);
+        shadeSettings.addView(vertical);
         shadeLeft = toggle(horizontal, R.string.shade_left, prefs.getBoolean("shadeLeft", true));
         shadeLeft.setPadding(0, dp(10), dp(16), dp(4));
         shadeRight = toggle(horizontal, R.string.shade_right, prefs.getBoolean("shadeRight", true));
         shadeTop = toggle(vertical, R.string.shade_top, prefs.getBoolean("shadeTop", true));
         shadeTop.setPadding(0, dp(10), dp(16), dp(4));
         shadeBottom = toggle(vertical, R.string.shade_bottom, prefs.getBoolean("shadeBottom", true));
-        snow = backgroundSlider(picture, R.string.background_snow, 0, 100, prefs.getInt("snow", 0));
-        snowSize = backgroundSlider(picture, R.string.snow_size, 25, 300, prefs.getInt("snowSize", 100));
-        snowSpeed = backgroundSlider(picture, R.string.snow_speed, 25, 300, prefs.getInt("snowSpeed", 100));
         grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
         if (!SceneConfig.singleLayer(Vehicle.current())) {
             picture.addView(hint(R.string.background_hint));
@@ -1064,9 +1097,9 @@ public final class MainActivity extends ScaledActivity {
         config.grid = grid.isChecked();
         config.fill = fill;
         config.alpha = alpha.getProgress();
-        config.edgeShade = edgeShade.getProgress();
+        config.edgeShade = shadeEnabled.isChecked() ? edgeShade.getProgress() : 0;
         config.shadeWidth = shadeWidth.getProgress();
-        config.snow = snow.getProgress();
+        config.snow = snowfall.isSelected() ? snow.getProgress() : 0;
         config.shadeLeft = shadeLeft.isChecked();
         config.shadeRight = shadeRight.isChecked();
         config.shadeTop = shadeTop.isChecked();
@@ -1215,6 +1248,8 @@ public final class MainActivity extends ScaledActivity {
                 .putInt("clockFont", clockFont.font)
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putString("color", color.getText().toString())
+                .putBoolean("shadeEnabled", shadeEnabled.isChecked())
+                .putBoolean("snowEnabled", snowfall.isSelected())
                 .putInt("edgeShade", edgeShade.getProgress()).putInt("shadeWidth", shadeWidth.getProgress())
                 .putInt("snow", snow.getProgress())
                 .putInt("snowSize", snowSize.getProgress()).putInt("snowSpeed", snowSpeed.getProgress())
