@@ -526,7 +526,7 @@ final class SceneSession {
                 bitmap.eraseColor(Color.TRANSPARENT);
                 Canvas canvas = new Canvas(bitmap);
                 for (int i = 0; i < fields.length; i++) {
-                    SceneRenderer.drawAt(canvas, config, fields[i], text[i], layer.x, layer.y, null);
+                    SceneRenderer.drawAt(canvas, config, fields[i], text[i], layer.x, layer.y);
                 }
                 bitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgba));
                 send(Gcp.T_FRAME, Gcp.FRAME_LAST, Gcp.frame(rgba, layer.w, layer.h));

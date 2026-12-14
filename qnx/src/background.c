@@ -310,7 +310,7 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
     }
 }
 
-/* G636 cluster coordinates. Match SceneRenderer.Deposits, independent of the window crop. */
+/* G636 cluster coordinates. Deposits are exclusive to QNX, independent of the window crop. */
 static double deposit_start[3];
 static float rim(float x) {
     static const int heights[] = {474, 473, 472, 469, 466, 461, 457, 452, 448, 445, 442, 440, 439, 438, 437};

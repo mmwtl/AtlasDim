@@ -363,48 +363,22 @@ public final class SceneTestRunner extends Instrumentation {
 
     private void checkDeposits() {
         Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(image);
-        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         SceneConfig atlas = new SceneConfig(Vehicle.G636);
-        atlas.snow = atlas.particles[0].density = atlas.particles[1].density = 50;
-        check(intAt(Gcp.effects(atlas), 96) == 7, "Atlas deposit flags");
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
-        city.snow = 50;
-        check(city.depositMask() == 0, "no Atlas contour on Cityray");
         for (int mask = 1; mask <= 7; mask++) {
-            SceneRenderer.Deposits layer = new SceneRenderer.Deposits();
-            layer.update(mask, 1000);
-            int previous = 0;
-            for (int elapsed : new int[] {0, 10000, 30000}) {
-                image.eraseColor(0);
-                layer.draw(canvas, paint, 1000 + elapsed);
-                int count = 0;
-                for (int x = 0; x < 1920; x++) {
-                    int bottom = Math.round(SceneRenderer.rim(x));
-                    for (int y = 410; y < 490; y++) {
-                        if (image.getPixel(x, y) == 0) continue;
-                        count++;
-                        check(y >= bottom - (mask == 2 ? 4 : 13) && y <= bottom + 1,
-                                "deposit outside rim");
-                    }
-                }
-                check(elapsed == 0 ? count == 0 : count > previous, "gradual buildup " + mask);
-                previous = count;
-            }
-            Bitmap full = image.copy(image.getConfig(), false);
-            layer.update(mask, 45000);
-            image.eraseColor(0);
-            layer.draw(canvas, paint, 90000);
-            check(full.sameAs(image), "limited buildup " + mask);
-            full.recycle();
-            layer.update(0, 91000);
-            layer.update(mask, 92000);
-            image.eraseColor(0);
-            layer.draw(canvas, paint, 92000);
-            check(image.getPixel(48, 473) == 0, "restart buildup");
+            atlas.snow = city.snow = (mask & 1) != 0 ? 50 : 0;
+            atlas.particles[0].density = city.particles[0].density = (mask & 2) != 0 ? 50 : 0;
+            atlas.particles[1].density = city.particles[1].density = (mask & 4) != 0 ? 50 : 0;
+            check(intAt(Gcp.effects(atlas), 96) == mask, "Atlas deposit flags");
+            check(intAt(Gcp.effects(city), 96) == 0, "no Atlas contour on Cityray");
+            check(effectPixels(image, atlas, 60000) > 0, "precipitation visible");
+            Bitmap preview = image.copy(image.getConfig(), false);
+            effectPixels(image, city, 60000);
+            check(preview.sameAs(image), "QNX deposits absent from preview " + mask);
+            preview.recycle();
         }
         image.recycle();
-        pass("G636 contour, gradual buildup and limit for snow, puddles and leaves");
+        pass("precipitation preview without deposits, G636 deposit flags preserved");
     }
 
     private void backgroundEffects() throws Exception {
@@ -662,7 +636,7 @@ public final class SceneTestRunner extends Instrumentation {
     private static int effectPixels(Bitmap image, SceneConfig config, long timeMs) {
         image.eraseColor(0);
         SceneRenderer.drawEffects(new Canvas(image), config, image.getWidth(), image.getHeight(),
-                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), timeMs, null);
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), timeMs);
         int[] pixels = new int[image.getWidth() * image.getHeight()];
         image.getPixels(pixels, 0, image.getWidth(), 0, 0, image.getWidth(), image.getHeight());
         int count = 0;
