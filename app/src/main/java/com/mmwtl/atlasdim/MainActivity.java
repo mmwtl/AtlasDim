@@ -129,6 +129,8 @@ public final class MainActivity extends ScaledActivity {
     private final SeekBar[] particleDensity = new SeekBar[particleSwitch.length];
     private final SeekBar[] particleSize = new SeekBar[particleSwitch.length];
     private final SeekBar[] particleSpeed = new SeekBar[particleSwitch.length];
+    private int cyberColor;
+    private SeekBar cyberLength;
     private Switch fogEnabled;
     private SeekBar fog;
     private SeekBar fogSpeed;
@@ -530,23 +532,27 @@ public final class MainActivity extends ScaledActivity {
         page.addView(effectsLocked);
         effectsCard = card(page, R.string.background_effect);
         effectsCard.addView(hint(R.string.effects_independent));
-        int columns = getResources().getConfiguration().screenWidthDp >= 620 ? 4 : 2;
+        int width = getResources().getConfiguration().screenWidthDp;
+        int columns = width >= 800 ? 5 : width >= 620 ? 4 : 2;
         int density = prefs.getInt("snow", 0);
         int[] titles = {R.string.background_snowfall, R.string.background_fireflies,
                 R.string.background_fog,
                 R.string.background_rain, R.string.background_leaves,
-                R.string.background_stars, R.string.background_sparks};
+                R.string.background_stars, R.string.background_sparks,
+                R.string.background_sakura, R.string.background_lightning, R.string.background_cyber};
         LinearLayout[] rows = new LinearLayout[(titles.length + columns - 1) / columns];
         for (int i = 0; i < rows.length; i++) {
             rows[i] = new LinearLayout(this);
             effectsCard.addView(rows[i], margin(8));
         }
         int[] colors = {0xff69d6ff, 0xffffce54, 0xff92e4bf,
-                0xff799cff, 0xffed9749, 0xffc7e9ff, 0xffff6542};
+                0xff799cff, 0xffed9749, 0xffc7e9ff, 0xffff6542, 0xffff96ba, 0xff9fafff, 0xff43f8d5};
         boolean[] enabled = {prefs.getBoolean("snowEnabled", density > 0),
                 prefs.getBoolean("firefliesEnabled", false), prefs.getBoolean("fogEnabled", false),
                 prefs.getBoolean("rainEnabled", false), prefs.getBoolean("leavesEnabled", false),
-                prefs.getBoolean("starsEnabled", false), prefs.getBoolean("sparksEnabled", false)};
+                prefs.getBoolean("starsEnabled", false), prefs.getBoolean("sparksEnabled", false),
+                prefs.getBoolean("sakuraEnabled", false), prefs.getBoolean("lightningEnabled", false),
+                prefs.getBoolean("cyberEnabled", false)};
         TextView[] selectors = new TextView[titles.length];
         LinearLayout[] panels = new LinearLayout[titles.length];
         LinearLayout[] settings = new LinearLayout[titles.length];
@@ -604,12 +610,32 @@ public final class MainActivity extends ScaledActivity {
             int i = kind.ordinal();
             particleSwitch[i] = switches[3 + i];
             LinearLayout body = settings[3 + i];
-            particleDensity[i] = backgroundSlider(body, R.string.effect_density, 1, 100,
-                    prefs.getInt(kind.key, 40));
-            particleSize[i] = backgroundSlider(body, R.string.effect_size, 25, 300,
-                    prefs.getInt(kind.key + "Size", 100));
-            particleSpeed[i] = backgroundSlider(body, R.string.effect_speed, 25, 300,
-                    prefs.getInt(kind.key + "Speed", 100));
+            boolean storm = kind == SceneConfig.ParticleKind.LIGHTNING;
+            particleDensity[i] = backgroundSlider(body, storm ? R.string.lightning_power : R.string.effect_density,
+                    1, 100, prefs.getInt(kind.key, 40));
+            particleSize[i] = backgroundSlider(body, storm ? R.string.lightning_size : R.string.effect_size,
+                    25, 300, prefs.getInt(kind.key + "Size", 100));
+            particleSpeed[i] = backgroundSlider(body, storm ? R.string.lightning_rate : R.string.effect_speed,
+                    25, 300, prefs.getInt(kind.key + "Speed", 100));
+        }
+        LinearLayout cyber = settings[3 + SceneConfig.ParticleKind.CYBER.ordinal()];
+        cyberLength = backgroundSlider(cyber, R.string.cyber_length, 25, 200, prefs.getInt("cyberLength", 100));
+        cyberColor = prefs.getInt("cyberColor", 0);
+        LinearLayout palette = new LinearLayout(this);
+        cyber.addView(palette, margin(8));
+        int[] names = {R.string.cyber_teal, R.string.cyber_pink, R.string.cyber_green};
+        for (int i = 0; i < names.length; i++) {
+            int index = i;
+            TextView choice = Ui.segment(this, names[i]);
+            Ui.addSegment(palette, choice);
+            Ui.setSegmentSelected(this, choice, i == cyberColor);
+            choice.setOnClickListener(v -> {
+                cyberColor = index;
+                for (int k = 0; k < palette.getChildCount(); k++) {
+                    Ui.setSegmentSelected(this, (TextView) palette.getChildAt(k), k == index);
+                }
+                refreshPreview();
+            });
         }
     }
 
@@ -1189,6 +1215,8 @@ public final class MainActivity extends ScaledActivity {
         config.shadeWidth = shadeWidth.getProgress();
         config.fog = fogEnabled.isChecked() ? fog.getProgress() : 0;
         config.fogSpeed = fogSpeed.getProgress();
+        config.cyberColor = cyberColor;
+        config.cyberLength = cyberLength.getProgress();
         for (SceneConfig.ParticleKind kind : SceneConfig.ParticleKind.values()) {
             int i = kind.ordinal();
             SceneConfig.Particles p = config.particles[i];
@@ -1359,6 +1387,7 @@ public final class MainActivity extends ScaledActivity {
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putString("color", color.getText().toString())
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
+                .putInt("cyberColor", cyberColor).putInt("cyberLength", cyberLength.getProgress())
                 .putBoolean("fogEnabled", fogEnabled.isChecked())
                 .putInt("fog", fog.getProgress()).putInt("fogSpeed", fogSpeed.getProgress())
                 .putBoolean("snowEnabled", snowfall.isChecked())

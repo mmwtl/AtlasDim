@@ -44,15 +44,15 @@ typedef struct {
     uint32_t seq, length, crc, header_crc;
 } Header;
 typedef struct { int32_t x, y, w, h; } Bounds;
-enum Kind { RAIN, LEAVES, STARS, SPARKS, KIND_COUNT };
+enum Kind { RAIN, LEAVES, STARS, SPARKS, SAKURA, LIGHTNING, CYBER, KIND_COUNT };
 typedef struct { uint32_t density, size, speed; } Particles;
 typedef struct {
     uint32_t density, size, speed, shade, width, sides, alpha;
     uint32_t lights, light_size, light_speed, fog, fog_speed;
     Particles particles[KIND_COUNT];
-    uint32_t deposits;
+    uint32_t deposits, cyber_color, cyber_length;
 } Effects;
-_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 100, "wire ABI");
+_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 144, "wire ABI");
 
 static Bounds box;
 static Effects fx;
@@ -240,6 +240,104 @@ static void streak(uint8_t *buffer, int stride, float x, float y, float dx, floa
 
 static const unsigned leaf_colors[] = {0xe56930, 0xffbf46, 0xc6442a, 0xd69235};
 
+static const unsigned pink[] = {0xffccda, 0xff89af, 0xffeee9, 0xf46d9d};
+static const unsigned neon[] = {0x40f7df, 0xff58c9, 0x55fa80};
+
+/* Three bits per row, top to bottom. Same pixel font in the preview. */
+static void glyph(uint8_t *buffer, int stride, int x, int y, int unit, unsigned code,
+                  unsigned color, unsigned alpha) {
+    static const unsigned font[] = {075557, 026227, 075557, 026227, 025752, 002720, 075557, 052525};
+    unsigned bits = font[code % 8];
+    for (int row = 0; row < 5; ++row) {
+        for (int col = 0; col < 3; ++col) {
+            if (!(bits & (1u << (14-row*3-col)))) continue;
+            for (int v = 0; v < unit; ++v)
+                for (int u = 0; u < unit; ++u)
+                    pixel(buffer, stride, x+col*unit+u, y+row*unit+v, color, alpha);
+        }
+    }
+}
+
+static void cyber(uint8_t *buffer, int stride, double seconds) {
+    Particles p = fx.particles[CYBER];
+    double t = seconds*p.speed/100;
+    unsigned color = neon[fx.cyber_color];
+    for (unsigned i = 0; i < p.density; ++i) {
+        int x = (int)((i*37%100+.5)*box.w/100);
+        int unit = 1+(2+i%3)*p.size/100;
+        int n = (8+i%8)*fx.cyber_length/100;
+        int period = box.h+6*unit*n;
+        int head = (int)wrap(i*137+t*(53+i*29%80), period);
+        for (int j = 0; j < n; ++j) {
+            int y = head-(6*j+5)*unit;
+            if (y >= box.h || y+5*unit <= 0) continue;
+            unsigned a = j ? 190*(n-j)*(n-j)/(n*n) : 243;
+            if (!j) {
+                for (int v = -4*unit; v <= 4*unit; ++v)
+                    for (int u = -4*unit; u <= 4*unit; ++u) {
+                        float f = clamp(1-(u*u+v*v)/(16.f*unit*unit));
+                        pixel(buffer, stride, x+u, y+2*unit+v, color, 90*f*f);
+                    }
+            }
+            glyph(buffer, stride, x-3*unit/2, y, unit, i*13+j*3+(uint64_t)(t*(2+i%3)),
+                  j ? color : 0xecffff, a);
+        }
+    }
+}
+
+static void lightning(uint8_t *buffer, int stride, double t) {
+    Particles p = fx.particles[LIGHTNING];
+    double period = 3+500.0/p.speed;
+    float phase = wrap(t, period);
+    float pulse = phase < 1.6f ? wave(phase*1.9634954) : 0;
+    float power = pulse*pulse*p.density/100;
+    float cx = box.w*((uint64_t)(t/period)%2 ? .65f : .34f);
+    float scale = .5f+p.size/200.f;
+    float rx = box.w*.23f*scale, ry = box.h*.26f*scale;
+    unsigned shift = (unsigned)(wrap(t*8, 512)*256);
+    unsigned step = (512u << 16)/box.w;
+    for (int y = 0; y < box.h*3/8; ++y) {
+        int v = 24+y*192/box.h;
+        float dy = (y-box.h*.15f)/ry;
+        unsigned u = step/2 - (shift << 8) - 32768;
+        for (int x = 0; x < box.w; ++x, u += step) {
+            unsigned k = (u >> 16) & 511, fraction = (u >> 8) & 255;
+            unsigned cloud = ((256-fraction)*mist[v][k] + fraction*mist[v][(k+1)&511]) >> 8;
+            if (cloud) pixel(buffer, stride, x, y, 0x465784, cloud*p.density/220);
+            if (power > 0) {
+                float dx = (x-cx)/rx;
+                float f = clamp(1-dx*dx-dy*dy);
+                pixel(buffer, stride, x, y, 0xb5cfff, (95+cloud*.54f)*power*f*f);
+            }
+        }
+    }
+    if (power <= 0) return;
+    static const int bolt[][4] = {{0,0,12,37},{12,37,-5,49},{-5,49,33,80},{33,80,21,87},
+        {21,87,56,122},{56,122,49,129},{49,129,66,158},{33,80,71,79},{71,79,92,93},
+        {92,93,144,105},{-5,49,-7,72},{-7,72,-46,86},{-46,86,-49,106}};
+    float s = box.h/532.f*(.8f+.2f*scale);
+    for (unsigned i = 0; i < sizeof bolt/sizeof bolt[0]; ++i) {
+        const int *b = bolt[i];
+        streak(buffer, stride, cx+b[0]*s, b[1]*s, (b[2]-b[0])*s, (b[3]-b[1])*s,
+               i < 7 ? 2.6f : 1.5f, 0xe4eeff, 210*power);
+    }
+}
+
+static void petal(uint8_t *buffer, int stride, float x, float y, float a, float b,
+                  double angle, unsigned color, unsigned alpha) {
+    float sn = wave(angle), cs = wave(angle+1.570796327);
+    for (int v = (int)(y-a-1); v <= y+a+1; ++v) {
+        for (int u = (int)(x-a-1); u <= x+a+1; ++u) {
+            float dx = u+.5f-x, dy = v+.5f-y;
+            float m = (dx*cs+dy*sn)/a, n = (dy*cs-dx*sn)/b;
+            float edge = 1-m*m-n*n*(1-.45f*m);
+            float notch = .54f+__builtin_fabsf(n)-m;
+            float coverage = clamp(.5f+(edge < notch ? edge : notch)*b*.6f);
+            pixel(buffer, stride, u, v, color, alpha*coverage);
+        }
+    }
+}
+
 static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kind) {
     Particles p = fx.particles[kind];
     if (!p.density) return;
@@ -257,6 +355,15 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
             float y = wrap(phase*(box.h+length)+t*(180+260*d), box.h+length);
             x = wrap(x+(box.h-y)*.18f+box.w+length, box.w+length)-length*.5f;
             streak(buffer, stride, x, y, length*.18f, -length, .55f+r*.65f, 0xacd6ff, 55+110*d);
+        } else if (kind == SAKURA) {
+            double angle = t*(.8+d)+i;
+            double cycle = wrap(t, 11);
+            double gust = cycle < 3 ? 60*(cycle-wave(cycle*2.0943951)/2.0943951) : 180;
+            double drift = 180*(uint64_t)(t/11)+gust;
+            float a = 10*r, b = a*(.4f+.25f*wave(angle*1.43));
+            float y = wrap(phase*(box.h+2*a)+t*(23+44*d), box.h+2*a)-a;
+            x = wrap(x+32+a+30*wave(angle)+t*(12+18*d)+drift*(.5+d), box.w+2*a)-a;
+            petal(buffer, stride, x, y, a, b, angle+.45*wave(angle*1.7)+.5, pink[i%4], 150+105*d);
         } else if (kind == LEAVES) {
             float a = 8*r;
             double angle = t*(1+d)+i;
@@ -312,7 +419,8 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
 
 /* G636 cluster coordinates. Deposits are exclusive to QNX, independent of the window crop. */
 enum { DEPOSIT_SECONDS = 5 * 60 };
-static double deposit_start[3];
+enum { DEPOSIT_COUNT = 5 };
+static double deposit_start[DEPOSIT_COUNT];
 static float rim(float x) {
     static const int heights[] = {474, 473, 472, 469, 466, 461, 457, 452, 448, 445, 442, 440, 439, 438, 437};
     float t = ((x < 960 ? x : 1920-x)-560)/10;
@@ -363,6 +471,21 @@ static void deposits(uint8_t *buffer, int stride, double now) {
             }
         }
     }
+    float code = growth(4, now);
+    for (int i = 0; i < (int)(BANKS*10*code); ++i) {
+        int x = banks[i%BANKS]+(i/BANKS*7+i%BANKS*3)%10*9-43;
+        int y = (int)rim(x+2)-6-(i*11%4);
+        glyph(buffer, stride, x-box.x, y-box.y, 1, i*5, neon[fx.cyber_color], 220);
+        streak(buffer, stride, x-box.x-1, rim(x)-box.y-1, 5, 0, 1, neon[fx.cyber_color], 135);
+    }
+    float sakura = growth(3, now);
+    for (int i = 0; i < (int)(BANKS*9*sakura); ++i) {
+        int row = i/BANKS;
+        float x = banks[i%BANKS]+(i*23%67-33)*(1-row*.075f);
+        float y = rim(x)-3-row*.6f;
+        double angle = (rim(x+5)-rim(x-5))*.1+(i*53%33-16)*.017453293;
+        petal(buffer, stride, x-box.x, y-box.y, 5.7f, 2.8f, angle, pink[i%4], 245);
+    }
     float leaves = growth(2, now);
     for (int i = 0; i < (int)(BANKS*9*leaves); ++i) {
         int row = i/BANKS;
@@ -386,6 +509,8 @@ static void render_effects(uint8_t *buffer, int stride, double seconds) {
     for (int y = 0; y < box.h; ++y)
         memset(buffer + y*stride, 0, box.w * 4);
     particles(buffer, stride, seconds, STARS);
+    if (fx.particles[LIGHTNING].density) lightning(buffer, stride, seconds);
+    if (fx.particles[CYBER].density) cyber(buffer, stride, seconds);
     if (fx.fog) fog(buffer, stride, seconds);
     if (fx.lights) fireflies(buffer, stride, seconds);
     uint64_t seed = 636 ^ 0x5deece66dULL;
@@ -416,6 +541,7 @@ static void render_effects(uint8_t *buffer, int stride, double seconds) {
     particles(buffer, stride, seconds, RAIN);
     particles(buffer, stride, seconds, LEAVES);
     particles(buffer, stride, seconds, SPARKS);
+    particles(buffer, stride, seconds, SAKURA);
     if (fx.deposits) deposits(buffer, stride, seconds);
 }
 
@@ -446,7 +572,8 @@ static int valid_effects(void) {
         Particles p = fx.particles[i];
         if (p.density > 100 || p.size < 25 || p.size > 300 || p.speed < 25 || p.speed > 300) return 0;
     }
-    return fx.deposits <= 7 && fx.density <= 100 && fx.size >= 25 && fx.size <= 300 &&
+    return fx.deposits < (1u << DEPOSIT_COUNT) && fx.cyber_color <= 2 &&
+        fx.cyber_length >= 25 && fx.cyber_length <= 200 && fx.density <= 100 && fx.size >= 25 && fx.size <= 300 &&
         fx.speed >= 25 && fx.speed <= 300 && fx.shade <= 300 &&
         fx.width <= 100 && fx.sides <= 15 && fx.alpha <= 255 &&
         fx.lights <= 100 && fx.light_size >= 25 && fx.light_size <= 300 &&
@@ -512,7 +639,7 @@ static void session(int fd) {
                 return;
             }
             double seconds = (now_ms()-start)/1000.0;
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < DEPOSIT_COUNT; ++i) {
                 if (fx.deposits & ~old.deposits & (1u << i)) deposit_start[i] = seconds;
             }
             if (!post_frame(&overlay, seconds)) {
@@ -520,8 +647,8 @@ static void session(int fd) {
                 return;
             }
             log_status("effects applied\n");
-            active = fx.density || fx.lights || fx.fog || fx.particles[RAIN].density ||
-                    fx.particles[LEAVES].density || fx.particles[STARS].density || fx.particles[SPARKS].density;
+            active = fx.density || fx.lights || fx.fog;
+            for (int i = 0; i < KIND_COUNT; ++i) active |= fx.particles[i].density != 0;
             next = now_ms() + FRAME_MS;
         } else if (h.type == PING && !h.length && !h.crc) {
             reply = PONG;
@@ -550,7 +677,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/5\n";
+        const char version[] = "atlasdim-background/6\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

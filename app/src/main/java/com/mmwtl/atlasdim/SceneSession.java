@@ -474,7 +474,7 @@ final class SceneSession {
             ticker.start();
         }
 
-        /** Один исходный фон на картинку, 100 байт на эффекты. Кадры рисует QNX. */
+        /** Один исходный фон на картинку, 144 байта на эффекты. Кадры рисует QNX. */
         private void updateBackground(SceneConfig current) throws IOException {
             if (drawn == current) {
                 send(Gcp.T_PING, 0, new byte[0]);

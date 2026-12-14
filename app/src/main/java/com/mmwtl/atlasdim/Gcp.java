@@ -53,7 +53,7 @@ final class Gcp {
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    // Расширение atlasdim-background/5, см. qnx/src/background.c.
+    // Расширение atlasdim-background/6, см. qnx/src/background.c.
     static final int T_OPEN = 0x40;
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
@@ -66,14 +66,14 @@ final class Gcp {
     static byte[] effects(SceneConfig c) {
         int sides = (c.shadeLeft ? 1 : 0) | (c.shadeRight ? 2 : 0)
                 | (c.shadeTop ? 4 : 0) | (c.shadeBottom ? 8 : 0);
-        ByteBuffer packet = le(100).putInt(c.snow).putInt(c.snowSize).putInt(c.snowSpeed)
+        ByteBuffer packet = le(144).putInt(c.snow).putInt(c.snowSize).putInt(c.snowSpeed)
                 .putInt(c.edgeShade).putInt(c.shadeWidth).putInt(sides).putInt(c.alpha)
                 .putInt(c.fireflies).putInt(c.fireflySize).putInt(c.fireflySpeed)
                 .putInt(c.fog).putInt(c.fogSpeed);
         for (SceneConfig.Particles p : c.particles) {
             packet.putInt(p.density).putInt(p.size).putInt(p.speed);
         }
-        return packet.putInt(c.depositMask()).array();
+        return packet.putInt(c.depositMask()).putInt(c.cyberColor).putInt(c.cyberLength).array();
     }
 
     /** Разобранный заголовок; IllegalArgumentException, если это не gcp/1. */

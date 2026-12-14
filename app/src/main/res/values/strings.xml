@@ -150,6 +150,16 @@
     <string name="background_color_hint">Цвет #RRGGBB</string>
     <string name="effects_independent">Эффекты можно сочетать и включать без обоев. Они занимают слой над фоном (z + 1). Размер и положение задаются во вкладке «Фон».</string>
     <string name="background_effect">Эффекты</string>
+    <string name="background_sakura">Сакура</string>
+    <string name="background_lightning">Молнии</string>
+    <string name="background_cyber">Киберпанк</string>
+    <string name="lightning_power">Яркость подсветки</string>
+    <string name="lightning_size">Размер облака</string>
+    <string name="lightning_rate">Частота разрядов</string>
+    <string name="cyber_length">Длина дорожек</string>
+    <string name="cyber_teal">Бирюзовый</string>
+    <string name="cyber_pink">Розовый</string>
+    <string name="cyber_green">Зелёный</string>
     <string name="background_rain">Дождь</string>
     <string name="background_leaves">Листопад</string>
     <string name="background_stars">Звездопад</string>

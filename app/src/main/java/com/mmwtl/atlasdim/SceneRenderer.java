@@ -144,9 +144,10 @@ final class SceneRenderer {
 
     /** Бесшовная полоса дымки. Тот же генератор и смещения в qnx/src/background.c. */
     private static final class Fog {
-        static final Bitmap TILE = createTile();
+        static final Bitmap TILE = createTile(0xb5c9da);
+        static final Bitmap CLOUD = createTile(0x465784);
 
-        private static Bitmap createTile() {
+        private static Bitmap createTile(int color) {
             int[] pixels = new int[512 * 96];
             java.util.Random random = new java.util.Random(532);
             for (int i = 0; i < 180; i++) {
@@ -161,7 +162,7 @@ final class SceneRenderer {
                         if (d <= 0) continue;
                         int index = (cy + y) * 512 + ((cx + x) & 511);
                         int a = Math.min(255, (pixels[index] >>> 24) + (int) (amount * d * d));
-                        pixels[index] = (a << 24) | 0xb5c9da;
+                        pixels[index] = (a << 24) | color;
                     }
                 }
             }
@@ -189,6 +190,104 @@ final class SceneRenderer {
 
     private static final int[] LEAF_COLORS = {0xffe56930, 0xffffbf46, 0xffc6442a, 0xffd69235};
 
+    private static final int[] PINK = {0xffffccda, 0xffff89af, 0xffffeee9, 0xfff46d9d};
+    private static final int[] NEON = {0xff40f7df, 0xffff58c9, 0xff55fa80};
+    private static final Path PETAL = new Path();
+    private static final Path[] GLYPHS = new Path[8];
+    static {
+        PETAL.moveTo(-1, 0);
+        PETAL.cubicTo(-.5f, -1.3f, .65f, -1.45f, .95f, -.41f);
+        PETAL.lineTo(.54f, 0);
+        PETAL.lineTo(.95f, .41f);
+        PETAL.cubicTo(.65f, 1.45f, -.5f, 1.3f, -1, 0);
+        PETAL.close();
+        // По три бита на строку, как в QNX.
+        int[] font = {075557, 026227, 075557, 026227, 025752, 002720, 075557, 052525};
+        for (int i = 0; i < font.length; i++) {
+            Path glyph = GLYPHS[i] = new Path();
+            for (int bit = 0; bit < 15; bit++) {
+                if ((font[i] & (1 << (14 - bit))) == 0) continue;
+                int x = bit % 3, y = bit / 3;
+                glyph.addRect(x, y, x + 1, y + 1, Path.Direction.CW);
+            }
+        }
+    }
+
+    private static void cyber(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
+        SceneConfig.Particles p = config.particles[SceneConfig.ParticleKind.CYBER.ordinal()];
+        double t = timeMs / 1000.0 * p.speed / 100;
+        int color = NEON[config.cyberColor];
+        for (int i = 0; i < p.density; i++) {
+            int x = (int) ((i * 37 % 100 + .5) * w / 100);
+            int unit = 1 + (2 + i % 3) * p.size / 100;
+            int n = (8 + i % 8) * config.cyberLength / 100;
+            int head = (int) ((i * 137 + t * (53 + i * 29 % 80)) % (h + 6 * unit * n));
+            for (int j = 0; j < n; j++) {
+                int y = head - (6 * j + 5) * unit;
+                if (y >= h || y + 5 * unit <= 0) continue;
+                if (j == 0) {
+                    paint.setColor(color);
+                    paint.setAlpha(38);
+                    canvas.drawCircle(x, y + 2 * unit, 3.4f * unit, paint);
+                }
+                paint.setColor(j == 0 ? 0xffecffff : color);
+                paint.setAlpha(j == 0 ? 243 : 190 * (n - j) * (n - j) / (n * n));
+                canvas.save();
+                canvas.translate(x - 3 * unit / 2, y);
+                canvas.scale(unit, unit);
+                int code = (int) (i * 13 + j * 3 + (long) (t * (2 + i % 3)));
+                canvas.drawPath(GLYPHS[code & 7], paint);
+                canvas.restore();
+            }
+        }
+        paint.setColor(Color.WHITE);
+    }
+
+    private static final float[] BOLT = {0,0,12,37, 12,37,-5,49, -5,49,33,80, 33,80,21,87,
+            21,87,56,122, 56,122,49,129, 49,129,66,158, 33,80,71,79, 71,79,92,93,
+            92,93,144,105, -5,49,-7,72, -7,72,-46,86, -46,86,-49,106};
+
+    private static void lightning(Canvas canvas, SceneConfig.Particles p, int w, int h, Paint paint, double t) {
+        double period = 3 + 500.0 / p.speed;
+        double phase = t % period;
+        float pulse = phase < 1.6 ? (float) Math.sin(phase * Math.PI / 1.6) : 0;
+        float power = pulse * pulse * p.density / 100;
+        float cx = w * ((long) (t / period) % 2 == 0 ? .34f : .65f);
+        float scale = .5f + p.size / 200f;
+        canvas.save();
+        canvas.scale(w / 512f, h / 192f);
+        canvas.translate((float) (t * 8 % 512), -24);
+        paint.setFilterBitmap(true);
+        paint.setAlpha(255 * p.density / 220);
+        canvas.drawBitmap(Fog.CLOUD, -512, 0, paint);
+        canvas.drawBitmap(Fog.CLOUD, 0, 0, paint);
+        paint.setFilterBitmap(false);
+        canvas.restore();
+        paint.setColor(Color.WHITE);
+        if (power <= 0) return;
+        canvas.save();
+        canvas.translate(cx, h * .15f);
+        canvas.scale(w * .23f * scale, h * .26f * scale);
+        paint.setShader(new RadialGradient(0, 0, 1, 0xcfb5cfff, 0x00b5cfff, Shader.TileMode.CLAMP));
+        paint.setAlpha((int) (255 * power));
+        canvas.drawCircle(0, 0, 1, paint);
+        paint.setShader(null);
+        canvas.restore();
+        canvas.save();
+        canvas.translate(cx, 0);
+        float s = h / 532f * (.8f + .2f * scale);
+        canvas.scale(s, s);
+        paint.setColor(0xffe4eeff);
+        paint.setAlpha((int) (210 * power));
+        paint.setStrokeWidth(2.6f);
+        canvas.drawLines(BOLT, 0, 28, paint);
+        paint.setStrokeWidth(1.5f);
+        canvas.drawLines(BOLT, 28, BOLT.length - 28, paint);
+        canvas.restore();
+        paint.setStrokeWidth(0);
+        paint.setColor(Color.WHITE);
+    }
+
     private static void particles(Canvas canvas, SceneConfig config, SceneConfig.ParticleKind kind,
             int w, int h, Paint paint, long timeMs) {
         SceneConfig.Particles p = config.particles[kind.ordinal()];
@@ -211,6 +310,25 @@ final class SceneRenderer {
                     paint.setAlpha(55 + (int) (110 * d));
                     paint.setStrokeWidth(.55f + r * .65f);
                     canvas.drawLine(x, y, x + length * .18f, y - length, paint);
+                    break;
+                }
+                case SAKURA: {
+                    double angle = t * (.8 + d) + i;
+                    double cycle = t % 11;
+                    double gust = cycle < 3 ? 60 * (cycle - Math.sin(cycle * 2.0943951) / 2.0943951) : 180;
+                    double drift = 180 * (long) (t / 11) + gust;
+                    float a = 10 * r, b = a * (.4f + .25f * (float) Math.sin(angle * 1.43));
+                    float y = (float) ((phase * (h + 2*a) + t * (23 + 44*d)) % (h + 2*a)) - a;
+                    x = (float) ((x + 32 + a + 30*Math.sin(angle) + t*(12 + 18*d)
+                            + drift*(.5 + d)) % (w + 2*a)) - a;
+                    canvas.save();
+                    canvas.translate(x, y);
+                    canvas.rotate((float) Math.toDegrees(angle + .45 * Math.sin(angle * 1.7) + .5));
+                    canvas.scale(a, b);
+                    paint.setColor(PINK[i % 4]);
+                    paint.setAlpha(150 + (int) (105 * d));
+                    canvas.drawPath(PETAL, paint);
+                    canvas.restore();
                     break;
                 }
                 case LEAVES: {
@@ -276,6 +394,11 @@ final class SceneRenderer {
 
     static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
         particles(canvas, config, SceneConfig.ParticleKind.STARS, w, h, paint, timeMs);
+        SceneConfig.Particles storm = config.particles[SceneConfig.ParticleKind.LIGHTNING.ordinal()];
+        if (storm.density > 0) lightning(canvas, storm, w, h, paint, timeMs / 1000.0);
+        if (config.particles[SceneConfig.ParticleKind.CYBER.ordinal()].density > 0) {
+            cyber(canvas, config, w, h, paint, timeMs);
+        }
         if (config.fog > 0) Fog.draw(canvas, config, w, h, paint, timeMs);
         if (config.fireflies > 0) {
             drawFireflies(canvas, config, w, h, paint, timeMs);
@@ -302,6 +425,7 @@ final class SceneRenderer {
         particles(canvas, config, SceneConfig.ParticleKind.RAIN, w, h, paint, timeMs);
         particles(canvas, config, SceneConfig.ParticleKind.LEAVES, w, h, paint, timeMs);
         particles(canvas, config, SceneConfig.ParticleKind.SPARKS, w, h, paint, timeMs);
+        particles(canvas, config, SceneConfig.ParticleKind.SAKURA, w, h, paint, timeMs);
     }
 
     private static void drawShade(Canvas canvas, SceneConfig config, int w, int h, Paint paint) {

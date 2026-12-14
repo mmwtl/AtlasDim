@@ -8,8 +8,8 @@ static uint8_t frame[MAX_H][MAX_W*4], full[MAX_H][MAX_W*4];
 
 int main(void) {
     box = (Bounds){0, 0, MAX_W, MAX_H};
-    for (int i = 0; i < 3; ++i) deposit_start[i] = 17;
-    for (fx.deposits = 1; fx.deposits <= 7; ++fx.deposits) {
+    for (int i = 0; i < DEPOSIT_COUNT; ++i) deposit_start[i] = 17;
+    for (fx.deposits = 1; fx.deposits < (1u << DEPOSIT_COUNT); ++fx.deposits) {
         int previous = 0;
         for (int t = 0; t <= 300; t += 75) {
             memset(frame, 0, sizeof frame);
@@ -31,6 +31,6 @@ int main(void) {
         deposits(frame[0], sizeof frame[0], 3617);
         assert(!memcmp(full, frame, sizeof full));
     }
-    puts("PASS native deposits: 7 combinations, contour, five-minute growth and cap");
+    puts("PASS native deposits: 31 combinations, contour, five-minute growth and cap");
     return 0;
 }

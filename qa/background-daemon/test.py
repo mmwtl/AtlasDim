@@ -35,9 +35,9 @@ def send(s, kind, body=b'', reply=17, corrupt=False):
 
 
 def effects(*base, mask=0):
-    extra = [v for bit in (8, 16, 32, 64) for v in (100 if mask & bit else 0, 300, 300)]
-    deposits = (mask & 1) | ((mask >> 2) & 6)
-    return struct.pack('<25I', *base, *extra, deposits)
+    extra = [v for bit in (8, 16, 32, 64, 128, 256, 512) for v in (100 if mask & bit else 0, 300, 300)]
+    deposits = (mask & 1) | ((mask >> 2) & 6) | ((mask >> 4) & 8) | ((mask >> 5) & 16)
+    return struct.pack('<36I', *base, *extra, deposits, 1, 200)
 
 
 def test(proc):
@@ -58,7 +58,7 @@ def test(proc):
         send(s, BASE)
         send(s, EFFECTS, effects(0, 100, 100, 300, 60, 1, 255, 0, 100, 100, 0, 100))
         assert static_frame() == ['0', '0', '0', '0', '0']
-        for mask in range(1, 128):
+        for mask in range(1, 1024):
             snow = 100 if mask & 1 else 0
             lights = 100 if mask & 2 else 0
             fog = 100 if mask & 4 else 0
@@ -99,7 +99,7 @@ def test(proc):
     with connect() as s:
         send(s, OPEN, bounds, READY)
     assert line() == 'CLOSE'
-    print('PASS render, all 128 effect combinations, BGRA, opacity, CRC, bounds, settings, timeout, EOF, reconnect')
+    print('PASS render, all 1024 effect combinations, BGRA, opacity, CRC, bounds, settings, timeout, EOF, reconnect')
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/5'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/6'
     for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
         assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,

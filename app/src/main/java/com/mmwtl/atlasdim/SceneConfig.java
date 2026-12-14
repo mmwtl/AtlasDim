@@ -46,7 +46,8 @@ final class SceneConfig {
     int shadeWidth = 45;
     // Порядок также задаёт раскладку пакета EFFECTS.
     enum ParticleKind {
-        RAIN("rain"), LEAVES("leaves"), STARS("stars"), SPARKS("sparks");
+        RAIN("rain"), LEAVES("leaves"), STARS("stars"), SPARKS("sparks"),
+        SAKURA("sakura"), LIGHTNING("lightning"), CYBER("cyber");
 
         final String key;
 
@@ -61,7 +62,9 @@ final class SceneConfig {
         int speed = 100;
     }
 
-    final Particles[] particles = {new Particles(), new Particles(), new Particles(), new Particles()};
+    final Particles[] particles = new Particles[ParticleKind.values().length];
+    int cyberColor;
+    int cyberLength = 100;
     int fog;
     int fogSpeed = 100;
     int snow;
@@ -360,6 +363,7 @@ final class SceneConfig {
     }
 
     SceneConfig(String vehicle) {
+        for (int i = 0; i < particles.length; i++) particles[i] = new Particles();
         this.vehicle = Vehicle.valid(vehicle);
         for (Kind kind : Kind.values()) {
             if (kind != Kind.INFORMATION) {
@@ -399,6 +403,8 @@ final class SceneConfig {
             particles[i].size = other.particles[i].size;
             particles[i].speed = other.particles[i].speed;
         }
+        cyberColor = other.cyberColor;
+        cyberLength = other.cyberLength;
         fog = other.fog;
         fogSpeed = other.fogSpeed;
         snow = other.snow;
@@ -554,7 +560,9 @@ final class SceneConfig {
     int depositMask() {
         if (!Vehicle.G636.equals(vehicle)) return 0;
         return (snow > 0 ? 1 : 0) | (particles[ParticleKind.RAIN.ordinal()].density > 0 ? 2 : 0)
-                | (particles[ParticleKind.LEAVES.ordinal()].density > 0 ? 4 : 0);
+                | (particles[ParticleKind.LEAVES.ordinal()].density > 0 ? 4 : 0)
+                | (particles[ParticleKind.SAKURA.ordinal()].density > 0 ? 8 : 0)
+                | (particles[ParticleKind.CYBER.ordinal()].density > 0 ? 16 : 0);
     }
 
     private boolean hasAnimation() {
@@ -605,6 +613,9 @@ final class SceneConfig {
         if (shadeWidth < 0 || shadeWidth > 100
                 || snow < 0 || snow > 100) {
             throw new IllegalArgumentException("Ширина затемнения и густота снега: 0…100%");
+        }
+        if (cyberColor < 0 || cyberColor > 2 || cyberLength < 25 || cyberLength > 200) {
+            throw new IllegalArgumentException("Киберпанк: проверьте цвет и длину дорожек");
         }
         for (Particles p : particles) {
             if (p.density < 0 || p.density > 100 || p.size < 25 || p.size > 300
@@ -680,6 +691,7 @@ final class SceneConfig {
                 Particles p = particles[kind.ordinal()];
                 json.put(kind.key, p.density).put(kind.key + "Size", p.size).put(kind.key + "Speed", p.speed);
             }
+            json.put("cyberColor", cyberColor).put("cyberLength", cyberLength);
             json.put(information.id(), new JSONObject().put("display", information.display).put("z", information.z));
             json.put("separateInformation", separateInformation);
             return json.toString();
@@ -723,6 +735,8 @@ final class SceneConfig {
             p.size = json.optInt(kind.key + "Size", 100);
             p.speed = json.optInt(kind.key + "Speed", 100);
         }
+        config.cyberColor = json.optInt("cyberColor", 0);
+        config.cyberLength = json.optInt("cyberLength", 100);
         config.fog = json.optInt("fog", config.fog);
         config.fogSpeed = json.optInt("fogSpeed", config.fogSpeed);
         config.fireflies = json.optInt("fireflies", config.fireflies);
