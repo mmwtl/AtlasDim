@@ -15,7 +15,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 
 /**
- * Редактор наших окон. Снимок штатной приборки G636 служит ориентиром для размещения.
+ * Редактор наших окон. Снимок штатной приборки выбранной модели служит ориентиром для размещения.
  * С {@link EditListener} окна можно выбирать, перетаскивать и тянуть за угол.
  */
 final class ScenePreview extends View {
@@ -51,14 +51,14 @@ final class ScenePreview extends View {
         setContentDescription("Предпросмотр приборки 1920 на 532");
     }
 
-    private Bitmap loadClusterReference() {
+    private Bitmap loadClusterReference(boolean single) {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inMutable = true;
-        Bitmap bitmap = BitmapFactory.decodeResource(getResources(), R.drawable.cluster_reference_g636,
-                options);
-        // Снимок QNX без альфа-канала: чистый чёрный пропускает фон, тёмные карточки непрозрачны.
-        bitmap.setHasAlpha(true);
-        // Снимок снят в ночном режиме. Осветляем средние тона только в редакторе.
+        int resource = single ? R.drawable.cluster_reference_cityray : R.drawable.cluster_reference_g636;
+        Bitmap bitmap = BitmapFactory.decodeResource(getResources(), resource, options);
+        // Только у Atlas чистый чёрный пропускает отдельный фон. У Cityray снимок цельный.
+        bitmap.setHasAlpha(!single);
+        // Осветляем средние тона только в редакторе.
         int[] brighter = new int[256];
         for (int channel = 0; channel < brighter.length; channel++) {
             brighter[channel] = (int) Math.round(255 * Math.pow(channel / 255.0, 0.7));
@@ -69,7 +69,7 @@ final class ScenePreview extends View {
             bitmap.getPixels(row, 0, width, 0, y, width, 1);
             for (int x = 0; x < width; x++) {
                 int pixel = row[x];
-                row[x] = pixel == Color.BLACK ? Color.TRANSPARENT
+                row[x] = !single && pixel == Color.BLACK ? Color.TRANSPARENT
                         : Color.rgb(brighter[Color.red(pixel)], brighter[Color.green(pixel)],
                                 brighter[Color.blue(pixel)]);
             }
@@ -104,6 +104,10 @@ final class ScenePreview extends View {
         if (dragging != null) {
             return; // Во время жеста геометрию ведёт палец, а не поля ввода.
         }
+        if (!this.config.vehicle.equals(config.vehicle)) {
+            clusterReference = null;
+            clusterBackground = null;
+        }
         this.config = new SceneConfig(config);
         this.valid = valid;
         invalidate();
@@ -128,31 +132,25 @@ final class ScenePreview extends View {
         int height = SceneConfig.HEIGHT;
         paint.setStyle(Paint.Style.FILL);
         paint.setPathEffect(null);
-        boolean referencePending = Vehicle.G636.equals(config.vehicle);
-        if (referencePending) {
-            if (clusterReference == null) {
-                clusterReference = loadClusterReference();
-            }
-            if (config.background.enabled && !config.effectsOnly) {
-                canvas.drawColor(Color.BLACK);
-            } else {
-                if (clusterBackground == null) {
-                    clusterBackground = BitmapFactory.decodeResource(getResources(),
-                            R.drawable.cluster_background_g636);
-                }
-                canvas.drawBitmap(clusterBackground, 0, 0, bitmapPaint);
-            }
-        } else {
-            for (int y = 0; y < height; y += 40) {
-                for (int x = 0; x < width; x += 40) {
-                    paint.setColor(((x + y) / 40) % 2 == 0 ? 0xff1f1f1f : 0xff262626);
-                    canvas.drawRect(x, y, x + 40, y + 40, paint);
-                }
-            }
+        boolean single = SceneConfig.singleLayer(config.vehicle);
+        if (clusterReference == null) {
+            clusterReference = loadClusterReference(single);
         }
+        if (single || (config.background.enabled && !config.effectsOnly)) {
+            canvas.drawColor(Color.BLACK);
+        } else {
+            if (clusterBackground == null) {
+                clusterBackground = BitmapFactory.decodeResource(getResources(),
+                        R.drawable.cluster_background_g636);
+            }
+            canvas.drawBitmap(clusterBackground, 0, 0, bitmapPaint);
+        }
+        boolean referencePending = true;
+        int clusterDisplay = single ? 2 : 1;
         for (SceneConfig.Layer layer : order()) {
             SceneConfig.Layer window = config.placementFor(layer);
-            if (referencePending && window.display == 1 && window.z >= SceneConfig.CLUSTER_Z) {
+            if (referencePending && (rank(window.display) > rank(clusterDisplay)
+                    || (window.display == clusterDisplay && window.z >= SceneConfig.CLUSTER_Z))) {
                 canvas.drawBitmap(clusterReference, 0, 0, bitmapPaint);
                 referencePending = false;
             }
