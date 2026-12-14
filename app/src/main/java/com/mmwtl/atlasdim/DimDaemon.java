@@ -180,34 +180,7 @@ final class DimDaemon {
                     + ".new && mv -f " + path + ".new " + path), "cp");
             checkSize(qnx, path, bin.length);
         } else {
-            String stored = SHARED_QNX + "/" + storedName(layer.display);
-            String sharedProblem = null;
-            if (!storedValid(qnx, stored, bin)) {
-                progress.step("кладу демон в шару…");
-                sharedProblem = checkSharedDirWritable();
-                if (sharedProblem == null) {
-                    try {
-                        storeInShared(qnx, bin, layer.display);
-                    } catch (IOException e) {
-                        sharedProblem = e.getMessage();
-                    }
-                }
-            }
-            if (sharedProblem == null) {
-                progress.step("копирую " + stored + " → " + path + "…");
-                must(qnx.exec("cp " + stored + " " + path + ".new && chmod 755 " + path
-                        + ".new && mv -f " + path + ".new " + path), "cp");
-                checkSize(qnx, path, bin.length);
-            } else {
-                Log.w(TAG, "daemon: шара: " + sharedProblem + " — копирую через telnet");
-                progress.step(sharedProblem + "; передаю через telnet…");
-                try {
-                    copyViaTelnet(qnx, bin, path);
-                } catch (IOException e) {
-                    progress.step(e.getMessage() + "; повторяю…");
-                    copyViaTelnet(qnx, bin, path);
-                }
-            }
+            copyFromAndroid(qnx, bin, storedName(layer.display), path, progress);
         }
         String version = qnx.exec(path + " --version 2>&1").output;
         Log.i(TAG, "daemon: " + version);
@@ -292,10 +265,43 @@ final class DimDaemon {
         installNative(context, qnx, TELEMETRY_PATH);
     }
 
+    private static void copyFromAndroid(QnxShell qnx, byte[] bin, String name, String path,
+            Progress progress) throws IOException {
+        String stored = SHARED_QNX + "/" + name;
+        String sharedProblem = null;
+        if (!storedValid(qnx, stored, bin)) {
+            progress.step("кладу демон в шару…");
+            sharedProblem = checkSharedDirWritable();
+            if (sharedProblem == null) {
+                try {
+                    storeInShared(qnx, bin, name);
+                } catch (IOException e) {
+                    sharedProblem = e.getMessage();
+                }
+            }
+        }
+        if (sharedProblem == null) {
+            progress.step("копирую " + stored + " → " + path + "…");
+            must(qnx.exec("cp " + stored + " " + path + ".new && chmod 755 " + path
+                    + ".new && mv -f " + path + ".new " + path), "cp");
+            checkSize(qnx, path, bin.length);
+        } else {
+            Log.w(TAG, "daemon: шара: " + sharedProblem + " — копирую через telnet");
+            progress.step(sharedProblem + "; передаю через telnet…");
+            try {
+                copyViaTelnet(qnx, bin, path);
+            } catch (IOException e) {
+                progress.step(e.getMessage() + "; повторяю…");
+                copyViaTelnet(qnx, bin, path);
+            }
+        }
+    }
+
     private static void installNative(Context context, QnxShell qnx, String path) throws IOException {
-        byte[] binary = readAsset(context, new File(path).getName());
+        String name = new File(path).getName();
+        byte[] binary = readAsset(context, name);
         if (!storedValid(qnx, path, binary)) {
-            copyViaTelnet(qnx, binary, path);
+            copyFromAndroid(qnx, binary, name, path, text -> Log.i(TAG, text));
             if (!storedValid(qnx, path, binary)) {
                 throw new IOException("повреждена копия " + path);
             }
@@ -330,12 +336,11 @@ final class DimDaemon {
     }
 
     /**
-     * Пишет копию для дисплея в шару и оставляет её там. Прежние версии и временные
+     * Пишет копию демона в шару и оставляет её там. Прежние версии и временные
      * файлы старых сборок (ghudbridgelited-dim-<hex>) удаляются.
      */
-    private static void storeInShared(QnxShell qnx, byte[] bin, int display)
+    private static void storeInShared(QnxShell qnx, byte[] bin, String name)
             throws IOException {
-        String name = storedName(display);
         File part = new File(SHARED_ANDROID, name + ".part");
         try (FileOutputStream out = new FileOutputStream(part)) {
             out.write(bin);
@@ -350,13 +355,15 @@ final class DimDaemon {
         }
         // Чистит только Android: файлы, изменённые в /shared со стороны QNX, его NFS-клиент
         // потом не может ни открыть, ни создать заново (ENOENT), — QNX шару только читает.
-        String current = NAME + "-" + BuildConfig.VERSION_CODE + "-d";
-        File[] files = new File(SHARED_ANDROID).listFiles();
-        for (File file : files == null ? new File[0] : files) {
-            String other = file.getName();
-            if (other.startsWith(NAME + "-") && !other.matches(current + "[1-5]")) {
-                //noinspection ResultOfMethodCallIgnored
-                file.delete();
+        if (name.startsWith(NAME + "-")) {
+            String current = NAME + "-" + BuildConfig.VERSION_CODE + "-d";
+            File[] files = new File(SHARED_ANDROID).listFiles();
+            for (File file : files == null ? new File[0] : files) {
+                String other = file.getName();
+                if (other.startsWith(NAME + "-") && !other.matches(current + "[1-5]")) {
+                    //noinspection ResultOfMethodCallIgnored
+                    file.delete();
+                }
             }
         }
         if (!storedValid(qnx, SHARED_QNX + "/" + name, bin)) {
@@ -364,7 +371,7 @@ final class DimDaemon {
         }
     }
 
-    /** `print -n '…' >> file` с восьмеричными escape — на QNX нет base64/printf. */
+    /** `print -n -- '…' >> file` с восьмеричными escape — на QNX нет base64/printf. */
     private static void copyViaTelnet(QnxShell qnx, byte[] bytes, String path)
             throws IOException {
         String tmp = path + ".new";
@@ -387,7 +394,7 @@ final class DimDaemon {
     }
 
     private static List<String> printLines(byte[] bytes, String target) {
-        String prefix = "print -n '";
+        String prefix = "print -n -- '";
         String suffix = "' >> " + target;
         int budget = TELNET_LINE_MAX - prefix.length() - suffix.length();
         List<String> lines = new ArrayList<>();
