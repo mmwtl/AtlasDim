@@ -482,7 +482,7 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
 }
 
 /* Full cluster coordinates. Deposits are exclusive to QNX, independent of the window crop. */
-enum { DEPOSIT_SECONDS = 5 * 60 };
+enum { DEPOSIT_SECONDS = 10 * 60 };
 enum { DEPOSIT_COUNT = 5, SCREEN_BOTTOM = 1u << DEPOSIT_COUNT };
 static double deposit_start[DEPOSIT_COUNT];
 static float rim(float x) {
@@ -553,10 +553,12 @@ static void puddles(uint8_t *buffer, int stride, float rain) {
 
 static void deposits(uint8_t *buffer, int stride, double now) {
     static const int banks[] = {48, 147, 518, 616, 730, 805, 1130, 1220, 1320, 1450, 1560, 1660, 1770, 1870};
-    enum { BANKS = sizeof banks / sizeof banks[0] };
+    /* Cityray spans the full width. Atlas leaves gaps around the instruments. */
+    int flat = fx.deposits & SCREEN_BOTTOM;
+    int count = flat ? MAX_W/80 : (int)(sizeof banks / sizeof banks[0]);
     float rain = growth(1, now), snow = growth(0, now);
-    int codes = (int)(BANKS*10*growth(4, now));
-    int items = fx.deposits & SCREEN_BOTTOM ? 260 : 195;
+    int codes = (int)(count*10*growth(4, now));
+    int items = flat ? 260 : 195;
     int petals = (int)(items*growth(3, now));
     int leaves = (int)(items*growth(2, now));
     /* Snow and rain grow continuously. Cache them only once settled.
@@ -574,11 +576,12 @@ static void deposits(uint8_t *buffer, int stride, double now) {
     if (settled && hit) rain = snow = 0;
     if (rain > 0) puddles(buffer, stride, rain);
     if (snow > 0) {
-        for (int i = 0; i < BANKS; ++i) {
+        for (int i = 0; i < count; ++i) {
+            int center = flat ? 40 + i*80 : banks[i];
             float r = (48+i*13%22)*(.35f+.65f*snow);
             float height = snow*(7+i*5%6);
-            for (int x = (int)(banks[i]-r); x < banks[i]+r; ++x) {
-                float u = (x+.5f-banks[i])/r;
+            for (int x = (int)(center-r); x < center+r; ++x) {
+                float u = (x+.5f-center)/r;
                 float h = height*(1-u*u)*(.84f+.16f*wave(7*u+i+7.853981634));
                 float bottom = rim(x+.5f);
                 for (int y = (int)(bottom-h); y < bottom; ++y) {
@@ -597,7 +600,9 @@ static void deposits(uint8_t *buffer, int stride, double now) {
     }
     record_deposits = 1;
     for (int i = 0; i < codes; ++i) {
-        int x = banks[i%BANKS]+(i/BANKS*7+i%BANKS*3)%10*9-43;
+        int bank = i%count;
+        int center = flat ? 40 + bank*80 : banks[bank];
+        int x = center + (i/count*7+bank*3)%10*9-43;
         int y = (int)rim(x+2)-6-(i*11%4);
         glyph(buffer, stride, x-box.x, y-box.y, 1, i*5, neon[fx.cyber_color], 220);
         streak(buffer, stride, x-box.x-1, rim(x)-box.y-1, 5, 0, 1, neon[fx.cyber_color], 135);
