@@ -19,19 +19,20 @@ static void check_deposits(unsigned edge) {
             int count = 0;
             unsigned quarters = 0;
             for (int x = 0; x < MAX_W; ++x) {
-                float bottom = edge ? MAX_H : rim(x);
+                float bottom = edge ? MAX_H : rim(mask == 2 ? x+.5f : x);
                 for (int y = 0; y < MAX_H; ++y) {
-                    if (edge && (mask == 4 || mask == 8) && t > 0)
+                    if ((mask == 4 || mask == 8) && t > 0)
                         assert(frame[y][4*x+3] >= full[y][4*x+3]);
                     if (!frame[y][4*x+3]) continue;
+                    if (mask == 2 || mask == 4 || mask == 8) assert(y < rim(x+.5f));
                     quarters |= 1u << (x/(MAX_W/4));
                     assert(y >= bottom-(mask == 2 ? 4 : 13) && y <= bottom+1);
                     ++count;
                 }
             }
             assert(t == 0 ? count == 0 : count > previous);
-            if (edge && (mask == 4 || mask == 8 || mask == 2) && t == 75) assert(quarters == 15);
-            if (edge && (mask == 4 || mask == 8)) memcpy(full, frame, sizeof full);
+            if ((mask == 4 || mask == 8 || mask == 2) && t == 75) assert(quarters == 15);
+            if (mask == 4 || mask == 8) memcpy(full, frame, sizeof full);
             previous = count;
         }
         if (edge) {

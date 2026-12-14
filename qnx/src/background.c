@@ -499,21 +499,39 @@ static float growth(int i, double now) {
     return fx.deposits & (1u << i) ? clamp((now-deposit_start[i])/DEPOSIT_SECONDS) : 0;
 }
 
+/* Leave the tachometer and the centre of the G636 panel clear. */
+static double landing_x(uint64_t *seed) {
+    double u = fraction(seed);
+    if (fx.deposits & SCREEN_BOTTOM) return u*MAX_W;
+    double x = u*(MAX_W-270-220);
+    if (x >= 195) x += 270;
+    if (x >= 850) x += 220;
+    return x;
+}
+
 /* Replay the same landings as the pile grows, so settled items never jump. */
 static void scatter(uint64_t *seed, uint8_t *depth, float *x, float *y, double *angle) {
-    int pos = (int)(fraction(seed)*MAX_W);
+    int pos = (int)landing_x(seed);
     int bin = pos/10;
     *x = pos;
-    *angle = (fraction(seed)-.5)*1.9 + bits(seed, 1)*3.141592654;
+    int flat = fx.deposits & SCREEN_BOTTOM;
+    *angle = (fraction(seed)-.5)*(flat ? 1.9 : 1.15);
+    *angle += bits(seed, 1)*3.141592654;
     float tilt = __builtin_fabsf(wave(*angle));
-    *y = MAX_H - 2 - 2.5f*tilt - depth[bin]*.85f;
+    if (flat) {
+        *y = MAX_H - 2 - 2.5f*tilt - depth[bin]*.85f;
+    } else {
+        float slope = (rim(pos+5)-rim(pos-5))*.1f;
+        *angle += slope;
+        *y = rim(pos) - 3 - 3*tilt - depth[bin]*.55f - __builtin_fabsf(slope);
+    }
     if (depth[bin] < 4) ++depth[bin];
 }
 
 static void puddles(uint8_t *buffer, int stride, float rain) {
     uint64_t seed = 0x51b93a;
     for (int i = 0; i < 53; ++i) {
-        float x = fraction(&seed)*MAX_W;
+        float x = landing_x(&seed);
         float start = i ? fraction(&seed)*.72f : 0;
         float amount = clamp((rain-start)/(1-start));
         float r = (5 + 59*fraction(&seed))*__builtin_sqrtf(amount);
@@ -524,9 +542,10 @@ static void puddles(uint8_t *buffer, int stride, float rain) {
         for (int u = left; u < x+r && u < MAX_W; ++u) {
             float dx = (u+.5f-x)/r;
             float h = height*clamp(1-dx*dx)*(.82f+.18f*wave(u*.25+phase));
+            int bottom = (int)__builtin_ceilf(rim(u+.5f));
             for (int v = 0; v < h; ++v) {
                 unsigned color = v+1 >= h && wave(u*.47+phase) > .3f ? 0xbef0ff : 0x508dbe;
-                pixel(buffer, stride, u-box.x, MAX_H-1-v-box.y, color, 195*clamp(h-v));
+                pixel(buffer, stride, u-box.x, bottom-1-v-box.y, color, 195*clamp(h-v));
             }
         }
     }
@@ -534,12 +553,10 @@ static void puddles(uint8_t *buffer, int stride, float rain) {
 
 static void deposits(uint8_t *buffer, int stride, double now) {
     static const int banks[] = {48, 147, 518, 616, 730, 805, 1130, 1220, 1320, 1450, 1560, 1660, 1770, 1870};
-    static const int pools[] = {91, 500, 772, 1155, 1410, 1610, 1820};
     enum { BANKS = sizeof banks / sizeof banks[0] };
     float rain = growth(1, now), snow = growth(0, now);
     int codes = (int)(BANKS*10*growth(4, now));
-    int bottom_edge = fx.deposits & SCREEN_BOTTOM;
-    int items = bottom_edge ? 260 : BANKS*9;
+    int items = fx.deposits & SCREEN_BOTTOM ? 260 : 195;
     int petals = (int)(items*growth(3, now));
     int leaves = (int)(items*growth(2, now));
     /* Snow and rain grow continuously. Cache them only once settled.
@@ -555,24 +572,7 @@ static void deposits(uint8_t *buffer, int stride, double now) {
     }
     record_deposits = settled && !hit;
     if (settled && hit) rain = snow = 0;
-    if (rain > 0 && bottom_edge) {
-        puddles(buffer, stride, rain);
-    } else if (rain > 0) {
-        for (unsigned i = 0; i < sizeof pools / sizeof pools[0]; ++i) {
-            float r = (31+i*17%26)*__builtin_sqrtf(rain);
-            int x = pools[i], y = (int)rim(x);
-            for (int u = (int)(x-r); u < x+r; ++u) {
-                float dx = (u+.5f-x)/r;
-                float half = 2*rain*__builtin_sqrtf(clamp(1-dx*dx));
-                for (int v = y-4; v < y; ++v) {
-                    float a = clamp(half+.5f-__builtin_fabsf(v+.5f-y+2*rain));
-                    pixel(buffer, stride, u-box.x, v-box.y, 0x508dbe, 187*a);
-                    if (dx > -.7f && dx < .2f && v == (int)(y-2.5f*rain))
-                        pixel(buffer, stride, u-box.x, v-box.y, 0xbef0ff, 213*a*rain);
-                }
-            }
-        }
-    }
+    if (rain > 0) puddles(buffer, stride, rain);
     if (snow > 0) {
         for (int i = 0; i < BANKS; ++i) {
             float r = (48+i*13%22)*(.35f+.65f*snow);
@@ -607,29 +607,15 @@ static void deposits(uint8_t *buffer, int stride, double now) {
     for (int i = 0; i < petals; ++i) {
         float x, y;
         double angle;
-        if (bottom_edge) {
-            scatter(&seed, depth, &x, &y, &angle);
-        } else {
-            int row = i/BANKS;
-            x = banks[i%BANKS]+(i*23%67-33)*(1-row*.075f);
-            y = rim(x)-3-row*.6f;
-            angle = (rim(x+5)-rim(x-5))*.1+(i*53%33-16)*.017453293;
-        }
+        scatter(&seed, depth, &x, &y, &angle);
         petal(buffer, stride, x-box.x, y-box.y, 5.7f, 2.8f, angle, pink[i%4], 245);
     }
     seed = 0xc13e73;
-    if (bottom_edge) memset(depth, 0, sizeof depth);
+    memset(depth, 0, sizeof depth);
     for (int i = 0; i < leaves; ++i) {
         float x, y;
         double angle;
-        if (bottom_edge) {
-            scatter(&seed, depth, &x, &y, &angle);
-        } else {
-            int row = i/BANKS;
-            x = banks[i%BANKS]+(i*37%61-30)*(1-row*.08f);
-            y = rim(x)-3-row*.6f;
-            angle = (rim(x+5)-rim(x-5))*.1 + (i*47%39-19)*.017453293;
-        }
+        scatter(&seed, depth, &x, &y, &angle);
         float sn = wave(angle), cs = wave(angle+1.570796327);
         for (int v = (int)y-6; v <= y+6; ++v) {
             for (int u = (int)x-6; u <= x+6; ++u) {
