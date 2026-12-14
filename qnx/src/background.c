@@ -186,39 +186,68 @@ static void init_fog(void) {
     }
 }
 
+/* Blend two independent 16-bit lanes. (x + 1 + (x >> 8)) >> 8 is
+ * exact division by 255 for the rounded channel sums below. */
+static unsigned blend_pair(unsigned dst, unsigned src, unsigned a) {
+    unsigned v = (dst & 0xff00ff)*(255-a) + (src & 0xff00ff)*a + 0x7f007f;
+    return ((v + 0x10001 + ((v >> 8) & 0xff00ff)) >> 8) & 0xff00ff;
+}
+
+static void blend(uint8_t *p, unsigned rgb, unsigned a) {
+    unsigned dst;
+    __builtin_memcpy(&dst, p, 4);
+    unsigned out = blend_pair(dst, rgb, a)
+                 | (blend_pair(dst >> 8, (rgb >> 8) | 0xff0000, a) << 8);
+    __builtin_memcpy(p, &out, 4);
+}
+
 static void fog(uint8_t *buffer, int stride, double seconds) {
     double t = seconds * fx.fog_speed / 100;
-    for (int i = 0; i < 3; ++i) {
-        double shift = i*173 + t*(i == 1 ? -3 : 2+i*2);
-        unsigned offset = (unsigned)(int64_t)(shift*256);
-        unsigned strength = fx.fog * (100 - i*15) / 50;
-        unsigned step = (512u << 16) / box.w;
-        for (int y = 0; y < box.h; ++y) {
-            int v = (2*y+1)*96/box.h - 24 - i*34;
+    /* All three layers repeat the same texture rows. Reuse the composite only
+     * when no earlier effect can vary underneath it. */
+    int clear_under_fog = !fx.particles[STARS].density && !fx.particles[LIGHTNING].density &&
+                !fx.particles[CYBER].density;
+    int previous = -1;
+    unsigned step = (512u << 16) / box.w;
+    for (int y = 0; y < box.h; ++y) {
+        int line = (2*y+1)*96/box.h;
+        if (line < 24) continue;
+        if (clear_under_fog && line == previous) {
+            memcpy(buffer + y*stride, buffer + (y-1)*stride, box.w*4);
+            continue;
+        }
+        previous = line;
+        for (int i = 0; i < 3; ++i) {
+            int v = line - 24 - i*34;
             if (v < 0 || v >= 96) continue;
+            double shift = i*173 + t*(i == 1 ? -3 : 2+i*2);
+            unsigned offset = (unsigned)(int64_t)(shift*256);
+            unsigned strength = fx.fog * (100 - i*15) / 50;
             uint8_t *row = buffer + y*stride;
             unsigned u = step/2 - (offset << 8) - 32768;
             for (int x = 0; x < box.w; ++x, u += step) {
                 unsigned k = (u >> 16) & 511, f = (u >> 8) & 255;
                 unsigned a = ((256-f)*mist[v][k] + f*mist[v][(k+1)&511]) * strength >> 16;
                 if (!a) continue;
-                uint8_t *p = row + x*4;
-                const uint8_t color[] = {218, 201, 181};
-                for (int c = 0; c < 3; ++c)
-                    p[c] = (p[c]*(255-a) + color[c]*a + 127)/255;
-                p[3] = (p[3]*(255-a) + 255*a + 127)/255;
+                blend(row + x*4, 0xb5c9da, a);
             }
         }
     }
 }
 
+/* Keep the original blend order, including overlaps with moving particles. */
+typedef struct { unsigned offset, rgba; } DepositPixel;
+enum { CACHE_LIMIT = 65536 }; /* 512 KiB. A full cache is never replayed. */
+static DepositPixel deposit_cache[CACHE_LIMIT];
+static unsigned deposit_count;
+static int record_deposits;
+
 static void pixel(uint8_t *buffer, int stride, int x, int y, unsigned rgb, unsigned a) {
     if (!a || x < 0 || y < 0 || x >= box.w || y >= box.h) return;
-    uint8_t *p = buffer + y*stride + x*4;
-    for (int c = 0; c < 4; ++c) {
-        unsigned target = c == 3 ? 255 : (rgb >> (8*c)) & 255;
-        p[c] = (p[c]*(255-a) + target*a + 127)/255;
-    }
+    unsigned offset = y*stride + x*4;
+    if (record_deposits && deposit_count < CACHE_LIMIT)
+        deposit_cache[deposit_count++] = (DepositPixel){offset, rgb | (a << 24)};
+    blend(buffer + offset, rgb, a);
 }
 
 /* Walk the longer axis, covering only the width of the streak. */
@@ -247,13 +276,26 @@ static const unsigned neon[] = {0x40f7df, 0xff58c9, 0x55fa80};
 static void glyph(uint8_t *buffer, int stride, int x, int y, int unit, unsigned code,
                   unsigned color, unsigned alpha) {
     static const unsigned font[] = {075557, 026227, 075557, 026227, 025752, 002720, 075557, 052525};
+    if (!alpha) return;
     unsigned bits = font[code % 8];
+    unsigned ink = 0;
+    blend((uint8_t *)&ink, color, alpha);
     for (int row = 0; row < 5; ++row) {
         for (int col = 0; col < 3; ++col) {
             if (!(bits & (1u << (14-row*3-col)))) continue;
-            for (int v = 0; v < unit; ++v)
-                for (int u = 0; u < unit; ++u)
-                    pixel(buffer, stride, x+col*unit+u, y+row*unit+v, color, alpha);
+            int left = x+col*unit, top = y+row*unit;
+            if (unit == 1) {
+                pixel(buffer, stride, left, top, color, alpha);
+                continue;
+            }
+            /* Larger glyphs belong to moving code. Most land on clear pixels. */
+            for (int v = top < 0 ? 0 : top; v < top+unit && v < box.h; ++v) {
+                for (int u = left < 0 ? 0 : left; u < left+unit && u < box.w; ++u) {
+                    uint8_t *p = buffer + v*stride + u*4;
+                    if (p[3]) blend(p, color, alpha);
+                    else __builtin_memcpy(p, &ink, 4);
+                }
+            }
         }
     }
 }
@@ -296,8 +338,14 @@ static void lightning(uint8_t *buffer, int stride, double t) {
     float rx = box.w*.23f*scale, ry = box.h*.26f*scale;
     unsigned shift = (unsigned)(wrap(t*8, 512)*256);
     unsigned step = (512u << 16)/box.w;
+    int previous = -1;
     for (int y = 0; y < box.h*3/8; ++y) {
         int v = 24+y*192/box.h;
+        if (!power && !fx.particles[STARS].density && v == previous) {
+            memcpy(buffer + y*stride, buffer + (y-1)*stride, box.w*4);
+            continue;
+        }
+        previous = v;
         float dy = (y-box.h*.15f)/ry;
         unsigned u = step/2 - (shift << 8) - 32768;
         for (int x = 0; x < box.w; ++x, u += step) {
@@ -326,14 +374,30 @@ static void lightning(uint8_t *buffer, int stride, double t) {
 static void petal(uint8_t *buffer, int stride, float x, float y, float a, float b,
                   double angle, unsigned color, unsigned alpha) {
     float sn = wave(angle), cs = wave(angle+1.570796327);
-    for (int v = (int)(y-a-1); v <= y+a+1; ++v) {
-        for (int u = (int)(x-a-1); u <= x+a+1; ++u) {
+    int left = (int)(x-a-1), top = (int)(y-a-1);
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (x+a+1 < 0) return;
+    int right = (int)(x+a+1);
+    if (right >= box.w) right = box.w-1;
+    if (left > right) return;
+    /* Separate coverage from blending so clang can vectorize the geometry.
+     * Maximum radius is 10 * 3 * 1.5 = 45 px. */
+    unsigned mask[96];
+    int width = (right-left+8) & ~7;
+    for (int v = top; v <= y+a+1 && v < box.h; ++v) {
+        for (int j = 0; j < width; ++j) {
+            int u = left+j;
             float dx = u+.5f-x, dy = v+.5f-y;
             float m = (dx*cs+dy*sn)/a, n = (dy*cs-dx*sn)/b;
             float edge = 1-m*m-n*n*(1-.45f*m);
             float notch = .54f+__builtin_fabsf(n)-m;
             float coverage = clamp(.5f+(edge < notch ? edge : notch)*b*.6f);
-            pixel(buffer, stride, u, v, color, alpha*coverage);
+            mask[j] = alpha*coverage;
+        }
+        for (int u = left; u <= right; ++u) {
+            unsigned opacity = mask[u-left];
+            if (opacity) pixel(buffer, stride, u, v, color, opacity);
         }
     }
 }
@@ -438,7 +502,23 @@ static void deposits(uint8_t *buffer, int stride, double now) {
     static const int banks[] = {48, 147, 518, 616, 730, 805, 1130, 1220, 1320, 1450, 1560, 1660, 1770, 1870};
     static const int pools[] = {91, 500, 772, 1155, 1410, 1610, 1820};
     enum { BANKS = sizeof banks / sizeof banks[0] };
-    float rain = growth(1, now);
+    float rain = growth(1, now), snow = growth(0, now);
+    int codes = (int)(BANKS*10*growth(4, now));
+    int petals = (int)(BANKS*9*growth(3, now));
+    int leaves = (int)(BANKS*9*growth(2, now));
+    /* Snow and rain grow continuously. Cache them only once settled.
+     * Other deposits change only when another item lands. */
+    int settled = (rain == 0 || rain == 1) && (snow == 0 || snow == 1);
+    typedef struct { int stride, codes, petals, leaves, snow, rain; } DepositKey;
+    static DepositKey last;
+    DepositKey key = {stride, codes, petals, leaves, settled && snow == 1, settled && rain == 1};
+    int hit = deposit_count && deposit_count < CACHE_LIMIT && !memcmp(&key, &last, sizeof key);
+    if (!hit) {
+        deposit_count = 0;
+        last = key;
+    }
+    record_deposits = settled && !hit;
+    if (settled && hit) rain = snow = 0;
     if (rain > 0) {
         for (unsigned i = 0; i < sizeof pools / sizeof pools[0]; ++i) {
             float r = (31+i*17%26)*__builtin_sqrtf(rain);
@@ -455,7 +535,6 @@ static void deposits(uint8_t *buffer, int stride, double now) {
             }
         }
     }
-    float snow = growth(0, now);
     if (snow > 0) {
         for (int i = 0; i < BANKS; ++i) {
             float r = (48+i*13%22)*(.35f+.65f*snow);
@@ -471,23 +550,28 @@ static void deposits(uint8_t *buffer, int stride, double now) {
             }
         }
     }
-    float code = growth(4, now);
-    for (int i = 0; i < (int)(BANKS*10*code); ++i) {
+    if (hit) {
+        for (unsigned i = 0; i < deposit_count; ++i) {
+            unsigned rgba = deposit_cache[i].rgba;
+            blend(buffer + deposit_cache[i].offset, rgba, rgba >> 24);
+        }
+        return;
+    }
+    record_deposits = 1;
+    for (int i = 0; i < codes; ++i) {
         int x = banks[i%BANKS]+(i/BANKS*7+i%BANKS*3)%10*9-43;
         int y = (int)rim(x+2)-6-(i*11%4);
         glyph(buffer, stride, x-box.x, y-box.y, 1, i*5, neon[fx.cyber_color], 220);
         streak(buffer, stride, x-box.x-1, rim(x)-box.y-1, 5, 0, 1, neon[fx.cyber_color], 135);
     }
-    float sakura = growth(3, now);
-    for (int i = 0; i < (int)(BANKS*9*sakura); ++i) {
+    for (int i = 0; i < petals; ++i) {
         int row = i/BANKS;
         float x = banks[i%BANKS]+(i*23%67-33)*(1-row*.075f);
         float y = rim(x)-3-row*.6f;
         double angle = (rim(x+5)-rim(x-5))*.1+(i*53%33-16)*.017453293;
         petal(buffer, stride, x-box.x, y-box.y, 5.7f, 2.8f, angle, pink[i%4], 245);
     }
-    float leaves = growth(2, now);
-    for (int i = 0; i < (int)(BANKS*9*leaves); ++i) {
+    for (int i = 0; i < leaves; ++i) {
         int row = i/BANKS;
         float x = banks[i%BANKS]+(i*37%61-30)*(1-row*.08f);
         float y = rim(x)-3-row*.6f;
@@ -503,11 +587,12 @@ static void deposits(uint8_t *buffer, int stride, double now) {
         }
         streak(buffer, stride, x-box.x-6*cs, y-box.y-6*sn, 10*cs, 10*sn, .8f, 0xffdf80, 153);
     }
+    record_deposits = 0;
 }
 
 static void render_effects(uint8_t *buffer, int stride, double seconds) {
-    for (int y = 0; y < box.h; ++y)
-        memset(buffer + y*stride, 0, box.w * 4);
+    if (stride == box.w*4) memset(buffer, 0, stride*box.h);
+    else for (int y = 0; y < box.h; ++y) memset(buffer + y*stride, 0, box.w*4);
     particles(buffer, stride, seconds, STARS);
     if (fx.particles[LIGHTNING].density) lightning(buffer, stride, seconds);
     if (fx.particles[CYBER].density) cyber(buffer, stride, seconds);
@@ -630,6 +715,7 @@ static void session(int fd) {
             loaded = 1;
             active = 0;
         } else if (h.type == EFFECTS && loaded) {
+            deposit_count = 0;
             Effects old = fx;
             if (h.length != sizeof fx || !receive(fd, &fx, sizeof fx, deadline) ||
                     h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
