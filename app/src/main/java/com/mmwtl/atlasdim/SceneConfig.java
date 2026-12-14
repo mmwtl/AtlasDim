@@ -42,6 +42,8 @@ final class SceneConfig {
     int alpha = 255;
     int edgeShade;
     int shadeWidth = 45;
+    int fog;
+    int fogSpeed = 100;
     int snow;
     int fireflies;
     int fireflySize = 100;
@@ -371,6 +373,8 @@ final class SceneConfig {
         alpha = other.alpha;
         edgeShade = other.edgeShade;
         shadeWidth = other.shadeWidth;
+        fog = other.fog;
+        fogSpeed = other.fogSpeed;
         snow = other.snow;
         fireflies = other.fireflies;
         fireflySize = other.fireflySize;
@@ -510,7 +514,7 @@ final class SceneConfig {
     }
 
     boolean animatedBackground() {
-        return background.enabled && (snow > 0 || fireflies > 0);
+        return background.enabled && (snow > 0 || fireflies > 0 || fog > 0);
     }
 
     void validate() {
@@ -544,8 +548,11 @@ final class SceneConfig {
                 || snow < 0 || snow > 100) {
             throw new IllegalArgumentException("Ширина затемнения и густота снега: 0…100%");
         }
-        if (fireflies < 0 || fireflies > 100 || (fireflies > 0 && snow > 0)) {
-            throw new IllegalArgumentException("Выберите один эффект фона, количество светлячков 0…100");
+        if (fog < 0 || fog > 100 || fogSpeed < 25 || fogSpeed > 300) {
+            throw new IllegalArgumentException("Туман: плотность 0…100%, скорость 25…300%");
+        }
+        if (fireflies < 0 || fireflies > 100) {
+            throw new IllegalArgumentException("Количество светлячков 0…100");
         }
         if (fireflySize < 25 || fireflySize > 300 || fireflySpeed < 25 || fireflySpeed > 300) {
             throw new IllegalArgumentException("Размер и скорость светлячков: 25…300%");
@@ -588,6 +595,7 @@ final class SceneConfig {
                     .put("edgeShade", edgeShade).put("shadeWidth", shadeWidth).put("snow", snow)
                     .put("shadeLeft", shadeLeft).put("shadeRight", shadeRight)
                     .put("shadeTop", shadeTop).put("shadeBottom", shadeBottom)
+                    .put("fog", fog).put("fogSpeed", fogSpeed)
                     .put("fireflies", fireflies).put("fireflySize", fireflySize).put("fireflySpeed", fireflySpeed)
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
@@ -640,6 +648,8 @@ final class SceneConfig {
         config.color = json.optInt("color", config.color);
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);
         config.shadeWidth = json.optInt("shadeWidth", config.shadeWidth);
+        config.fog = json.optInt("fog", config.fog);
+        config.fogSpeed = json.optInt("fogSpeed", config.fogSpeed);
         config.fireflies = json.optInt("fireflies", config.fireflies);
         config.fireflySize = json.optInt("fireflySize", config.fireflySize);
         config.fireflySpeed = json.optInt("fireflySpeed", config.fireflySpeed);

@@ -37,19 +37,21 @@ struct sockaddr_in {
 
 enum { MAX_W = 1920, MAX_H = 532, PORT = 50211, FRAME_MS = 40, TIMEOUT_MS = 3500 };
 enum { MAGIC = 0x31504347, OPEN = 0x40, BASE = 0x41, EFFECTS = 0x42,
-       READY = 0x43, FIREFLIES = 0x44, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
+       READY = 0x43, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
 typedef struct {
     uint32_t magic;
     uint16_t type, flags;
     uint32_t seq, length, crc, header_crc;
 } Header;
 typedef struct { int32_t x, y, w, h; } Bounds;
-typedef struct { uint32_t density, size, speed, shade, width, sides, alpha; } Effects;
-_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 28, "wire ABI");
+typedef struct {
+    uint32_t density, size, speed, shade, width, sides, alpha;
+    uint32_t lights, light_size, light_speed, fog, fog_speed;
+} Effects;
+_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 48, "wire ABI");
 
 static Bounds box;
 static Effects fx;
-static unsigned effect;
 /* RGBA from Android, cached premultiplied BGRA for Screen, light left after shading. */
 static uint32_t source[MAX_W * MAX_H], background[MAX_W * MAX_H];
 static uint8_t light[MAX_W * MAX_H];
@@ -128,13 +130,13 @@ static void init_glow(void) {
 }
 
 static void fireflies(uint8_t *buffer, int stride, double seconds) {
-    double t = seconds * fx.speed / 100.0;
-    for (unsigned i = 0; i < fx.density; ++i) {
+    double t = seconds * fx.light_speed / 100.0;
+    for (unsigned i = 0; i < fx.lights; ++i) {
         float phase = 0.5f + 0.5f*wave(seconds*(0.72 + i%5*0.09) + i*2.17);
         float pulse = 0.04f + 0.96f*phase*phase*phase;
         float cx = box.w*(0.08 + (i*317+99)%840/1000.0) + 28*wave(t*(0.19+i%3*0.04) + i*3.2);
         float cy = box.h*(0.27 + (i*173+65)%560/1000.0) + 16*wave(t*0.31+i) + 5*wave(t*0.63+i*1.7);
-        float radius = (14 + i*7%11) * fx.size / 100.f;
+        float radius = (14 + i*7%11) * fx.light_size / 100.f;
         for (int y = (int)(cy-radius); y <= cy+radius; ++y) {
             if (y < 0 || y >= box.h) continue;
             uint8_t *row = buffer + y*stride;
@@ -156,13 +158,60 @@ static void fireflies(uint8_t *buffer, int stride, double seconds) {
     }
 }
 
+/* Seamless alpha tile shared by three drifting bands. See SceneRenderer.Fog. */
+static uint8_t mist[96][512];
+static void init_fog(void) {
+    uint64_t seed = 532 ^ 0x5deece66dULL;
+    for (int i = 0; i < 180; ++i) {
+        int cx = bits(&seed, 9);
+        int cy = 32 + bits(&seed, 5);
+        int rx = 16 + bits(&seed, 6);
+        int ry = 8 + bits(&seed, 5)*3/4;
+        int amount = 8 + bits(&seed, 5);
+        for (int y = -ry; y <= ry; ++y) {
+            for (int x = -rx; x <= rx; ++x) {
+                float d = 1 - (float)(x*x)/(rx*rx) - (float)(y*y)/(ry*ry);
+                if (d <= 0) continue;
+                uint8_t *a = &mist[cy+y][(cx+x)&511];
+                int value = *a + (int)(amount*d*d);
+                *a = value > 255 ? 255 : value;
+            }
+        }
+    }
+}
+
+static void fog(uint8_t *buffer, int stride, double seconds) {
+    double t = seconds * fx.fog_speed / 100;
+    for (int i = 0; i < 3; ++i) {
+        double shift = i*173 + t*(i == 1 ? -3 : 2+i*2);
+        unsigned offset = (unsigned)(int64_t)(shift*256);
+        unsigned strength = fx.fog * (100 - i*15) / 50;
+        unsigned step = (512u << 16) / box.w;
+        for (int y = 0; y < box.h; ++y) {
+            int v = (2*y+1)*96/box.h - 24 - i*34;
+            if (v < 0 || v >= 96) continue;
+            uint8_t *row = buffer + y*stride;
+            unsigned u = step/2 - (offset << 8) - 32768;
+            for (int x = 0; x < box.w; ++x, u += step) {
+                unsigned k = (u >> 16) & 511, f = (u >> 8) & 255;
+                unsigned a = ((256-f)*mist[v][k] + f*mist[v][(k+1)&511]) * strength >> 16;
+                if (!a) continue;
+                uint8_t *p = row + x*4;
+                unsigned l = light[y*box.w+x];
+                const uint8_t color[] = {218, 201, 181};
+                for (int c = 0; c < 3; ++c)
+                    p[c] = (p[c]*(255-a) + (color[c]*l+127)/255*a + 127)/255;
+                p[3] = (p[3]*(255-a) + fx.alpha*a + 127)/255;
+            }
+        }
+    }
+}
+
 static void render(uint8_t *buffer, int stride, double seconds) {
     for (int y = 0; y < box.h; ++y)
         memcpy(buffer + y*stride, background + y*box.w, box.w * 4);
-    if (effect == FIREFLIES) {
-        fireflies(buffer, stride, seconds);
-        return;
-    }
+    if (fx.fog) fog(buffer, stride, seconds);
+    if (fx.lights) fireflies(buffer, stride, seconds);
     uint64_t seed = 636 ^ 0x5deece66dULL;
     float size = fx.size / 100.f;
     float margin = size * 3.1f > 4 ? size * 3.1f : 4;
@@ -216,7 +265,10 @@ static int receive(int fd, void *data, unsigned length, uint64_t deadline) {
 static int valid_effects(void) {
     return fx.density <= 100 && fx.size >= 25 && fx.size <= 300 &&
         fx.speed >= 25 && fx.speed <= 300 && fx.shade <= 300 &&
-        fx.width <= 100 && fx.sides <= 15 && fx.alpha <= 255;
+        fx.width <= 100 && fx.sides <= 15 && fx.alpha <= 255 &&
+        fx.lights <= 100 && fx.light_size >= 25 && fx.light_size <= 300 &&
+        fx.light_speed >= 25 && fx.light_speed <= 300 && fx.fog <= 100 &&
+        fx.fog_speed >= 25 && fx.fog_speed <= 300;
 }
 
 static void log_status(const char *text) {
@@ -263,8 +315,7 @@ static void session(int fd) {
                     || h.crc != crc(source, h.length)) return;
             loaded = 1;
             active = 0;
-        } else if ((h.type == EFFECTS || h.type == FIREFLIES) && loaded) {
-            effect = h.type;
+        } else if (h.type == EFFECTS && loaded) {
             Effects old = fx;
             if (h.length != sizeof fx || !receive(fd, &fx, sizeof fx, deadline) ||
                     h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
@@ -275,7 +326,7 @@ static void session(int fd) {
                 return;
             }
             log_status("effects applied\n");
-            active = fx.density && fx.alpha;
+            active = (fx.density || fx.lights || fx.fog) && fx.alpha;
             next = now_ms() + FRAME_MS;
         } else if (h.type == PING && !h.length && !h.crc) {
             reply = PONG;
@@ -304,7 +355,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/1\n";
+        const char version[] = "atlasdim-background/2\n";
         write(1, version, sizeof version - 1);
         return 0;
     }
@@ -323,6 +374,7 @@ int main(int argc, char **argv) {
         table[i] = v;
     }
     init_glow();
+    init_fog();
     signal(SIGPIPE, SIG_IGN);
     int server = socket(AF_INET, SOCK_STREAM, 0), one = 1;
     struct sockaddr_in addr = {0};

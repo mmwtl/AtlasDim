@@ -474,7 +474,7 @@ final class SceneSession {
             ticker.start();
         }
 
-        /** Один исходный фон на картинку, 28 байт на эффекты. Кадры рисует QNX. */
+        /** Один исходный фон на картинку, 48 байт на эффекты. Кадры рисует QNX. */
         private void updateBackground(SceneConfig current) throws IOException {
             if (drawn == current) {
                 send(Gcp.T_PING, 0, new byte[0]);
@@ -484,7 +484,7 @@ final class SceneSession {
                     || current.color != drawn.color || current.grid != drawn.grid;
             if (baseChanged) {
                 SceneConfig base = new SceneConfig(current);
-                base.snow = base.fireflies = base.edgeShade = 0;
+                base.fog = base.snow = base.fireflies = base.edgeShade = 0;
                 base.alpha = 255;
                 Bitmap image = Bitmap.createBitmap(layer.w, layer.h, Bitmap.Config.ARGB_8888);
                 try {
@@ -498,9 +498,8 @@ final class SceneSession {
                 }
             }
             byte[] effects = Gcp.effects(current);
-            if (baseChanged || (current.fireflies > 0) != (drawn.fireflies > 0)
-                    || !Arrays.equals(effects, Gcp.effects(drawn))) {
-                send(current.fireflies > 0 ? Gcp.T_FIREFLIES : Gcp.T_EFFECTS, 0, effects);
+            if (baseChanged || !Arrays.equals(effects, Gcp.effects(drawn))) {
+                send(Gcp.T_EFFECTS, 0, effects);
             } else {
                 send(Gcp.T_PING, 0, new byte[0]);
             }

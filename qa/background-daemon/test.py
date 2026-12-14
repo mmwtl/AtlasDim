@@ -9,7 +9,7 @@ import zlib
 from pathlib import Path
 
 MAGIC = 0x31504347
-OPEN, BASE, EFFECTS, READY, FIREFLIES = range(64, 69)
+OPEN, BASE, EFFECTS, READY = range(64, 68)
 bounds = struct.pack('<4i', 0, 0, 1920, 532)
 pixels = bytes([20, 40, 100, 255]) * (1920 * 532)
 
@@ -41,14 +41,16 @@ def test(proc):
     with connect() as s:
         send(s, OPEN, bounds, READY)
         send(s, BASE, pixels)
-        send(s, EFFECTS, struct.pack('<7I', 0, 100, 100, 300, 60, 1, 255))
+        send(s, EFFECTS, struct.pack('<12I', 0, 100, 100, 300, 60, 1, 255, 0, 100, 100, 0, 100))
         assert line().split()[2:] == ['0', '100', '40', '20', '255']
-        send(s, EFFECTS, struct.pack('<7I', 100, 300, 300, 100, 100, 15, 255))
-        frames = {line().split()[1] for _ in range(8)}
-        assert len(frames) == 8
-        send(s, FIREFLIES, struct.pack('<7I', 100, 300, 300, 100, 100, 15, 255))
-        lights = {line().split()[1] for _ in range(8)}
-        assert len(lights) == 8 and lights.isdisjoint(frames)
+        for mask in range(1, 8):
+            snow = 100 if mask & 1 else 0
+            lights = 100 if mask & 2 else 0
+            fog = 100 if mask & 4 else 0
+            send(s, EFFECTS, struct.pack('<12I', snow, 300, 300, 100, 100, 15, 255,
+                                         lights, 300, 300, fog, 300))
+            frames = {line().split()[1] for _ in range(6)}
+            assert len(frames) == 6, mask
         send(s, 3, reply=4)
         send(s, 5, reply=None)
         last = line()
@@ -64,19 +66,19 @@ def test(proc):
     with connect() as s:
         send(s, OPEN, bounds, READY)
         send(s, BASE, pixels)
-        send(s, EFFECTS, struct.pack('<7I', 10, 0, 100, 0, 0, 0, 255), None)
+        send(s, EFFECTS, struct.pack('<12I', 10, 0, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100), None)
         assert line() == 'CLOSE'
     with connect() as s:
         send(s, OPEN, bounds, READY)
         send(s, BASE, pixels)
-        send(s, EFFECTS, struct.pack('<7I', 0, 100, 100, 0, 0, 0, 128))
+        send(s, EFFECTS, struct.pack('<12I', 0, 100, 100, 0, 0, 0, 128, 0, 100, 100, 0, 100))
         assert line().split()[2:] == ['50', '50', '20', '10', '128']
         s.sendall(b'x')
         assert not s.recv(1) and line() == 'CLOSE'
     with connect() as s:
         send(s, OPEN, bounds, READY)
     assert line() == 'CLOSE'
-    print('PASS render, snow and fireflies, BGRA, opacity, CRC, bounds, settings, timeout, EOF, reconnect')
+    print('PASS render, all 8 effect combinations, BGRA, opacity, CRC, bounds, settings, timeout, EOF, reconnect')
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -84,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['cc', '-DATLAS_HOST_TEST', '-Wall', '-Wextra', '-Werror', '-O2',
                     '-fsanitize=address,undefined', 'qnx/src/background.c',
                     'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/1'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/2'
     assert subprocess.run([exe, '1', '3', '127', '0', '0', '1']).returncode == 2
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))

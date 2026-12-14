@@ -1,5 +1,6 @@
 package com.mmwtl.atlasdim;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -141,10 +142,57 @@ final class SceneRenderer {
         paint.setAlpha(255);
     }
 
+    /** Бесшовная полоса дымки. Тот же генератор и смещения в qnx/src/background.c. */
+    private static final class Fog {
+        static final Bitmap TILE = createTile();
+
+        private static Bitmap createTile() {
+            int[] pixels = new int[512 * 96];
+            java.util.Random random = new java.util.Random(532);
+            for (int i = 0; i < 180; i++) {
+                int cx = random.nextInt(512);
+                int cy = 32 + random.nextInt(32);
+                int rx = 16 + random.nextInt(64);
+                int ry = 8 + random.nextInt(32) * 3 / 4;
+                int amount = 8 + random.nextInt(32);
+                for (int y = -ry; y <= ry; y++) {
+                    for (int x = -rx; x <= rx; x++) {
+                        float d = 1 - (float) (x*x) / (rx*rx) - (float) (y*y) / (ry*ry);
+                        if (d <= 0) continue;
+                        int index = (cy + y) * 512 + ((cx + x) & 511);
+                        int a = Math.min(255, (pixels[index] >>> 24) + (int) (amount * d * d));
+                        pixels[index] = (a << 24) | 0xb5c9da;
+                    }
+                }
+            }
+            return Bitmap.createBitmap(pixels, 512, 96, Bitmap.Config.ARGB_8888);
+        }
+
+        static void draw(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
+            double t = timeMs / 1000.0 * config.fogSpeed / 100;
+            paint.setFilterBitmap(true);
+            for (int i = 0; i < 3; i++) {
+                double offset = i * 173 + t * (i == 1 ? -3 : 2 + i * 2);
+                float x = (float) (offset - 512 * Math.floor(offset / 512));
+                canvas.save();
+                canvas.scale(w / 512f, h / 192f);
+                canvas.translate(x, 24 + i * 34);
+                paint.setAlpha(config.fog * (100 - i * 15) / 50);
+                canvas.drawBitmap(TILE, -512, 0, paint);
+                canvas.drawBitmap(TILE, 0, 0, paint);
+                canvas.restore();
+            }
+            paint.setAlpha(255);
+            paint.setFilterBitmap(false);
+        }
+    }
+
     static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
+        if (config.fog > 0) Fog.draw(canvas, config, w, h, paint, timeMs);
         if (config.fireflies > 0) {
             drawFireflies(canvas, config, w, h, paint, timeMs);
-        } else if (config.snow > 0) {
+        }
+        if (config.snow > 0) {
             double seconds = timeMs / 1000.0;
             float size = config.snowSize / 100f;
             float margin = Math.max(4, 3.1f * size);

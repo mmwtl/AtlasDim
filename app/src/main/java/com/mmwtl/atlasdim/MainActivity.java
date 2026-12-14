@@ -119,8 +119,11 @@ public final class MainActivity extends ScaledActivity {
     private Switch shadeEnabled;
     private SeekBar edgeShade;
     private SeekBar shadeWidth;
-    private TextView snowfall;
-    private TextView fireflyEffect;
+    private Switch snowfall;
+    private Switch fireflyEffect;
+    private Switch fogEnabled;
+    private SeekBar fog;
+    private SeekBar fogSpeed;
     private SeekBar fireflies;
     private SeekBar fireflySize;
     private SeekBar fireflySpeed;
@@ -482,48 +485,25 @@ public final class MainActivity extends ScaledActivity {
         alpha = backgroundSlider(picture, R.string.background_opacity, 0, 255,
                 parse(prefs.getString("alpha", "255"), 255));
         picture.addView(label(R.string.background_effect));
-        LinearLayout effects = new LinearLayout(this);
-        TextView none = Ui.segment(this, R.string.background_effect_none);
-        snowfall = Ui.segment(this, R.string.background_snowfall);
-        fireflyEffect = Ui.segment(this, R.string.background_fireflies);
-        Ui.addSegment(effects, none);
-        Ui.addSegment(effects, snowfall);
-        Ui.addSegment(effects, fireflyEffect);
-        picture.addView(effects, margin(6));
-        LinearLayout snowSettings = column();
-        picture.addView(snowSettings);
         int density = prefs.getInt("snow", 0);
+        snowfall = toggle(picture, R.string.background_snowfall, prefs.getBoolean("snowEnabled", density > 0));
+        LinearLayout snowSettings = effectSettings(picture, snowfall);
         snow = backgroundSlider(snowSettings, R.string.background_snow, 1, 100, density > 0 ? density : 50);
         snowSize = backgroundSlider(snowSettings, R.string.snow_size, 25, 300, prefs.getInt("snowSize", 100));
         snowSpeed = backgroundSlider(snowSettings, R.string.snow_speed, 25, 300, prefs.getInt("snowSpeed", 100));
-        LinearLayout lights = column();
-        picture.addView(lights);
+        fireflyEffect = toggle(picture, R.string.background_fireflies, prefs.getBoolean("firefliesEnabled", false));
+        LinearLayout lights = effectSettings(picture, fireflyEffect);
         fireflies = backgroundSlider(lights, R.string.firefly_count, 1, 100, prefs.getInt("fireflies", 18));
         fireflySize = backgroundSlider(lights, R.string.firefly_size, 25, 300, prefs.getInt("fireflySize", 100));
         fireflySpeed = backgroundSlider(lights, R.string.firefly_speed, 25, 300, prefs.getInt("fireflySpeed", 100));
-        View.OnClickListener selectEffect = selected -> {
-            Ui.setSegmentSelected(this, none, selected == none);
-            Ui.setSegmentSelected(this, snowfall, selected == snowfall);
-            Ui.setSegmentSelected(this, fireflyEffect, selected == fireflyEffect);
-            snowSettings.setVisibility(selected == snowfall ? View.VISIBLE : View.GONE);
-            lights.setVisibility(selected == fireflyEffect ? View.VISIBLE : View.GONE);
-            refreshPreview();
-        };
-        none.setOnClickListener(selectEffect);
-        snowfall.setOnClickListener(selectEffect);
-        fireflyEffect.setOnClickListener(selectEffect);
-        selectEffect.onClick(prefs.getBoolean("firefliesEnabled", false) ? fireflyEffect
-                : prefs.getBoolean("snowEnabled", density > 0) ? snowfall : none);
+        fogEnabled = toggle(picture, R.string.background_fog, prefs.getBoolean("fogEnabled", false));
+        LinearLayout mist = effectSettings(picture, fogEnabled);
+        fog = backgroundSlider(mist, R.string.fog_density, 1, 100, prefs.getInt("fog", 45));
+        fogSpeed = backgroundSlider(mist, R.string.fog_speed, 25, 300, prefs.getInt("fogSpeed", 100));
 
         int strength = prefs.getInt("edgeShade", 0);
         shadeEnabled = toggle(picture, R.string.background_shade, prefs.getBoolean("shadeEnabled", strength > 0));
-        LinearLayout shadeSettings = column();
-        picture.addView(shadeSettings);
-        shadeSettings.setVisibility(shadeEnabled.isChecked() ? View.VISIBLE : View.GONE);
-        shadeEnabled.setOnCheckedChangeListener((v, enabled) -> {
-            shadeSettings.setVisibility(enabled ? View.VISIBLE : View.GONE);
-            refreshPreview();
-        });
+        LinearLayout shadeSettings = effectSettings(picture, shadeEnabled);
         edgeShade = backgroundSlider(shadeSettings, R.string.shade_strength, 1, 300,
                 strength > 0 ? strength : 100);
         shadeWidth = backgroundSlider(shadeSettings, R.string.background_width, 0, 100,
@@ -542,6 +522,17 @@ public final class MainActivity extends ScaledActivity {
         if (!SceneConfig.singleLayer(Vehicle.current())) {
             picture.addView(hint(R.string.background_hint));
         }
+    }
+
+    private LinearLayout effectSettings(LinearLayout parent, Switch toggle) {
+        LinearLayout settings = column();
+        parent.addView(settings);
+        settings.setVisibility(toggle.isChecked() ? View.VISIBLE : View.GONE);
+        toggle.setOnCheckedChangeListener((v, enabled) -> {
+            settings.setVisibility(enabled ? View.VISIBLE : View.GONE);
+            refreshPreview();
+        });
+        return settings;
     }
 
     private SeekBar backgroundSlider(LinearLayout picture, int title, int min, int max, int initial) {
@@ -1114,10 +1105,12 @@ public final class MainActivity extends ScaledActivity {
         config.alpha = alpha.getProgress();
         config.edgeShade = shadeEnabled.isChecked() ? edgeShade.getProgress() : 0;
         config.shadeWidth = shadeWidth.getProgress();
-        config.fireflies = fireflyEffect.isSelected() ? fireflies.getProgress() : 0;
+        config.fog = fogEnabled.isChecked() ? fog.getProgress() : 0;
+        config.fogSpeed = fogSpeed.getProgress();
+        config.fireflies = fireflyEffect.isChecked() ? fireflies.getProgress() : 0;
         config.fireflySize = fireflySize.getProgress();
         config.fireflySpeed = fireflySpeed.getProgress();
-        config.snow = snowfall.isSelected() ? snow.getProgress() : 0;
+        config.snow = snowfall.isChecked() ? snow.getProgress() : 0;
         config.shadeLeft = shadeLeft.isChecked();
         config.shadeRight = shadeRight.isChecked();
         config.shadeTop = shadeTop.isChecked();
@@ -1267,8 +1260,10 @@ public final class MainActivity extends ScaledActivity {
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putString("color", color.getText().toString())
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
-                .putBoolean("snowEnabled", snowfall.isSelected())
-                .putBoolean("firefliesEnabled", fireflyEffect.isSelected())
+                .putBoolean("fogEnabled", fogEnabled.isChecked())
+                .putInt("fog", fog.getProgress()).putInt("fogSpeed", fogSpeed.getProgress())
+                .putBoolean("snowEnabled", snowfall.isChecked())
+                .putBoolean("firefliesEnabled", fireflyEffect.isChecked())
                 .putInt("fireflies", fireflies.getProgress())
                 .putInt("fireflySize", fireflySize.getProgress()).putInt("fireflySpeed", fireflySpeed.getProgress())
                 .putInt("edgeShade", edgeShade.getProgress()).putInt("shadeWidth", shadeWidth.getProgress())

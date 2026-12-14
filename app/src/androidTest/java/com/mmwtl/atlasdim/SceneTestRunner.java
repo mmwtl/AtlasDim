@@ -399,14 +399,30 @@ public final class SceneTestRunner extends Instrumentation {
         }
         config.shadeBottom = true;
         config.snow = 70;
-        int normal = snowPixels(image, config, 1000);
+        int normal = effectPixels(image, config, 1000);
         config.snowSize = 250;
-        check(snowPixels(image, config, 1000) > normal * 2, "larger flakes");
+        check(effectPixels(image, config, 1000) > normal * 2, "larger flakes");
         Bitmap normalSpeed = image.copy(image.getConfig(), false);
         config.snowSpeed = 50;
-        snowPixels(image, config, 1000);
+        effectPixels(image, config, 1000);
         check(!normalSpeed.sameAs(image), "fall speed changes flake positions");
         normalSpeed.recycle();
+        SceneConfig test = new SceneConfig(config);
+        test.edgeShade = 0;
+        for (int mask = 0; mask < 8; mask++) {
+            test.snow = (mask & 1) == 0 ? 0 : 50;
+            test.fireflies = (mask & 2) == 0 ? 0 : 18;
+            test.fog = (mask & 4) == 0 ? 0 : 60;
+            test.validate();
+            check(test.animatedBackground() == (mask != 0), "animated mode " + mask);
+            check((effectPixels(image, test, 1000) > 0) == (mask != 0), "preview " + mask);
+            if (mask == 4) {
+                Bitmap still = image.copy(image.getConfig(), false);
+                effectPixels(image, test, 4000);
+                check(!still.sameAs(image), "fog moves");
+                still.recycle();
+            }
+        }
         image.recycle();
         config.background.w = SceneConfig.WIDTH;
         config.background.h = SceneConfig.HEIGHT;
@@ -422,7 +438,7 @@ public final class SceneTestRunner extends Instrumentation {
                 await(() -> bg.effects == 1 && bg.pings >= 2, 5000, "native snow heartbeat");
                 check(bg.frames == 1 && bg.frame.length == 1920 * 532 * 4
                         && intAt(bg.frame, 0) == 0xff3a2410, "one unshaded RGBA base");
-                check(bg.params.length == 28 && intAt(bg.params, 0) == 70
+                check(bg.params.length == 48 && intAt(bg.params, 0) == 70
                         && intAt(bg.params, 4) == 250 && intAt(bg.params, 8) == 50
                         && intAt(bg.params, 12) == 300 && intAt(bg.params, 16) == 50
                         && intAt(bg.params, 20) == 9 && intAt(bg.params, 24) == 255, "effect payload");
@@ -440,19 +456,29 @@ public final class SceneTestRunner extends Instrumentation {
                 SceneConfig lights = SceneConfig.fromJson(config.toJson());
                 check(lights.fireflies == 70 && lights.fireflySize == 250 && lights.fireflySpeed == 200,
                         "firefly persistence");
-                check(session.update(lights), "switch to fireflies with identical payload");
+                check(session.update(lights), "switch to fireflies");
                 await(() -> bg.effects == 3, 2000, "fireflies received");
-                check(bg.frames == 1 && bg.effectType == Gcp.T_FIREFLIES, "switch without base");
+                check(bg.frames == 1 && intAt(bg.params, 28) == 70 && intAt(bg.params, 0) == 0, "switch without base");
                 config.snow = config.fireflies;
                 config.fireflies = 0;
                 check(session.update(config), "switch back to snow");
                 await(() -> bg.effects == 4, 2000, "snow received");
-                check(bg.frames == 1 && bg.effectType == Gcp.T_EFFECTS, "snow without base");
+                check(bg.frames == 1 && intAt(bg.params, 28) == 0 && intAt(bg.params, 0) == 70, "snow without base");
+                config.fog = 65;
+                config.fogSpeed = 175;
+                config.fireflies = 18;
+                SceneConfig combined = SceneConfig.fromJson(config.toJson());
+                check(combined.snow == 70 && combined.fireflies == 18 && combined.fog == 65
+                        && combined.fogSpeed == 175, "combined settings persistence");
+                check(session.update(combined), "all effects together");
+                await(() -> bg.effects == 5, 2000, "combined effects received");
+                check(bg.frames == 1 && intAt(bg.params, 0) == 70 && intAt(bg.params, 28) == 18
+                        && intAt(bg.params, 40) == 65 && intAt(bg.params, 44) == 175, "combined without base");
                 config.color = 0xff224466;
                 check(session.update(config), "replace base");
-                await(() -> bg.effects == 5, 2000, "replacement received");
+                await(() -> bg.effects == 6, 2000, "replacement received");
                 check(bg.frames == 2 && intAt(bg.frame, 0) == 0xff664422, "one replacement base");
-                config.snow = 0;
+                config.snow = config.fireflies = config.fog = 0;
                 check(!session.update(config) && !DimDaemon.signature(copy).equals(DimDaemon.signature(config)),
                         "static mode requires the legacy daemon");
             } finally {
@@ -463,7 +489,7 @@ public final class SceneTestRunner extends Instrumentation {
         check(DimDaemon.runningNames("123 /tmp/atlasdim-background 2 0 127 0 0 1\n"
                 + "124 /tmp/atlasdim-background-extra").equals(Arrays.asList("atlasdim-background")),
                 "only our exact daemon name");
-        pass("native snow and fireflies, single base, 28-byte live effects, base replacement and daemon selection");
+        pass("native snow and fireflies, single base, 48-byte combined effects, base replacement and daemon selection");
     }
 
     /** Requires the host test server on the emulator's 10.0.2.2 loopback alias. */
@@ -488,6 +514,7 @@ public final class SceneTestRunner extends Instrumentation {
             config.edgeShade = 220;
             config.snow = 0;
             config.fireflies = 18;
+            config.fog = 60;
             config.fireflySize = 150;
             check(session.update(config), "host effects update");
             check(!ended.await(2, TimeUnit.SECONDS), "host session alive");
@@ -498,7 +525,7 @@ public final class SceneTestRunner extends Instrumentation {
         pass("Android to native host session");
     }
 
-    private static int snowPixels(Bitmap image, SceneConfig config, long timeMs) {
+    private static int effectPixels(Bitmap image, SceneConfig config, long timeMs) {
         image.eraseColor(0);
         SceneRenderer.drawEffects(new Canvas(image), config, image.getWidth(), image.getHeight(),
                 new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), timeMs);
@@ -857,7 +884,6 @@ public final class SceneTestRunner extends Instrumentation {
         volatile int frames;
         volatile byte[] params;
         volatile int effects;
-        volatile int effectType;
         volatile int pings;
         volatile boolean watchdogExpired;
         volatile Throwable failure;
@@ -890,8 +916,7 @@ public final class SceneTestRunner extends Instrumentation {
                             frame = body;
                             frames++;
                             reply = 0x11;
-                        } else if (header.type == Gcp.T_EFFECTS || header.type == Gcp.T_FIREFLIES) {
-                            effectType = header.type;
+                        } else if (header.type == Gcp.T_EFFECTS) {
                             params = body;
                             effects++;
                             reply = 0x11;
