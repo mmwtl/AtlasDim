@@ -195,19 +195,19 @@ final class ScenePreview extends View {
         return display == 2 ? 0 : 1;
     }
 
-    private boolean here(SceneConfig.Layer layer) {
-        return layer.enabled;
+    private boolean editable(SceneConfig.Layer layer) {
+        return layer.enabled && !(layer.background && SceneConfig.singleLayer(config.vehicle));
     }
 
     private void drawLayer(Canvas canvas, SceneConfig.Layer layer) {
-        if (!here(layer)) {
+        if (!layer.enabled) {
             return;
         }
         SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.previewText(config, layer), 0, 0);
     }
 
     private void drawFrame(Canvas canvas, SceneConfig.Layer layer, boolean selected) {
-        if (!here(layer)) {
+        if (!editable(layer)) {
             return;
         }
         float px = 1 / scale();
@@ -295,13 +295,13 @@ final class ScenePreview extends View {
     /** Угол выбранного слоя — ресайз; иначе меньшее окно под пальцем (часы поверх фона). */
     private SceneConfig.Layer hit(float x, float y, float slop) {
         SceneConfig.Layer current = config.layer(selected);
-        if (here(current) && Math.abs(x - current.x - current.w) < slop * 1.5f
+        if (editable(current) && Math.abs(x - current.x - current.w) < slop * 1.5f
                 && Math.abs(y - current.y - current.h) < slop * 1.5f) {
             return current;
         }
         SceneConfig.Layer best = null;
         for (SceneConfig.Layer layer : config.layers()) {
-            if (here(layer) && x >= layer.x - slop && x <= layer.x + layer.w + slop
+            if (editable(layer) && x >= layer.x - slop && x <= layer.x + layer.w + slop
                     && y >= layer.y - slop && y <= layer.y + layer.h + slop
                     && (best == null || (long) layer.w * layer.h < (long) best.w * best.h)) {
                 best = layer;

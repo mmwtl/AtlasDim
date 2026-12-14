@@ -58,6 +58,10 @@ def test(proc):
         send(s, BASE)
         send(s, EFFECTS, effects(0, 100, 100, 300, 60, 1, 255, 0, 100, 100, 0, 100))
         assert static_frame() == ['0', '0', '0', '0', '0']
+        send(s, EFFECTS, effects(0, 100, 100, 0, 60, 1, 255, 0, 100, 100, 0, 100))
+        assert line() == 'DROP BASE'
+        assert line() == 'POST 0 0 0 0 0 0 0'
+        send(s, BASE, pixels)
         for mask in range(1, 1024):
             snow = 100 if mask & 1 else 0
             lights = 100 if mask & 2 else 0
@@ -77,7 +81,7 @@ def test(proc):
         last = line()
         while last.startswith('POST'):
             last = line()
-        assert last == 'CLOSE'
+        assert last == 'DROP BASE' and line() == 'CLOSE'
     with connect() as s:
         send(s, OPEN, struct.pack('<4i', 1, 0, 1920, 532), None)
     with connect() as s:
@@ -95,7 +99,7 @@ def test(proc):
         send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 128, 0, 100, 100, 0, 100))
         assert static_frame() == ['50', '50', '20', '10', '128']
         s.sendall(b'x')
-        assert not s.recv(1) and line() == 'CLOSE'
+        assert not s.recv(1) and line() == 'DROP BASE' and line() == 'CLOSE'
     with connect() as s:
         send(s, OPEN, bounds, READY)
     assert line() == 'CLOSE'
@@ -110,9 +114,25 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/6'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/7'
     for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
         assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2
+    server = subprocess.Popen([exe, '2', '3', '127', '0', '0', '1'],
+                              stdout=subprocess.PIPE, text=True,
+                              env=dict(os.environ, TEST_OVERLAY='1', UBSAN_OPTIONS='halt_on_error=1'))
+    try:
+        with connect() as s:
+            send(s, OPEN, bounds, READY)
+            send(s, BASE)
+            send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
+            assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
+            send(s, EFFECTS, effects(100, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
+            post = server.stdout.readline().split()
+            assert post[0] == 'POST' and int(post[-1]) > 0
+            print('PASS Cityray single transparent plane dpy-2 z=4, snow', flush=True)
+    finally:
+        server.terminate()
+        server.wait()
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
     try:

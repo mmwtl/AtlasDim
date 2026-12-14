@@ -139,7 +139,7 @@ final class SceneSession {
         if (a == null || !a.enabled) {
             return b == null || !b.enabled;
         }
-        return b != null && b.enabled && a.display == b.display && a.z == b.z
+        return b != null && b.enabled && a.vehicle.equals(b.vehicle) && a.display == b.display && a.z == b.z
                 && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
     }
 

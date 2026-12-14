@@ -312,10 +312,6 @@ final class SceneConfig {
                 throw new IllegalArgumentException(prefix + "на " + model
                         + " z > " + CLUSTER_Z + ", иначе окно под штатной приборкой");
             }
-            if (background && single) {
-                throw new IllegalArgumentException("Фон на " + model
-                        + " недоступен: приборы и фон штатно рисуются одним слоем");
-            }
             if (background && display == 1 && z >= CLUSTER_Z) {
                 throw new IllegalArgumentException("Фон на dpy-1: z < 3, чтобы не закрыть штатные приборы");
             }
@@ -547,7 +543,13 @@ final class SceneConfig {
 
     /** Эффекты используют геометрию фона даже без картинки. */
     void prepareBackground() {
-        if (background.enabled || (singleLayer(vehicle) && !unrestricted)) return;
+        if (singleLayer(vehicle)) {
+            // У Cityray нет отдельного фона. Настройки обоев Atlas здесь не применяются.
+            background.copyFrom(new Layer(Kind.BACKGROUND, vehicle));
+            background.z = CLUSTER_Z + 1;
+            edgeShade = 0;
+        }
+        if (background.enabled) return;
         boolean shade = edgeShade > 0 && shadeWidth > 0 && (shadeLeft || shadeRight || shadeTop || shadeBottom);
         if (hasAnimation() || shade) {
             effectsOnly = true;
@@ -575,9 +577,14 @@ final class SceneConfig {
     }
 
     void validate() {
+        boolean single = singleLayer(vehicle);
+        int effectsZ = single ? background.z : background.z + 1;
+        if (single && background.enabled && (!effectsOnly || !animatedBackground()
+                || background.display != 2 || background.z != CLUSTER_Z + 1 || grid || edgeShade != 0)) {
+            throw new IllegalArgumentException("Для Cityray доступны только эффекты на dpy-2, z=4");
+        }
         if (animatedBackground()) {
-            if (background.z >= 100 || ((background.display == 1 || singleLayer(vehicle))
-                    && background.z >= CLUSTER_Z - 1)) {
+            if (effectsZ > 100 || (background.display == 1 && effectsZ >= CLUSTER_Z)) {
                 throw new IllegalArgumentException("Для эффектов нужен свободный слой над фоном под приборами");
             }
         }
@@ -589,9 +596,9 @@ final class SceneConfig {
             window.validateWindow(unrestricted);
             if (animatedBackground() && window.enabled && !window.background
                     && (window.display > background.display
-                    || (window.display == background.display && window.z <= background.z + 1))) {
+                    || (window.display == background.display && window.z <= effectsZ))) {
                 throw new IllegalArgumentException(window.label() + ": разместите выше слоя эффектов (dpy-"
-                        + background.display + ", z=" + (background.z + 1) + ")");
+                        + background.display + ", z=" + effectsZ + ")");
             }
         }
         for (int i = 0; i < windows.length; i++) {
@@ -789,11 +796,15 @@ final class SceneConfig {
             config.information.fromJson(information);
         }
         // Композиция, сохранённая до этих проверок, не должна ломать возврат после загрузки.
+        if (singleLayer(config.vehicle)) {
+            if (config.effectsOnly && config.background.enabled) {
+                config.prepareBackground();
+            } else {
+                config.background.enabled = false;
+            }
+        }
         if (config.unrestricted) {
             return config;
-        }
-        if (singleLayer(config.vehicle)) {
-            config.background.enabled = false;
         }
         allowPlacement(config.information);
         for (Layer layer : config.layers()) {

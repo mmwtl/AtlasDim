@@ -671,7 +671,7 @@ static void log_status(const char *text) {
 }
 
 static void session(int fd) {
-    int opened = 0, loaded = 0, active = 0;
+    int opened = 0, loaded = 0, active = 0, wallpaper = 0;
     fx.deposits = 0;
     uint64_t start = now_ms(), deadline = start + TIMEOUT_MS, next = deadline;
     for (;;) {
@@ -712,6 +712,7 @@ static void session(int fd) {
                 memset(source, 0, bytes);
             } else if (h.length != bytes || !receive(fd, source, bytes, deadline)
                     || h.crc != crc(source, bytes)) return;
+            wallpaper = h.length != 0;
             loaded = 1;
             active = 0;
         } else if (h.type == EFFECTS && loaded) {
@@ -719,7 +720,13 @@ static void session(int fd) {
             Effects old = fx;
             if (h.length != sizeof fx || !receive(fd, &fx, sizeof fx, deadline) ||
                     h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
-            if ((!active || fx.shade != old.shade || fx.width != old.width ||
+            int need_base = wallpaper || (fx.shade && fx.width && fx.sides);
+            if (!need_base && base.handle) {
+                if (screen_destroy_window(base.handle)) return;
+                base = (Plane){0};
+            }
+            if (need_base && !base.handle && !create_plane(&base, selected, z)) return;
+            if (need_base && (!active || fx.shade != old.shade || fx.width != old.width ||
                     fx.sides != old.sides || fx.alpha != old.alpha) && !post_frame(&base, 0)) {
                 log_status("Screen: background post failed\n");
                 return;
@@ -763,7 +770,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/6\n";
+        const char version[] = "atlasdim-background/7\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

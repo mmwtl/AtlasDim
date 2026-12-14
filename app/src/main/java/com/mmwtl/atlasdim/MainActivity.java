@@ -99,9 +99,6 @@ public final class MainActivity extends ScaledActivity {
     private Switch unrestricted;
     private Switch useGib;
     private TextView sensorSource;
-    private TextView backgroundLocked;
-    private TextView effectsLocked;
-    private LinearLayout effectsCard;
     private Button diagButton;
     private TextView diagStatus;
     private LayerEditor background;
@@ -195,7 +192,6 @@ public final class MainActivity extends ScaledActivity {
         buildInfoTab(page(content));
         buildSystemTab(page(content));
         buildEffects(page(content), prefs);
-        lockBackground(prefs.getBoolean(KEY_UNRESTRICTED, false));
         root.addView(buildActions());
         setContentView(root);
         Ui.applySystemBarInsets(root);
@@ -471,9 +467,9 @@ public final class MainActivity extends ScaledActivity {
     private void buildBackgroundTab(LinearLayout page) {
         SharedPreferences prefs = prefs();
         background = new LayerEditor(page, previewConfig.background);
-        backgroundLocked = hint(getString(R.string.background_single_layer,
-                Vehicle.label(Vehicle.current())));
-        ((LinearLayout) background.enabled.getParent()).addView(backgroundLocked, 1);
+        if (SceneConfig.singleLayer(Vehicle.current())) {
+            background.enabled.setChecked(false);
+        }
         LinearLayout picture = card(page, R.string.background_picture_title);
         HorizontalScrollView strip = new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
@@ -532,10 +528,9 @@ public final class MainActivity extends ScaledActivity {
     }
 
     private void buildEffects(LinearLayout page, SharedPreferences prefs) {
-        effectsLocked = hint(getString(R.string.background_single_layer, Vehicle.label(Vehicle.current())));
-        page.addView(effectsLocked);
-        effectsCard = card(page, R.string.background_effect);
-        effectsCard.addView(hint(R.string.effects_independent));
+        LinearLayout effectsCard = card(page, R.string.background_effect);
+        effectsCard.addView(hint(SceneConfig.singleLayer(Vehicle.current())
+                ? R.string.effects_cityray : R.string.effects_independent));
         int width = getResources().getConfiguration().screenWidthDp;
         int columns = width >= 800 ? 5 : width >= 620 ? 4 : 2;
         int density = prefs.getInt("snow", 0);
@@ -749,10 +744,7 @@ public final class MainActivity extends ScaledActivity {
         });
         unrestricted = toggle(information, R.string.limits_off, prefs.getBoolean(KEY_UNRESTRICTED, false));
         Ui.topMargin(unrestricted, 6);
-        unrestricted.setOnCheckedChangeListener((v, value) -> {
-            lockBackground(value);
-            refreshPreview();
-        });
+        unrestricted.setOnCheckedChangeListener((v, value) -> refreshPreview());
         information.addView(hint(R.string.limits_hint));
 
         useGib = toggle(information, R.string.use_gib,
@@ -1156,19 +1148,6 @@ public final class MainActivity extends ScaledActivity {
         prefs().edit().putInt("mainTab", index).apply();
     }
 
-    /** На G426_J1 фон закрывает всю приборку: выключен, пока ограничения не сняты. */
-    private void lockBackground(boolean unrestricted) {
-        boolean locked = SceneConfig.singleLayer(Vehicle.current()) && !unrestricted;
-        if (locked) {
-            background.enabled.setChecked(false);
-        }
-        background.enabled.setEnabled(!locked);
-        backgroundLocked.setVisibility(locked ? View.VISIBLE : View.GONE);
-        effectsLocked.setVisibility(locked ? View.VISIBLE : View.GONE);
-        shadeEnabled.setEnabled(!locked);
-        effectsCard.setVisibility(locked ? View.GONE : View.VISIBLE);
-    }
-
     private void openAccessibility() {
         try {
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
@@ -1242,9 +1221,9 @@ public final class MainActivity extends ScaledActivity {
         config.snowSize = snowSize.getProgress();
         config.snowSpeed = snowSpeed.getProgress();
         config.prepareBackground();
-        if (config.effectsOnly) {
+        if (config.effectsOnly && !SceneConfig.singleLayer(config.vehicle)) {
             background.readGeometry(config.background);
-        } else if (config.background.enabled && Backgrounds.COLOR.equals(fill)) {
+        } else if (!config.effectsOnly && config.background.enabled && Backgrounds.COLOR.equals(fill)) {
             String hex = color.getText().toString().trim();
             if (!hex.matches("#[0-9a-fA-F]{6}")) {
                 throw new IllegalArgumentException("Цвет фона: #RRGGBB, например #10243A");

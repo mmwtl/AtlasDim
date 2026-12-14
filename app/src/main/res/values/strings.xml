@@ -187,7 +187,7 @@
     <string name="background_snow">Густота снегопада</string>
     <string name="background_opacity">Непрозрачность</string>
     <string name="background_grid">Тестовая сетка 100 px</string>
-    <string name="background_single_layer">На %1$s приборы и их фон штатно рисуются одним слоем: свой фон закроет все приборы, поэтому он недоступен.</string>
+    <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев на дисплее 2, z=4. Для информации выберите z от 5.</string>
     <string name="background_hint">Фон на dpy-2: поверх штатного фона, под приборами. Штатный слой приборов может частично его закрывать.</string>
     <string name="background_delete">Удалить картинку из списка?</string>
     <string name="background_delete_confirm">Удалить</string>

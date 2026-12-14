@@ -9,10 +9,11 @@ typedef struct {
     uint8_t buffers[2][532][1920*4+32];
 } Window;
 static Window windows[2];
-static int opened;
+static int opened, overlay_only;
 static char displays[2];
 int screen_create_context(void **out, int flags) {
     assert(!flags && !opened);
+    overlay_only = getenv("TEST_OVERLAY") != NULL;
     *out = displays;
     return 0;
 }
@@ -34,7 +35,7 @@ int screen_get_display_property_iv(void *d, int key, int *out) {
 }
 int screen_create_window(void **out, void *ctx) {
     assert(ctx);
-    assert(opened < 2);
+    assert(opened < (overlay_only ? 1 : 2));
     *out = &windows[opened++];
     return 0;
 }
@@ -43,7 +44,7 @@ int screen_set_window_property_iv(void *w, int key, const int *value) {
     Window *win = w;
     if (key == 40) { win->width = value[0]; win->height = value[1]; }
     if (key == 51) win->shown = *value;
-    if (key == 54) assert(*value == win - windows);
+    if (key == 54) assert(*value == (overlay_only ? 4 : win == windows ? 1 : 0));
     return 0;
 }
 int screen_set_window_property_pv(void *w, int key, void **d) {
@@ -80,7 +81,7 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
     Window *win = w;
     int width = win->width, height = win->height;
     uint8_t (*pixels)[1920*4+32] = win->buffers[win->index];
-    assert(opened == 2 && win->shown && b == pixels && n == 1 && rect[2] == width &&
+    assert(opened && win->shown && b == pixels && n == 1 && rect[2] == width &&
            rect[3] == height && !flags);
     unsigned hash = 0;
     for (int y = 0; y < height; ++y)
@@ -93,9 +94,9 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
         }
     }
     uint8_t *p = pixels[height/2];
-    printf("%s %u %u %u %u %u %u", win == windows ? "BASE" : "POST", hash,
+    printf("%s %u %u %u %u %u %u", win != windows ? "BASE" : "POST", hash,
            p[0], p[width*2], p[width*2+1], p[width*2+2], p[width*2+3]);
-    if (win != windows) printf(" %u", white);
+    if (win == windows) printf(" %u", white);
     putchar('\n');
     fflush(stdout);
     win->index ^= 1;
@@ -104,6 +105,7 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
 int screen_destroy_window(void *w) {
     assert(opened && w == &windows[opened-1]);
     windows[--opened].shown = 0;
+    if (opened) puts("DROP BASE");
     return 0;
 }
 int screen_destroy_context(void *ctx) {

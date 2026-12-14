@@ -22,17 +22,17 @@ int screen_destroy_window(void *);
 int screen_destroy_context(void *);
 
 typedef struct { void *handle; int visible; } Plane;
-static void *context;
+static void *context, *selected;
 static Plane base, overlay;
 static void render_background(uint8_t *buffer, int stride);
 static void render_effects(uint8_t *buffer, int stride, double seconds);
 
 static void close_windows(void) {
-    if (overlay.handle) screen_destroy_window(overlay.handle);
     if (base.handle) screen_destroy_window(base.handle);
+    if (overlay.handle) screen_destroy_window(overlay.handle);
     if (context) screen_destroy_context(context);
     base = overlay = (Plane){0};
-    context = NULL;
+    context = selected = NULL;
 }
 
 static int create_plane(Plane *plane, void *selected, int order) {
@@ -53,7 +53,7 @@ static int create_plane(Plane *plane, void *selected, int order) {
 }
 
 static int open_windows(void) {
-    void *displays[16], *selected = NULL;
+    void *displays[16];
     int count, id;
     if (screen_create_context(&context, 0) ||
         screen_get_context_property_iv(context, DISPLAY_COUNT, &count) || count < 1 || count > 16 ||
@@ -62,7 +62,7 @@ static int open_windows(void) {
         if (displays[i] && !screen_get_display_property_iv(displays[i], DISPLAY_ID, &id) &&
             id == display) selected = displays[i];
     }
-    return selected && create_plane(&base, selected, z) && create_plane(&overlay, selected, z+1);
+    return selected && create_plane(&overlay, selected, z+1);
 }
 
 static int post_frame(Plane *plane, double seconds) {

@@ -384,6 +384,38 @@ public final class SceneTestRunner extends Instrumentation {
     }
 
     private void backgroundEffects() throws Exception {
+        SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
+        city.background.enabled = city.grid = true;
+        city.edgeShade = 100;
+        city.background.w = 200;
+        city.prepareBackground();
+        check(!city.background.enabled, "Cityray ignores wallpaper and shade");
+        city.snow = 50;
+        city.prepareBackground();
+        city.validate();
+        city = SceneConfig.fromJson(city.toJson());
+        city.validate();
+        check(city.effectsOnly && city.animatedBackground() && !city.grid && city.edgeShade == 0
+                && city.background.display == 2 && city.background.z == 4
+                && city.background.w == 1920 && city.background.h == 532,
+                "Cityray effects restored on dpy-2 z=4");
+        city.information.z = 4;
+        invalid(city, "Cityray information conflicts with effects");
+        city.clock.enabled = false;
+        city.host = "127.0.0.1";
+        city.password = "";
+        try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
+            SceneSession session = new SceneSession(getTargetContext(), city, s -> { });
+            session.start();
+            try {
+                await(() -> bg.effects == 1, 4000, "Cityray effects start");
+                check(bg.frame.length == 0, "Cityray empty BASE");
+            } finally {
+                session.stop();
+            }
+            check(bg.closed.await(3, TimeUnit.SECONDS), "Cityray window closes");
+        }
+        pass("Cityray transparent effects, layer conflict, restart and empty BASE");
         checkDeposits();
         SceneConfig split = local();
         split.snow = 100;
