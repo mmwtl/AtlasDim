@@ -148,6 +148,7 @@
     <string name="background_add">＋\nКартинка</string>
     <string name="background_add_description">Добавить картинку</string>
     <string name="background_color_hint">Цвет #RRGGBB</string>
+    <string name="effects_independent">Эффекты можно сочетать. При выключенном фоне они видны поверх штатной картинки. Размер и положение задаются во вкладке «Фон».</string>
     <string name="background_effect">Эффекты</string>
     <string name="background_fog">Туман</string>
     <string name="fog_density">Плотность тумана</string>

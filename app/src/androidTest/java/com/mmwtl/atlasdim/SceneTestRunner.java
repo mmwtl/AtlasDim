@@ -486,6 +486,45 @@ public final class SceneTestRunner extends Instrumentation {
             }
             check(bg.closed.await(3, TimeUnit.SECONDS), "background closes");
         }
+        SceneConfig overlay = local();
+        overlay.clock.enabled = overlay.background.enabled = false;
+        overlay.alpha = 0;
+        overlay.grid = true;
+        overlay.prepareBackground();
+        check(!overlay.anyEnabled(), "no empty background window");
+        overlay.edgeShade = 100;
+        overlay.prepareBackground();
+        overlay.validate();
+        check(overlay.anyEnabled() && overlay.effectsOnly && !overlay.animatedBackground()
+                && overlay.alpha == 255 && !overlay.grid, "standalone edge shading");
+        Bitmap shade = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
+        SceneRenderer.draw(new Canvas(shade), overlay, overlay.background, "");
+        check(shade.getPixel(960, 266) == 0 && (shade.getPixel(0, 266) >>> 24) > 240,
+                "transparent centre, shaded edges");
+        shade.recycle();
+        overlay.snow = 50;
+        SceneConfig restored = SceneConfig.fromJson(new SceneConfig(overlay).toJson());
+        check(restored.effectsOnly && restored.animatedBackground(), "effects survive restart");
+        try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
+            SceneSession session = new SceneSession(getTargetContext(), restored, s -> { });
+            session.start();
+            try {
+                await(() -> bg.effects == 1, 4000, "transparent start");
+                check(bg.frame.length == 0, "no wallpaper pixels sent");
+                restored.effectsOnly = false;
+                check(session.update(restored), "enable wallpaper");
+                await(() -> bg.effects == 2, 3000, "wallpaper loaded");
+                check(bg.frame.length == 1920*532*4, "full base");
+                restored.effectsOnly = true;
+                check(session.update(restored), "disable wallpaper");
+                await(() -> bg.effects == 3, 3000, "wallpaper cleared");
+                check(bg.frame.length == 0, "reset to transparent");
+            } finally {
+                session.stop();
+            }
+            check(bg.closed.await(3, TimeUnit.SECONDS), "transparent window closes");
+        }
+        pass("independent effects, transparency, wallpaper on and off");
         check(DimDaemon.runningNames("123 /tmp/atlasdim-background 2 0 127 0 0 1\n"
                 + "124 /tmp/atlasdim-background-extra").equals(Arrays.asList("atlasdim-background")),
                 "only our exact daemon name");
@@ -511,6 +550,7 @@ public final class SceneTestRunner extends Instrumentation {
         session.start();
         try {
             check(sent.await(6, TimeUnit.SECONDS), "host accepts base");
+            config.effectsOnly = true;
             config.edgeShade = 220;
             config.snow = 0;
             config.fireflies = 18;

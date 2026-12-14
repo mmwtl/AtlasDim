@@ -43,6 +43,9 @@ def test(proc):
         send(s, BASE, pixels)
         send(s, EFFECTS, struct.pack('<12I', 0, 100, 100, 300, 60, 1, 255, 0, 100, 100, 0, 100))
         assert line().split()[2:] == ['0', '100', '40', '20', '255']
+        send(s, BASE)
+        send(s, EFFECTS, struct.pack('<12I', 0, 100, 100, 300, 60, 1, 255, 0, 100, 100, 0, 100))
+        assert line().split()[2:] == ['0', '0', '0', '0', '0']
         for mask in range(1, 8):
             snow = 100 if mask & 1 else 0
             lights = 100 if mask & 2 else 0

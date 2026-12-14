@@ -480,9 +480,12 @@ final class SceneSession {
                 send(Gcp.T_PING, 0, new byte[0]);
                 return;
             }
-            boolean baseChanged = drawn == null || !current.fill.equals(drawn.fill)
-                    || current.color != drawn.color || current.grid != drawn.grid;
-            if (baseChanged) {
+            boolean baseChanged = drawn == null || current.effectsOnly != drawn.effectsOnly
+                    || (!current.effectsOnly && (!current.fill.equals(drawn.fill)
+                    || current.color != drawn.color || current.grid != drawn.grid));
+            if (baseChanged && current.effectsOnly) {
+                send(Gcp.T_BASE, 0, new byte[0]);
+            } else if (baseChanged) {
                 SceneConfig base = new SceneConfig(current);
                 base.fog = base.snow = base.fireflies = base.edgeShade = 0;
                 base.alpha = 255;

@@ -133,7 +133,7 @@ final class ScenePreview extends View {
             if (clusterReference == null) {
                 clusterReference = loadClusterReference();
             }
-            if (config.background.enabled) {
+            if (config.background.enabled && !config.effectsOnly) {
                 canvas.drawColor(Color.BLACK);
             } else {
                 if (clusterBackground == null) {
@@ -230,7 +230,9 @@ final class ScenePreview extends View {
         paint.setAlpha(255);
         float r = 9 * px;
         canvas.drawCircle(layer.x + layer.w - r * 0.6f, layer.y + layer.h - r * 0.6f, r, paint);
-        String text = layer.label() + " · " + layer.w + "×" + layer.h + " @" + layer.x + "," + layer.y;
+        String title = layer.background && config.effectsOnly
+                ? getResources().getString(R.string.background_effect) : layer.label();
+        String text = title + " · " + layer.w + "×" + layer.h + " @" + layer.x + "," + layer.y;
         paint.setTextSize(12 * px);
         float tw = paint.measureText(text) + 12 * px;
         float th = 20 * px;

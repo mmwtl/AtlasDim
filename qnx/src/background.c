@@ -311,8 +311,11 @@ static void session(int fd) {
             opened = 1;
             reply = READY;
         } else if (h.type == BASE) {
-            if (h.length != (unsigned)(box.w*box.h*4) || !receive(fd, source, h.length, deadline)
-                    || h.crc != crc(source, h.length)) return;
+            unsigned bytes = box.w*box.h*4;
+            if (!h.length && !h.crc) {
+                memset(source, 0, bytes);
+            } else if (h.length != bytes || !receive(fd, source, bytes, deadline)
+                    || h.crc != crc(source, bytes)) return;
             loaded = 1;
             active = 0;
         } else if (h.type == EFFECTS && loaded) {

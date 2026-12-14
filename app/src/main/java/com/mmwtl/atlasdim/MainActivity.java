@@ -53,8 +53,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Редактор композиции в оформлении Atlas: под заголовком закреплены вкладки «Часы / Топливо /
- * Фон / Система» и предпросмотр с перетаскиванием, внизу — кнопки применения. На приборку
+ * Редактор композиции в оформлении Atlas: под заголовком закреплены вкладки «Фон / Эффекты /
+ * Информация / Система» и предпросмотр с перетаскиванием, внизу — кнопки применения. На приборку
  * композицию выводит {@link SceneService}; Activity можно закрыть.
  */
 public final class MainActivity extends ScaledActivity {
@@ -74,12 +74,14 @@ public final class MainActivity extends ScaledActivity {
     private static final int TAB_BACKGROUND = 0;
     private static final int TAB_INFO = 1;
     private static final int TAB_SYSTEM = 2;
+    private static final int TAB_EFFECTS = 3;
     private static final int KEEP_REPORTS = 20;
     private static final String KEY_UNRESTRICTED = "unrestricted";
     private static final String KEY_DIRECT_CAR = "directCar";
     private static final String KEY_SEPARATE_INFORMATION = "separateInformation";
     private static final String STATE_DIRTY = "dirty";
-    private static final int[] TAB_LABELS = {R.string.tab_background, R.string.tab_info, R.string.tab_system};
+    private static final int[] TAB_LABELS = {R.string.tab_background, R.string.tab_info, R.string.tab_system,
+            R.string.background_effect};
     private boolean ready;
     private boolean syncing;
     private boolean dirty;
@@ -98,6 +100,8 @@ public final class MainActivity extends ScaledActivity {
     private Switch useGib;
     private TextView sensorSource;
     private TextView backgroundLocked;
+    private TextView effectsLocked;
+    private LinearLayout effectsCard;
     private Button diagButton;
     private TextView diagStatus;
     private LayerEditor background;
@@ -184,6 +188,8 @@ public final class MainActivity extends ScaledActivity {
         buildBackgroundTab(page(content));
         buildInfoTab(page(content));
         buildSystemTab(page(content));
+        buildEffects(page(content), prefs);
+        lockBackground(prefs.getBoolean(KEY_UNRESTRICTED, false));
         root.addView(buildActions());
         setContentView(root);
         Ui.applySystemBarInsets(root);
@@ -299,8 +305,11 @@ public final class MainActivity extends ScaledActivity {
             TextView tab = Ui.segment(this, TAB_LABELS[i]);
             tab.setTextSize(15);
             tab.setOnClickListener(v -> showTab(index));
-            Ui.addSegment(tabBar, tab);
             tabs.add(tab);
+        }
+        // Сохраняем прежние номера вкладок в mainTab.
+        for (int index : new int[] {TAB_BACKGROUND, TAB_EFFECTS, TAB_INFO, TAB_SYSTEM}) {
+            Ui.addSegment(tabBar, tabs.get(index));
         }
         Ui.topMargin(tabBar, 12);
         header.addView(tabBar);
@@ -321,7 +330,7 @@ public final class MainActivity extends ScaledActivity {
         preview.setEditListener(new ScenePreview.EditListener() {
             @Override public void onSelect(SceneConfig.Kind kind) {
                 if (kind == SceneConfig.Kind.BACKGROUND) {
-                    showTab(TAB_BACKGROUND);
+                    if (!tabs.get(TAB_EFFECTS).isSelected()) showTab(TAB_BACKGROUND);
                 } else {
                     selectField(kind);
                     showTab(TAB_INFO);
@@ -455,7 +464,6 @@ public final class MainActivity extends ScaledActivity {
         backgroundLocked = hint(getString(R.string.background_single_layer,
                 Vehicle.label(Vehicle.current())));
         ((LinearLayout) background.enabled.getParent()).addView(backgroundLocked, 1);
-        lockBackground(prefs.getBoolean(KEY_UNRESTRICTED, false));
         LinearLayout picture = card(page, R.string.background_picture_title);
         HorizontalScrollView strip = new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
@@ -488,15 +496,17 @@ public final class MainActivity extends ScaledActivity {
         if (!SceneConfig.singleLayer(Vehicle.current())) {
             picture.addView(hint(R.string.background_hint));
         }
-        buildEffects(page, prefs);
     }
 
     private void buildEffects(LinearLayout page, SharedPreferences prefs) {
-        LinearLayout effects = card(page, R.string.background_effect);
+        effectsLocked = hint(getString(R.string.background_single_layer, Vehicle.label(Vehicle.current())));
+        page.addView(effectsLocked);
+        effectsCard = card(page, R.string.background_effect);
+        effectsCard.addView(hint(R.string.effects_independent));
         LinearLayout first = new LinearLayout(this);
         LinearLayout second = new LinearLayout(this);
-        effects.addView(first, margin(8));
-        effects.addView(second, margin(8));
+        effectsCard.addView(first, margin(8));
+        effectsCard.addView(second, margin(8));
         int density = prefs.getInt("snow", 0);
         int strength = prefs.getInt("edgeShade", 0);
         int[] titles = {R.string.background_snowfall, R.string.background_fireflies,
@@ -516,7 +526,7 @@ public final class MainActivity extends ScaledActivity {
             selectors[i] = selector;
             Ui.addSegment(i < 2 ? first : second, selector);
             panels[i] = column();
-            effects.addView(panels[i]);
+            effectsCard.addView(panels[i]);
             switches[i] = toggle(panels[i], titles[i], enabled[i]);
             LinearLayout body = column();
             settings[i] = body;
@@ -1091,6 +1101,8 @@ public final class MainActivity extends ScaledActivity {
         }
         background.enabled.setEnabled(!locked);
         backgroundLocked.setVisibility(locked ? View.VISIBLE : View.GONE);
+        effectsLocked.setVisibility(locked ? View.VISIBLE : View.GONE);
+        effectsCard.setVisibility(locked ? View.GONE : View.VISIBLE);
     }
 
     private void openAccessibility() {
@@ -1156,7 +1168,10 @@ public final class MainActivity extends ScaledActivity {
         config.shadeBottom = shadeBottom.isChecked();
         config.snowSize = snowSize.getProgress();
         config.snowSpeed = snowSpeed.getProgress();
-        if (config.background.enabled && Backgrounds.COLOR.equals(fill)) {
+        config.prepareBackground();
+        if (config.effectsOnly) {
+            background.readGeometry(config.background);
+        } else if (config.background.enabled && Backgrounds.COLOR.equals(fill)) {
             String hex = color.getText().toString().trim();
             if (!hex.matches("#[0-9a-fA-F]{6}")) {
                 throw new IllegalArgumentException("Цвет фона: #RRGGBB, например #10243A");
@@ -2130,9 +2145,10 @@ public final class MainActivity extends ScaledActivity {
             if (driveGearOnly != null) {
                 layer.driveGearOnly = driveGearOnly.isChecked();
             }
-            if (!layer.enabled) {
-                return;
-            }
+            if (layer.enabled) readGeometry(layer);
+        }
+
+        void readGeometry(SceneConfig.Layer layer) {
             layer.x = number(x, layer.label() + ": x");
             layer.y = number(y, layer.label() + ": y");
             layer.w = number(w, layer.label() + ": ширина");

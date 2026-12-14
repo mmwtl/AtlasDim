@@ -37,6 +37,8 @@ final class SceneConfig {
     /** Имя импортированного файла для {@link ClusterFont#USER}. */
     String clockFontFile = "";
     String fuelFontFile = "";
+    /** Окно фона открыто только для эффектов, картинка и сетка отключены. */
+    boolean effectsOnly;
     boolean grid = true;
     int color = 0xff10243a;
     int alpha = 255;
@@ -368,6 +370,7 @@ final class SceneConfig {
         fuelFont = other.fuelFont;
         clockFontFile = other.clockFontFile;
         fuelFontFile = other.fuelFontFile;
+        effectsOnly = other.effectsOnly;
         grid = other.grid;
         color = other.color;
         alpha = other.alpha;
@@ -513,8 +516,24 @@ final class SceneConfig {
         }
     }
 
+    /** Выбор картинки и эффектов независим, для вывода достаточно одного окна. */
+    void prepareBackground() {
+        if (background.enabled || (singleLayer(vehicle) && !unrestricted)) return;
+        boolean shade = edgeShade > 0 && shadeWidth > 0 && (shadeLeft || shadeRight || shadeTop || shadeBottom);
+        if (hasAnimation() || shade) {
+            effectsOnly = true;
+            background.enabled = true;
+            grid = false;
+            alpha = 255;
+        }
+    }
+
+    private boolean hasAnimation() {
+        return snow > 0 || fireflies > 0 || fog > 0;
+    }
+
     boolean animatedBackground() {
-        return background.enabled && (snow > 0 || fireflies > 0 || fog > 0);
+        return background.enabled && hasAnimation();
     }
 
     void validate() {
@@ -598,7 +617,7 @@ final class SceneConfig {
                     .put("fog", fog).put("fogSpeed", fogSpeed)
                     .put("fireflies", fireflies).put("fireflySize", fireflySize).put("fireflySpeed", fireflySpeed)
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
-                    .put("color", color).put("alpha", alpha).put("fill", fill)
+                    .put("effectsOnly", effectsOnly).put("color", color).put("alpha", alpha).put("fill", fill)
                     .put("fuelLiters", fuelLiters).put("fuelFree", fuelFree)
                     .put("fuelPlate", fuelPlate).put("fuelMultiplier", fuelMultiplier)
                     .put("fuelOffset", fuelOffset).put("fuelLabelLiters", fuelLabelLiters)
@@ -644,6 +663,7 @@ final class SceneConfig {
         config.fuelFont = json.optInt("fuelFont", config.fuelFont);
         config.clockFontFile = json.optString("clockFontFile", config.clockFontFile);
         config.fuelFontFile = json.optString("fuelFontFile", config.fuelFontFile);
+        config.effectsOnly = json.optBoolean("effectsOnly", false);
         config.grid = json.optBoolean("grid", config.grid);
         config.color = json.optInt("color", config.color);
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);

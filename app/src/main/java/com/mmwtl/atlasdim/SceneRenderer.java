@@ -257,7 +257,9 @@ final class SceneRenderer {
         if (layer.background) {
             // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
             canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
-            Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
+            if (!config.effectsOnly) {
+                Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
+            }
             if (!config.animatedBackground()) {
                 drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
             }
