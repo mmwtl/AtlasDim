@@ -104,9 +104,12 @@ def test(proc):
 
 with tempfile.TemporaryDirectory() as tmp:
     exe = str(Path(tmp) / 'background')
-    subprocess.run(['cc', '-DATLAS_HOST_TEST', '-Wall', '-Wextra', '-Werror', '-O2',
-                    '-fsanitize=address,undefined', 'qnx/src/background.c',
-                    'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
+    for source in ('qa/background-daemon/deposits.c', 'qnx/src/background.c'):
+        subprocess.run(['cc', '-DATLAS_HOST_TEST', '-Wall', '-Wextra', '-Werror', '-O2',
+                        '-fsanitize=address,undefined', source,
+                        'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
+        if source.endswith('deposits.c'):
+            subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
     assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/5'
     for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
         assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2

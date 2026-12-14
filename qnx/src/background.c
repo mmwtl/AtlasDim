@@ -311,6 +311,7 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
 }
 
 /* G636 cluster coordinates. Deposits are exclusive to QNX, independent of the window crop. */
+enum { DEPOSIT_SECONDS = 5 * 60 };
 static double deposit_start[3];
 static float rim(float x) {
     static const int heights[] = {474, 473, 472, 469, 466, 461, 457, 452, 448, 445, 442, 440, 439, 438, 437};
@@ -322,7 +323,7 @@ static float rim(float x) {
 }
 
 static float growth(int i, double now) {
-    return fx.deposits & (1u << i) ? clamp((now-deposit_start[i])/30) : 0;
+    return fx.deposits & (1u << i) ? clamp((now-deposit_start[i])/DEPOSIT_SECONDS) : 0;
 }
 
 static void deposits(uint8_t *buffer, int stride, double now) {
@@ -363,7 +364,7 @@ static void deposits(uint8_t *buffer, int stride, double now) {
         }
     }
     float leaves = growth(2, now);
-    for (int i = 0; i < BANKS*9*leaves; ++i) {
+    for (int i = 0; i < (int)(BANKS*9*leaves); ++i) {
         int row = i/BANKS;
         float x = banks[i%BANKS]+(i*37%61-30)*(1-row*.08f);
         float y = rim(x)-3-row*.6f;
