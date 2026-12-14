@@ -551,6 +551,12 @@ final class SceneConfig {
         }
     }
 
+    int depositMask() {
+        if (!Vehicle.G636.equals(vehicle)) return 0;
+        return (snow > 0 ? 1 : 0) | (particles[ParticleKind.RAIN.ordinal()].density > 0 ? 2 : 0)
+                | (particles[ParticleKind.LEAVES.ordinal()].density > 0 ? 4 : 0);
+    }
+
     private boolean hasAnimation() {
         for (Particles p : particles) if (p.density > 0) return true;
         return snow > 0 || fireflies > 0 || fog > 0;

@@ -361,7 +361,54 @@ public final class SceneTestRunner extends Instrumentation {
         pass("second-window refusal closes the first window");
     }
 
+    private void checkDeposits() {
+        Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        SceneConfig atlas = new SceneConfig(Vehicle.G636);
+        atlas.snow = atlas.particles[0].density = atlas.particles[1].density = 50;
+        check(intAt(Gcp.effects(atlas), 96) == 7, "Atlas deposit flags");
+        SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
+        city.snow = 50;
+        check(city.depositMask() == 0, "no Atlas contour on Cityray");
+        for (int mask = 1; mask <= 7; mask++) {
+            SceneRenderer.Deposits layer = new SceneRenderer.Deposits();
+            layer.update(mask, 1000);
+            int previous = 0;
+            for (int elapsed : new int[] {0, 10000, 30000}) {
+                image.eraseColor(0);
+                layer.draw(canvas, paint, 1000 + elapsed);
+                int count = 0;
+                for (int x = 0; x < 1920; x++) {
+                    int bottom = Math.round(SceneRenderer.rim(x));
+                    for (int y = 410; y < 490; y++) {
+                        if (image.getPixel(x, y) == 0) continue;
+                        count++;
+                        check(y >= bottom - (mask == 2 ? 4 : 13) && y <= bottom + 1,
+                                "deposit outside rim");
+                    }
+                }
+                check(elapsed == 0 ? count == 0 : count > previous, "gradual buildup " + mask);
+                previous = count;
+            }
+            Bitmap full = image.copy(image.getConfig(), false);
+            layer.update(mask, 45000);
+            image.eraseColor(0);
+            layer.draw(canvas, paint, 90000);
+            check(full.sameAs(image), "limited buildup " + mask);
+            full.recycle();
+            layer.update(0, 91000);
+            layer.update(mask, 92000);
+            image.eraseColor(0);
+            layer.draw(canvas, paint, 92000);
+            check(image.getPixel(48, 473) == 0, "restart buildup");
+        }
+        image.recycle();
+        pass("G636 contour, gradual buildup and limit for snow, puddles and leaves");
+    }
+
     private void backgroundEffects() throws Exception {
+        checkDeposits();
         SceneConfig config = local();
         config.clock.enabled = false;
         config.grid = false;
@@ -441,7 +488,7 @@ public final class SceneTestRunner extends Instrumentation {
                 await(() -> bg.effects == 1 && bg.pings >= 2, 5000, "native snow heartbeat");
                 check(bg.frames == 1 && bg.frame.length == 1920 * 532 * 4
                         && intAt(bg.frame, 0) == 0xff3a2410, "one unshaded RGBA base");
-                check(bg.params.length == 96 && intAt(bg.params, 0) == 70
+                check(bg.params.length == 100 && intAt(bg.params, 0) == 70
                         && intAt(bg.params, 4) == 250 && intAt(bg.params, 8) == 50
                         && intAt(bg.params, 12) == 300 && intAt(bg.params, 16) == 50
                         && intAt(bg.params, 20) == 9 && intAt(bg.params, 24) == 255, "effect payload");
@@ -542,7 +589,7 @@ public final class SceneTestRunner extends Instrumentation {
         check(DimDaemon.runningNames("123 /tmp/atlasdim-background 2 0 127 0 0 1\n"
                 + "124 /tmp/atlasdim-background-extra").equals(Arrays.asList("atlasdim-background")),
                 "only our exact daemon name");
-        pass("native snow and fireflies, single base, 96-byte combined effects, base replacement and daemon selection");
+        pass("native snow and fireflies, single base, 100-byte combined effects, base replacement and daemon selection");
     }
 
     /** Requires the host test server on the emulator's 10.0.2.2 loopback alias. */
@@ -583,7 +630,7 @@ public final class SceneTestRunner extends Instrumentation {
     private static int effectPixels(Bitmap image, SceneConfig config, long timeMs) {
         image.eraseColor(0);
         SceneRenderer.drawEffects(new Canvas(image), config, image.getWidth(), image.getHeight(),
-                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), timeMs);
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), timeMs, null);
         int[] pixels = new int[image.getWidth() * image.getHeight()];
         image.getPixels(pixels, 0, image.getWidth(), 0, 0, image.getWidth(), image.getHeight());
         int count = 0;

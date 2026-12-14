@@ -474,7 +474,7 @@ final class SceneSession {
             ticker.start();
         }
 
-        /** Один исходный фон на картинку, 96 байт на эффекты. Кадры рисует QNX. */
+        /** Один исходный фон на картинку, 100 байт на эффекты. Кадры рисует QNX. */
         private void updateBackground(SceneConfig current) throws IOException {
             if (drawn == current) {
                 send(Gcp.T_PING, 0, new byte[0]);
@@ -526,7 +526,7 @@ final class SceneSession {
                 bitmap.eraseColor(Color.TRANSPARENT);
                 Canvas canvas = new Canvas(bitmap);
                 for (int i = 0; i < fields.length; i++) {
-                    SceneRenderer.drawAt(canvas, config, fields[i], text[i], layer.x, layer.y);
+                    SceneRenderer.drawAt(canvas, config, fields[i], text[i], layer.x, layer.y, null);
                 }
                 bitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgba));
                 send(Gcp.T_FRAME, Gcp.FRAME_LAST, Gcp.frame(rgba, layer.w, layer.h));

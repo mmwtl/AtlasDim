@@ -36,7 +36,8 @@ def send(s, kind, body=b'', reply=17, corrupt=False):
 
 def effects(*base, mask=0):
     extra = [v for bit in (8, 16, 32, 64) for v in (100 if mask & bit else 0, 300, 300)]
-    return struct.pack('<24I', *base, *extra)
+    deposits = (mask & 1) | ((mask >> 2) & 6)
+    return struct.pack('<25I', *base, *extra, deposits)
 
 
 def test(proc):
@@ -94,7 +95,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['cc', '-DATLAS_HOST_TEST', '-Wall', '-Wextra', '-Werror', '-O2',
                     '-fsanitize=address,undefined', 'qnx/src/background.c',
                     'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/3'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/4'
     assert subprocess.run([exe, '1', '3', '127', '0', '0', '1']).returncode == 2
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))

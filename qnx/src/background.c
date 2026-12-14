@@ -50,8 +50,9 @@ typedef struct {
     uint32_t density, size, speed, shade, width, sides, alpha;
     uint32_t lights, light_size, light_speed, fog, fog_speed;
     Particles particles[KIND_COUNT];
+    uint32_t deposits;
 } Effects;
-_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 96, "wire ABI");
+_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 100, "wire ABI");
 
 static Bounds box;
 static Effects fx;
@@ -237,8 +238,9 @@ static void streak(uint8_t *buffer, int stride, float x, float y, float dx, floa
     }
 }
 
+static const unsigned leaf_colors[] = {0xe56930, 0xffbf46, 0xc6442a, 0xd69235};
+
 static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kind) {
-    static const unsigned colors[] = {0xe56930, 0xffbf46, 0xc6442a, 0xd69235};
     Particles p = fx.particles[kind];
     if (!p.density) return;
     double t = seconds*p.speed/100;
@@ -267,7 +269,7 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
                     float dx = u+.5f-x, dy = v+.5f-y;
                     float along = (dx*cs+dy*sn)/a, across = (dy*cs-dx*sn)/b;
                     float coverage = clamp(.5f+(1-along*along-across*across)*b*.5f);
-                    pixel(buffer, stride, u, v, colors[i%4], 255*coverage);
+                    pixel(buffer, stride, u, v, leaf_colors[i%4], 255*coverage);
                 }
             }
             streak(buffer, stride, x-1.25f*a*cs, y-1.25f*a*sn, 1.9f*a*cs, 1.9f*a*sn,
@@ -308,6 +310,77 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
     }
 }
 
+/* G636 cluster coordinates. Match SceneRenderer.Deposits, independent of the window crop. */
+static double deposit_start[3];
+static float rim(float x) {
+    static const int heights[] = {474, 473, 472, 469, 466, 461, 457, 452, 448, 445, 442, 440, 439, 438, 437};
+    float t = ((x < 960 ? x : 1920-x)-560)/10;
+    if (t <= 0) return 474;
+    if (t >= 14) return 437;
+    int i = (int)t;
+    return heights[i]+(heights[i+1]-heights[i])*(t-i);
+}
+
+static float growth(int i, double now) {
+    return fx.deposits & (1u << i) ? clamp((now-deposit_start[i])/30) : 0;
+}
+
+static void deposits(uint8_t *buffer, int stride, double now) {
+    static const int banks[] = {48, 147, 518, 616, 730, 805, 1130, 1220, 1320, 1450, 1560, 1660, 1770, 1870};
+    static const int pools[] = {91, 500, 772, 1155, 1410, 1610, 1820};
+    enum { BANKS = sizeof banks / sizeof banks[0] };
+    float rain = growth(1, now);
+    if (rain > 0) {
+        for (unsigned i = 0; i < sizeof pools / sizeof pools[0]; ++i) {
+            float r = (31+i*17%26)*__builtin_sqrtf(rain);
+            int x = pools[i], y = (int)rim(x);
+            for (int u = (int)(x-r); u < x+r; ++u) {
+                float dx = (u+.5f-x)/r;
+                float half = 2*rain*__builtin_sqrtf(clamp(1-dx*dx));
+                for (int v = y-4; v < y; ++v) {
+                    float a = clamp(half+.5f-__builtin_fabsf(v+.5f-y+2*rain));
+                    pixel(buffer, stride, u-box.x, v-box.y, 0x508dbe, 187*a);
+                    if (dx > -.7f && dx < .2f && v == (int)(y-2.5f*rain))
+                        pixel(buffer, stride, u-box.x, v-box.y, 0xbef0ff, 213*a*rain);
+                }
+            }
+        }
+    }
+    float snow = growth(0, now);
+    if (snow > 0) {
+        for (int i = 0; i < BANKS; ++i) {
+            float r = (48+i*13%22)*(.35f+.65f*snow);
+            float height = snow*(7+i*5%6);
+            for (int x = (int)(banks[i]-r); x < banks[i]+r; ++x) {
+                float u = (x+.5f-banks[i])/r;
+                float h = height*(1-u*u)*(.84f+.16f*wave(7*u+i+7.853981634));
+                float bottom = rim(x+.5f);
+                for (int y = (int)(bottom-h); y < bottom; ++y) {
+                    float coverage = clamp(y+1-bottom+h)*clamp(bottom-y);
+                    pixel(buffer, stride, x-box.x, y-box.y, 0xe2f3ff, 237*coverage);
+                }
+            }
+        }
+    }
+    float leaves = growth(2, now);
+    for (int i = 0; i < BANKS*9*leaves; ++i) {
+        int row = i/BANKS;
+        float x = banks[i%BANKS]+(i*37%61-30)*(1-row*.08f);
+        float y = rim(x)-3-row*.6f;
+        double angle = (rim(x+5)-rim(x-5))*.1 + (i*47%39-19)*.017453293;
+        float sn = wave(angle), cs = wave(angle+1.570796327);
+        for (int v = (int)y-6; v <= y+6; ++v) {
+            for (int u = (int)x-6; u <= x+6; ++u) {
+                float dx = u+.5f-x, dy = v+.5f-y;
+                float along = (dx*cs+dy*sn)/6, across = (dy*cs-dx*sn)/2.4f;
+                float a = clamp(.5f+(1-along*along-across*across)*1.2f);
+                pixel(buffer, stride, u-box.x, v-box.y, leaf_colors[i%4], 255*a);
+            }
+        }
+        streak(buffer, stride, x-box.x-6*cs, y-box.y-6*sn, 10*cs, 10*sn, .8f, 0xffdf80, 153);
+    }
+}
+
 static void render(uint8_t *buffer, int stride, double seconds) {
     for (int y = 0; y < box.h; ++y)
         memcpy(buffer + y*stride, background + y*box.w, box.w * 4);
@@ -343,6 +416,7 @@ static void render(uint8_t *buffer, int stride, double seconds) {
     particles(buffer, stride, seconds, RAIN);
     particles(buffer, stride, seconds, LEAVES);
     particles(buffer, stride, seconds, SPARKS);
+    if (fx.deposits) deposits(buffer, stride, seconds);
 }
 
 static uint32_t table[256];
@@ -372,7 +446,7 @@ static int valid_effects(void) {
         Particles p = fx.particles[i];
         if (p.density > 100 || p.size < 25 || p.size > 300 || p.speed < 25 || p.speed > 300) return 0;
     }
-    return fx.density <= 100 && fx.size >= 25 && fx.size <= 300 &&
+    return fx.deposits <= 7 && fx.density <= 100 && fx.size >= 25 && fx.size <= 300 &&
         fx.speed >= 25 && fx.speed <= 300 && fx.shade <= 300 &&
         fx.width <= 100 && fx.sides <= 15 && fx.alpha <= 255 &&
         fx.lights <= 100 && fx.light_size >= 25 && fx.light_size <= 300 &&
@@ -386,6 +460,7 @@ static void log_status(const char *text) {
 
 static void session(int fd) {
     int opened = 0, loaded = 0, active = 0;
+    fx.deposits = 0;
     uint64_t start = now_ms(), deadline = start + TIMEOUT_MS, next = deadline;
     for (;;) {
         uint64_t now = now_ms();
@@ -433,7 +508,11 @@ static void session(int fd) {
                     h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
             if (!active || fx.shade != old.shade || fx.width != old.width ||
                     fx.sides != old.sides || fx.alpha != old.alpha) prepare_background();
-            if (!post_frame((now_ms()-start)/1000.0)) {
+            double seconds = (now_ms()-start)/1000.0;
+            for (int i = 0; i < 3; ++i) {
+                if (fx.deposits & ~old.deposits & (1u << i)) deposit_start[i] = seconds;
+            }
+            if (!post_frame(seconds)) {
                 log_status("Screen: first post failed\n");
                 return;
             }
@@ -468,7 +547,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/3\n";
+        const char version[] = "atlasdim-background/4\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

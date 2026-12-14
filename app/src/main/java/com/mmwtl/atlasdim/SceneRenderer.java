@@ -274,7 +274,92 @@ final class SceneRenderer {
         paint.setStrokeWidth(0);
     }
 
-    static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
+    // Верхняя кромка панели G636 в координатах приборки, а не окна фона.
+    private static final int[] RIM = {474, 473, 472, 469, 466, 461, 457, 452, 448, 445, 442, 440, 439, 438, 437};
+    private static final int[] BANKS = {48, 147, 518, 616, 730, 805, 1130, 1220, 1320, 1450, 1560, 1660, 1770, 1870};
+    private static final int[] POOLS = {91, 500, 772, 1155, 1410, 1610, 1820};
+
+    static float rim(float x) {
+        float t = (Math.min(x, 1920 - x) - 560) / 10;
+        if (t <= 0) return 474;
+        if (t >= 14) return 437;
+        int i = (int) t;
+        return RIM[i] + (RIM[i + 1] - RIM[i]) * (t - i);
+    }
+
+    static final class Deposits {
+        private final long[] start = new long[3];
+        private final Path bank = new Path();
+        private int mask;
+
+        void update(int enabled, long now) {
+            for (int i = 0; i < start.length; i++) {
+                if ((enabled & ~mask & (1 << i)) != 0) start[i] = now;
+            }
+            mask = enabled;
+        }
+
+        private float growth(int i, long now) {
+            return (mask & (1 << i)) == 0 ? 0 : Math.min(1, (now - start[i]) / 30000f);
+        }
+
+        void draw(Canvas canvas, Paint paint, long now) {
+            float rain = growth(1, now);
+            if (rain > 0) {
+                for (int i = 0; i < POOLS.length; i++) {
+                    float x = POOLS[i], y = rim(x) - 2 * rain;
+                    float r = (31 + i * 17 % 26) * (float) Math.sqrt(rain);
+                    paint.setColor(0xbb508dbe);
+                    canvas.drawOval(x - r, y - 2*rain, x + r, y + 2*rain, paint);
+                    paint.setColor(0xd5bef0ff);
+                    canvas.drawOval(x - r*.7f, y - rain, x + r*.2f, y, paint);
+                }
+            }
+            float snow = growth(0, now);
+            if (snow > 0) {
+                for (int i = 0; i < BANKS.length; i++) {
+                    float x = BANKS[i], r = (48 + i*13 % 22) * (.35f + .65f*snow);
+                    float height = snow * (7 + i*5 % 6);
+                    bank.rewind();
+                    for (int j = -24; j <= 24; j++) {
+                        float u = j / 24f, px = x + r*u;
+                        float h = height * (1-u*u) * (.84f + .16f*(float) Math.cos(7*u+i));
+                        if (j == -24) bank.moveTo(px, rim(px));
+                        else bank.lineTo(px, rim(px) - h);
+                    }
+                    for (int j = 24; j >= -24; j--) {
+                        float px = x + r*j/24;
+                        bank.lineTo(px, rim(px));
+                    }
+                    bank.close();
+                    paint.setColor(0xede2f3ff);
+                    canvas.drawPath(bank, paint);
+                }
+            }
+            float leaves = growth(2, now);
+            for (int i = 0; i < BANKS.length * 9 * leaves; i++) {
+                int row = i / BANKS.length;
+                float x = BANKS[i % BANKS.length] + (i*37 % 61 - 30) * (1 - row*.08f);
+                float y = rim(x) - 3 - row*.6f;
+                float slope = (rim(x + 5) - rim(x - 5)) / 10;
+                canvas.save();
+                canvas.translate(x, y);
+                canvas.rotate((float) Math.toDegrees(Math.atan(slope)) + i*47 % 39 - 19);
+                paint.setColor(LEAF_COLORS[i % 4]);
+                canvas.drawOval(-6, -2.4f, 6, 2.4f, paint);
+                paint.setColor(0x99ffdf80);
+                paint.setStrokeWidth(.8f);
+                canvas.drawLine(-6, 0, 4, 0, paint);
+                canvas.restore();
+            }
+            paint.setStrokeWidth(0);
+            paint.setColor(Color.WHITE);
+        }
+    }
+
+
+    static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs,
+            Deposits deposits) {
         particles(canvas, config, SceneConfig.ParticleKind.STARS, w, h, paint, timeMs);
         if (config.fog > 0) Fog.draw(canvas, config, w, h, paint, timeMs);
         if (config.fireflies > 0) {
@@ -302,6 +387,12 @@ final class SceneRenderer {
         particles(canvas, config, SceneConfig.ParticleKind.RAIN, w, h, paint, timeMs);
         particles(canvas, config, SceneConfig.ParticleKind.LEAVES, w, h, paint, timeMs);
         particles(canvas, config, SceneConfig.ParticleKind.SPARKS, w, h, paint, timeMs);
+        if (deposits != null && config.depositMask() != 0) {
+            canvas.save();
+            canvas.translate(-config.background.x, -config.background.y);
+            deposits.draw(canvas, paint, timeMs);
+            canvas.restore();
+        }
         if (config.edgeShade > 0 && config.shadeWidth > 0) {
             canvas.save();
             canvas.scale(w / 2f, h / 2f);
@@ -332,15 +423,20 @@ final class SceneRenderer {
     }
 
     static void drawAt(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text,
-            int originX, int originY) {
+            int originX, int originY, Deposits deposits) {
         canvas.save();
         canvas.translate(layer.x - originX, layer.y - originY);
         canvas.clipRect(0, 0, layer.w, layer.h);
-        draw(canvas, config, layer, text);
+        draw(canvas, config, layer, text, deposits);
         canvas.restore();
     }
 
     static void draw(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text) {
+        draw(canvas, config, layer, text, null);
+    }
+
+    private static void draw(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text,
+            Deposits deposits) {
         if (layer.driveGearOnly && text.isEmpty()) {
             return;
         }
@@ -352,7 +448,7 @@ final class SceneRenderer {
                 Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
             }
             if (!config.animatedBackground()) {
-                drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
+                drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis(), deposits);
             }
             if (config.grid) {
                 paint.setColor(Color.WHITE);
@@ -370,7 +466,7 @@ final class SceneRenderer {
             }
             // Для QNX сетка входит в отправляемую основу, эффекты рисуются поверх неё.
             if (config.animatedBackground()) {
-                drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
+                drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis(), deposits);
             }
             canvas.restore();
             return;

@@ -27,6 +27,7 @@ final class ScenePreview extends View {
     private static final int EDGE = 16;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final SceneRenderer.Deposits deposits = new SceneRenderer.Deposits();
     private Bitmap clusterReference;
     private Bitmap clusterBackground;
     private SceneConfig config = new SceneConfig();
@@ -104,6 +105,7 @@ final class ScenePreview extends View {
         if (dragging != null) {
             return; // Во время жеста геометрию ведёт палец, а не поля ввода.
         }
+        deposits.update(config.depositMask(), android.os.SystemClock.uptimeMillis());
         this.config = new SceneConfig(config);
         this.valid = valid;
         invalidate();
@@ -205,7 +207,7 @@ final class ScenePreview extends View {
         if (!here(layer)) {
             return;
         }
-        SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.previewText(config, layer), 0, 0);
+        SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.previewText(config, layer), 0, 0, deposits);
     }
 
     private void drawFrame(Canvas canvas, SceneConfig.Layer layer, boolean selected) {
