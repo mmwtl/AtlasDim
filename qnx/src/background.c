@@ -44,11 +44,14 @@ typedef struct {
     uint32_t seq, length, crc, header_crc;
 } Header;
 typedef struct { int32_t x, y, w, h; } Bounds;
+enum Kind { RAIN, LEAVES, STARS, SPARKS, KIND_COUNT };
+typedef struct { uint32_t density, size, speed; } Particles;
 typedef struct {
     uint32_t density, size, speed, shade, width, sides, alpha;
     uint32_t lights, light_size, light_speed, fog, fog_speed;
+    Particles particles[KIND_COUNT];
 } Effects;
-_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 48, "wire ABI");
+_Static_assert(sizeof(Header) == 24 && sizeof(Bounds) == 16 && sizeof(Effects) == 96, "wire ABI");
 
 static Bounds box;
 static Effects fx;
@@ -207,9 +210,108 @@ static void fog(uint8_t *buffer, int stride, double seconds) {
     }
 }
 
+static void pixel(uint8_t *buffer, int stride, int x, int y, unsigned rgb, unsigned a) {
+    if (!a || x < 0 || y < 0 || x >= box.w || y >= box.h) return;
+    uint8_t *p = buffer + y*stride + x*4;
+    unsigned l = light[y*box.w+x];
+    for (int c = 0; c < 4; ++c) {
+        unsigned target = c == 3 ? fx.alpha : (((rgb >> (8*c)) & 255)*l+127)/255;
+        p[c] = (p[c]*(255-a) + target*a + 127)/255;
+    }
+}
+
+/* Walk the longer axis, covering only the width of the streak. */
+static void streak(uint8_t *buffer, int stride, float x, float y, float dx, float dy,
+                   float width, unsigned rgb, unsigned alpha) {
+    int vertical = __builtin_fabsf(dy) > __builtin_fabsf(dx);
+    float start = vertical ? y : x, end = start + (vertical ? dy : dx);
+    float lo = start < end ? start : end, hi = start < end ? end : start;
+    for (int i = (int)lo; i < hi; ++i) {
+        float f = (i+.5f-start)/(end-start);
+        float mid = vertical ? x + dx*f : y + dy*f;
+        float coverage = clamp(i+1-lo) * clamp(hi-i);
+        for (int j = (int)(mid-width*.5f-1); j <= mid+width*.5f+1; ++j) {
+            float a = coverage * clamp(width*.5f+.5f-__builtin_fabsf(j+.5f-mid));
+            pixel(buffer, stride, vertical ? j : i, vertical ? i : j, rgb, alpha*a);
+        }
+    }
+}
+
+static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kind) {
+    static const unsigned colors[] = {0xe56930, 0xffbf46, 0xc6442a, 0xd69235};
+    Particles p = fx.particles[kind];
+    if (!p.density) return;
+    double t = seconds*p.speed/100;
+    float size = p.size/100.f;
+    uint64_t seed = (812 + kind) ^ 0x5deece66dULL;
+    unsigned count = p.density * (kind == RAIN ? 3 : kind == LEAVES ? 1 : 2);
+    for (unsigned i = 0; i < count; ++i) {
+        float d = bits(&seed, 24)/16777216.f;
+        float x = fraction(&seed)*box.w;
+        double phase = fraction(&seed);
+        float r = size*(.5f+d);
+        if (kind == RAIN) {
+            float length = 20*r;
+            float y = wrap(phase*(box.h+length)+t*(180+260*d), box.h+length);
+            x = wrap(x+(box.h-y)*.18f+box.w+length, box.w+length)-length*.5f;
+            streak(buffer, stride, x, y, length*.18f, -length, .55f+r*.65f, 0xacd6ff, 55+110*d);
+        } else if (kind == LEAVES) {
+            float a = 8*r;
+            double angle = t*(1+d)+i;
+            float b = a*(.32f+.19f*wave(angle*1.7));
+            float y = wrap(phase*(box.h+2*a)+t*(20+27*d), box.h+2*a)-a;
+            x += 24*wave(angle*.8);
+            float sn = wave(angle), cs = wave(angle+1.570796327);
+            for (int v = (int)(y-a-1); v <= y+a+1; ++v) {
+                for (int u = (int)(x-a-1); u <= x+a+1; ++u) {
+                    float dx = u+.5f-x, dy = v+.5f-y;
+                    float along = (dx*cs+dy*sn)/a, across = (dy*cs-dx*sn)/b;
+                    float coverage = clamp(.5f+(1-along*along-across*across)*b*.5f);
+                    pixel(buffer, stride, u, v, colors[i%4], 255*coverage);
+                }
+            }
+            streak(buffer, stride, x-1.25f*a*cs, y-1.25f*a*sn, 1.9f*a*cs, 1.9f*a*sn,
+                   .7f*size, 0xffdf80, 153);
+        } else if (kind == STARS) {
+            float y = phase*box.h*.65;
+            unsigned alpha = 140 + 98*wave(t*(1+d)+i);
+            for (int v = (int)(y-r-1); v <= y+r+1; ++v) {
+                for (int u = (int)(x-r-1); u <= x+r+1; ++u) {
+                    float dx = u+.5f-x, dy = v+.5f-y;
+                    pixel(buffer, stride, u, v, 0xdeeeff, alpha*clamp(r+.5f-__builtin_sqrtf(dx*dx+dy*dy)));
+                }
+            }
+            if (d > .94f) {
+                streak(buffer, stride, x-3*r, y, 6*r, 0, .65f*size, 0xdeeeff, alpha);
+                streak(buffer, stride, x, y-3*r, 0, 6*r, .65f*size, 0xdeeeff, alpha);
+            }
+        } else {
+            float life = wrap(phase+t*(.16+.22*d), 1);
+            float y = box.h*(1-life*(.45f+.55f*d));
+            x += 15*wave(t*2+i)+32*life;
+            streak(buffer, stride, x, y, -r, 4*r, 1.6f*r, i%3 ? 0xffbc50 : 0xff6426, 255*(1-life*life));
+        }
+    }
+    if (kind == STARS) {
+        double period = 8-p.density*.05;
+        double f = wrap(t, period)/1.25;
+        if (f < 1) {
+            float x = box.w*(.32+((uint64_t)(t/period)*37%65)*.01-.28*f);
+            float y = box.h*(.06+.45*f);
+            for (int i = 0; i < 16; ++i) {
+                streak(buffer, stride, x, y, 6*size, -3*size, 1.6f*size, 0xdeeeff,
+                       (16-i)*15*clamp(wave(f*3.141592654)));
+                x += 6*size;
+                y -= 3*size;
+            }
+        }
+    }
+}
+
 static void render(uint8_t *buffer, int stride, double seconds) {
     for (int y = 0; y < box.h; ++y)
         memcpy(buffer + y*stride, background + y*box.w, box.w * 4);
+    particles(buffer, stride, seconds, STARS);
     if (fx.fog) fog(buffer, stride, seconds);
     if (fx.lights) fireflies(buffer, stride, seconds);
     uint64_t seed = 636 ^ 0x5deece66dULL;
@@ -238,6 +340,9 @@ static void render(uint8_t *buffer, int stride, double seconds) {
             }
         }
     }
+    particles(buffer, stride, seconds, RAIN);
+    particles(buffer, stride, seconds, LEAVES);
+    particles(buffer, stride, seconds, SPARKS);
 }
 
 static uint32_t table[256];
@@ -263,6 +368,10 @@ static int receive(int fd, void *data, unsigned length, uint64_t deadline) {
 }
 
 static int valid_effects(void) {
+    for (int i = 0; i < KIND_COUNT; ++i) {
+        Particles p = fx.particles[i];
+        if (p.density > 100 || p.size < 25 || p.size > 300 || p.speed < 25 || p.speed > 300) return 0;
+    }
     return fx.density <= 100 && fx.size >= 25 && fx.size <= 300 &&
         fx.speed >= 25 && fx.speed <= 300 && fx.shade <= 300 &&
         fx.width <= 100 && fx.sides <= 15 && fx.alpha <= 255 &&
@@ -329,7 +438,8 @@ static void session(int fd) {
                 return;
             }
             log_status("effects applied\n");
-            active = (fx.density || fx.lights || fx.fog) && fx.alpha;
+            active = (fx.density || fx.lights || fx.fog || fx.particles[RAIN].density ||
+                    fx.particles[LEAVES].density || fx.particles[STARS].density || fx.particles[SPARKS].density) && fx.alpha;
             next = now_ms() + FRAME_MS;
         } else if (h.type == PING && !h.length && !h.crc) {
             reply = PONG;
@@ -358,7 +468,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/2\n";
+        const char version[] = "atlasdim-background/3\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

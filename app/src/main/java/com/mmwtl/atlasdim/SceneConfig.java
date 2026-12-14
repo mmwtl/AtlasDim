@@ -44,6 +44,24 @@ final class SceneConfig {
     int alpha = 255;
     int edgeShade;
     int shadeWidth = 45;
+    // Порядок также задаёт раскладку пакета EFFECTS.
+    enum ParticleKind {
+        RAIN("rain"), LEAVES("leaves"), STARS("stars"), SPARKS("sparks");
+
+        final String key;
+
+        ParticleKind(String key) {
+            this.key = key;
+        }
+    }
+
+    static final class Particles {
+        int density;
+        int size = 100;
+        int speed = 100;
+    }
+
+    final Particles[] particles = {new Particles(), new Particles(), new Particles(), new Particles()};
     int fog;
     int fogSpeed = 100;
     int snow;
@@ -376,6 +394,11 @@ final class SceneConfig {
         alpha = other.alpha;
         edgeShade = other.edgeShade;
         shadeWidth = other.shadeWidth;
+        for (int i = 0; i < particles.length; i++) {
+            particles[i].density = other.particles[i].density;
+            particles[i].size = other.particles[i].size;
+            particles[i].speed = other.particles[i].speed;
+        }
         fog = other.fog;
         fogSpeed = other.fogSpeed;
         snow = other.snow;
@@ -529,6 +552,7 @@ final class SceneConfig {
     }
 
     private boolean hasAnimation() {
+        for (Particles p : particles) if (p.density > 0) return true;
         return snow > 0 || fireflies > 0 || fog > 0;
     }
 
@@ -566,6 +590,12 @@ final class SceneConfig {
         if (shadeWidth < 0 || shadeWidth > 100
                 || snow < 0 || snow > 100) {
             throw new IllegalArgumentException("Ширина затемнения и густота снега: 0…100%");
+        }
+        for (Particles p : particles) {
+            if (p.density < 0 || p.density > 100 || p.size < 25 || p.size > 300
+                    || p.speed < 25 || p.speed > 300) {
+                throw new IllegalArgumentException("Частицы: плотность 0…100%, размер и скорость 25…300%");
+            }
         }
         if (fog < 0 || fog > 100 || fogSpeed < 25 || fogSpeed > 300) {
             throw new IllegalArgumentException("Туман: плотность 0…100%, скорость 25…300%");
@@ -631,6 +661,10 @@ final class SceneConfig {
             for (Layer layer : layers.values()) {
                 json.put(layer.id(), layer.toJson());
             }
+            for (ParticleKind kind : ParticleKind.values()) {
+                Particles p = particles[kind.ordinal()];
+                json.put(kind.key, p.density).put(kind.key + "Size", p.size).put(kind.key + "Speed", p.speed);
+            }
             json.put(information.id(), new JSONObject().put("display", information.display).put("z", information.z));
             json.put("separateInformation", separateInformation);
             return json.toString();
@@ -668,6 +702,12 @@ final class SceneConfig {
         config.color = json.optInt("color", config.color);
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);
         config.shadeWidth = json.optInt("shadeWidth", config.shadeWidth);
+        for (ParticleKind kind : ParticleKind.values()) {
+            Particles p = config.particles[kind.ordinal()];
+            p.density = json.optInt(kind.key, 0);
+            p.size = json.optInt(kind.key + "Size", 100);
+            p.speed = json.optInt(kind.key + "Speed", 100);
+        }
         config.fog = json.optInt("fog", config.fog);
         config.fogSpeed = json.optInt("fogSpeed", config.fogSpeed);
         config.fireflies = json.optInt("fireflies", config.fireflies);

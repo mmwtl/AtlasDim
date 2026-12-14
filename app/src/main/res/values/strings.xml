@@ -150,6 +150,13 @@
     <string name="background_color_hint">Цвет #RRGGBB</string>
     <string name="effects_independent">Эффекты можно сочетать. При выключенном фоне они видны поверх штатной картинки. Размер и положение задаются во вкладке «Фон».</string>
     <string name="background_effect">Эффекты</string>
+    <string name="background_rain">Дождь</string>
+    <string name="background_leaves">Листопад</string>
+    <string name="background_stars">Звездопад</string>
+    <string name="background_sparks">Искры</string>
+    <string name="effect_density">Плотность</string>
+    <string name="effect_size">Размер</string>
+    <string name="effect_speed">Скорость</string>
     <string name="background_fog">Туман</string>
     <string name="fog_density">Плотность тумана</string>
     <string name="fog_speed">Скорость тумана</string>

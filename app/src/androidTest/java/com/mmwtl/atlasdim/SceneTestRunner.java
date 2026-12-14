@@ -409,17 +409,20 @@ public final class SceneTestRunner extends Instrumentation {
         normalSpeed.recycle();
         SceneConfig test = new SceneConfig(config);
         test.edgeShade = 0;
-        for (int mask = 0; mask < 8; mask++) {
+        for (int mask = 0; mask < 128; mask++) {
             test.snow = (mask & 1) == 0 ? 0 : 50;
             test.fireflies = (mask & 2) == 0 ? 0 : 18;
+            for (int i = 0; i < test.particles.length; i++) {
+                test.particles[i].density = (mask & (8 << i)) == 0 ? 0 : 55;
+            }
             test.fog = (mask & 4) == 0 ? 0 : 60;
             test.validate();
             check(test.animatedBackground() == (mask != 0), "animated mode " + mask);
             check((effectPixels(image, test, 1000) > 0) == (mask != 0), "preview " + mask);
-            if (mask == 4) {
+            if (Integer.bitCount(mask) == 1) {
                 Bitmap still = image.copy(image.getConfig(), false);
                 effectPixels(image, test, 4000);
-                check(!still.sameAs(image), "fog moves");
+                check(!still.sameAs(image), "effect moves " + mask);
                 still.recycle();
             }
         }
@@ -438,7 +441,7 @@ public final class SceneTestRunner extends Instrumentation {
                 await(() -> bg.effects == 1 && bg.pings >= 2, 5000, "native snow heartbeat");
                 check(bg.frames == 1 && bg.frame.length == 1920 * 532 * 4
                         && intAt(bg.frame, 0) == 0xff3a2410, "one unshaded RGBA base");
-                check(bg.params.length == 48 && intAt(bg.params, 0) == 70
+                check(bg.params.length == 96 && intAt(bg.params, 0) == 70
                         && intAt(bg.params, 4) == 250 && intAt(bg.params, 8) == 50
                         && intAt(bg.params, 12) == 300 && intAt(bg.params, 16) == 50
                         && intAt(bg.params, 20) == 9 && intAt(bg.params, 24) == 255, "effect payload");
@@ -466,6 +469,11 @@ public final class SceneTestRunner extends Instrumentation {
                 check(bg.frames == 1 && intAt(bg.params, 28) == 0 && intAt(bg.params, 0) == 70, "snow without base");
                 config.fog = 65;
                 config.fogSpeed = 175;
+                for (int i = 0; i < config.particles.length; i++) {
+                    config.particles[i].density = 40 + i;
+                    config.particles[i].size = 90 + i;
+                    config.particles[i].speed = 130 + i;
+                }
                 config.fireflies = 18;
                 SceneConfig combined = SceneConfig.fromJson(config.toJson());
                 check(combined.snow == 70 && combined.fireflies == 18 && combined.fog == 65
@@ -478,6 +486,12 @@ public final class SceneTestRunner extends Instrumentation {
                 check(session.update(config), "replace base");
                 await(() -> bg.effects == 6, 2000, "replacement received");
                 check(bg.frames == 2 && intAt(bg.frame, 0) == 0xff664422, "one replacement base");
+                for (int i = 0; i < config.particles.length; i++) {
+                    int offset = 48 + i * 12;
+                    check(intAt(bg.params, offset) == 40 + i && intAt(bg.params, offset + 4) == 90 + i
+                            && intAt(bg.params, offset + 8) == 130 + i, "particle settings " + i);
+                    config.particles[i].density = 0;
+                }
                 config.snow = config.fireflies = config.fog = 0;
                 check(!session.update(config) && !DimDaemon.signature(copy).equals(DimDaemon.signature(config)),
                         "static mode requires the legacy daemon");
@@ -528,7 +542,7 @@ public final class SceneTestRunner extends Instrumentation {
         check(DimDaemon.runningNames("123 /tmp/atlasdim-background 2 0 127 0 0 1\n"
                 + "124 /tmp/atlasdim-background-extra").equals(Arrays.asList("atlasdim-background")),
                 "only our exact daemon name");
-        pass("native snow and fireflies, single base, 48-byte combined effects, base replacement and daemon selection");
+        pass("native snow and fireflies, single base, 96-byte combined effects, base replacement and daemon selection");
     }
 
     /** Requires the host test server on the emulator's 10.0.2.2 loopback alias. */
@@ -538,6 +552,7 @@ public final class SceneTestRunner extends Instrumentation {
         config.clock.enabled = false;
         config.grid = false;
         config.snow = 60;
+        for (SceneConfig.Particles p : config.particles) p.density = 45;
         config.fill = Backgrounds.ASSET + "c05-dusk-forest.webp";
         CountDownLatch sent = new CountDownLatch(1);
         CountDownLatch ended = new CountDownLatch(1);

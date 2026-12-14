@@ -187,7 +187,95 @@ final class SceneRenderer {
         }
     }
 
+    private static final int[] LEAF_COLORS = {0xffe56930, 0xffffbf46, 0xffc6442a, 0xffd69235};
+
+    private static void particles(Canvas canvas, SceneConfig config, SceneConfig.ParticleKind kind,
+            int w, int h, Paint paint, long timeMs) {
+        SceneConfig.Particles p = config.particles[kind.ordinal()];
+        if (p.density == 0) return;
+        double t = timeMs / 1000.0 * p.speed / 100;
+        float size = p.size / 100f;
+        java.util.Random random = new java.util.Random(812 + kind.ordinal());
+        int count = p.density * (kind == SceneConfig.ParticleKind.RAIN ? 3 : kind == SceneConfig.ParticleKind.LEAVES ? 1 : 2);
+        for (int i = 0; i < count; i++) {
+            float d = random.nextFloat();
+            float x = (float) (random.nextDouble() * w);
+            double phase = random.nextDouble();
+            float r = size * (0.5f + d);
+            switch (kind) {
+                case RAIN: {
+                    float length = 20 * r;
+                    float y = (float) ((phase * (h + length) + t * (180 + 260 * d)) % (h + length));
+                    x = (x + (h - y) * .18f + w + length) % (w + length) - length * .5f;
+                    paint.setColor(0xffacd6ff);
+                    paint.setAlpha(55 + (int) (110 * d));
+                    paint.setStrokeWidth(.55f + r * .65f);
+                    canvas.drawLine(x, y, x + length * .18f, y - length, paint);
+                    break;
+                }
+                case LEAVES: {
+                    float a = 8 * r;
+                    double angle = t * (1 + d) + i;
+                    float b = a * (.32f + .19f * (float) Math.sin(angle * 1.7));
+                    float y = (float) ((phase * (h + 2 * a) + t * (20 + 27 * d)) % (h + 2 * a)) - a;
+                    x += 24 * Math.sin(angle * .8);
+                    canvas.save();
+                    canvas.translate(x, y);
+                    canvas.rotate((float) Math.toDegrees(angle));
+                    paint.setColor(LEAF_COLORS[i % 4]);
+                    canvas.drawOval(-a, -b, a, b, paint);
+                    paint.setColor(0x99ffdf80);
+                    paint.setStrokeWidth(.7f * size);
+                    canvas.drawLine(-a * 1.25f, 0, a * .65f, 0, paint);
+                    canvas.restore();
+                    break;
+                }
+                case STARS: {
+                    float y = (float) (phase * h * .65);
+                    paint.setColor(0xffdeeeff);
+                    paint.setAlpha((int) (140 + 98 * Math.sin(t * (1 + d) + i)));
+                    canvas.drawCircle(x, y, r, paint);
+                    if (d > .94f) {
+                        paint.setStrokeWidth(.65f * size);
+                        canvas.drawLine(x - 3*r, y, x + 3*r, y, paint);
+                        canvas.drawLine(x, y - 3*r, x, y + 3*r, paint);
+                    }
+                    break;
+                }
+                case SPARKS: {
+                    float life = (float) ((phase + t * (.16 + .22 * d)) % 1);
+                    float y = h * (1 - life * (.45f + .55f * d));
+                    x += 15 * Math.sin(t * 2 + i) + 32 * life;
+                    paint.setColor(i % 3 == 0 ? 0xffff6426 : 0xffffbc50);
+                    paint.setAlpha((int) (255 * (1 - life * life)));
+                    paint.setStrokeWidth(1.6f * r);
+                    canvas.drawLine(x, y, x - r, y + 4*r, paint);
+                    break;
+                }
+            }
+        }
+        if (kind == SceneConfig.ParticleKind.STARS) {
+            double period = 8 - p.density * .05;
+            double f = t % period / 1.25;
+            if (f < 1) {
+                float x = (float) (w * (.32 + ((long) (t / period) * 37 % 65) * .01 - .28 * f));
+                float y = (float) (h * (.06 + .45 * f));
+                paint.setColor(0xffdeeeff);
+                paint.setStrokeWidth(1.6f * size);
+                for (int i = 0; i < 16; i++) {
+                    paint.setAlpha((int) ((16 - i) * 15 * Math.sin(f * Math.PI)));
+                    canvas.drawLine(x, y, x + 6*size, y - 3*size, paint);
+                    x += 6*size;
+                    y -= 3*size;
+                }
+            }
+        }
+        paint.setColor(Color.WHITE);
+        paint.setStrokeWidth(0);
+    }
+
     static void drawEffects(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
+        particles(canvas, config, SceneConfig.ParticleKind.STARS, w, h, paint, timeMs);
         if (config.fog > 0) Fog.draw(canvas, config, w, h, paint, timeMs);
         if (config.fireflies > 0) {
             drawFireflies(canvas, config, w, h, paint, timeMs);
@@ -211,6 +299,9 @@ final class SceneRenderer {
             }
             paint.setAlpha(255);
         }
+        particles(canvas, config, SceneConfig.ParticleKind.RAIN, w, h, paint, timeMs);
+        particles(canvas, config, SceneConfig.ParticleKind.LEAVES, w, h, paint, timeMs);
+        particles(canvas, config, SceneConfig.ParticleKind.SPARKS, w, h, paint, timeMs);
         if (config.edgeShade > 0 && config.shadeWidth > 0) {
             canvas.save();
             canvas.scale(w / 2f, h / 2f);

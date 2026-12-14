@@ -125,6 +125,10 @@ public final class MainActivity extends ScaledActivity {
     private SeekBar shadeWidth;
     private Switch snowfall;
     private Switch fireflyEffect;
+    private final Switch[] particleSwitch = new Switch[SceneConfig.ParticleKind.values().length];
+    private final SeekBar[] particleDensity = new SeekBar[particleSwitch.length];
+    private final SeekBar[] particleSize = new SeekBar[particleSwitch.length];
+    private final SeekBar[] particleSpeed = new SeekBar[particleSwitch.length];
     private Switch fogEnabled;
     private SeekBar fog;
     private SeekBar fogSpeed;
@@ -492,6 +496,29 @@ public final class MainActivity extends ScaledActivity {
 
         alpha = backgroundSlider(picture, R.string.background_opacity, 0, 255,
                 parse(prefs.getString("alpha", "255"), 255));
+        int strength = prefs.getInt("edgeShade", 0);
+        shadeEnabled = toggle(picture, R.string.background_shade, prefs.getBoolean("shadeEnabled", strength > 0));
+        LinearLayout shadeSettings = column();
+        picture.addView(shadeSettings);
+        shadeSettings.setVisibility(shadeEnabled.isChecked() ? View.VISIBLE : View.GONE);
+        shadeEnabled.setOnCheckedChangeListener((v, checked) -> {
+            shadeSettings.setVisibility(checked ? View.VISIBLE : View.GONE);
+            refreshPreview();
+        });
+        edgeShade = backgroundSlider(shadeSettings, R.string.shade_strength, 1, 300,
+                strength > 0 ? strength : 100);
+        shadeWidth = backgroundSlider(shadeSettings, R.string.background_width, 0, 100,
+                prefs.getInt("shadeWidth", previewConfig.shadeWidth));
+        LinearLayout horizontal = new LinearLayout(this);
+        LinearLayout vertical = new LinearLayout(this);
+        shadeSettings.addView(horizontal);
+        shadeSettings.addView(vertical);
+        shadeLeft = toggle(horizontal, R.string.shade_left, prefs.getBoolean("shadeLeft", true));
+        shadeLeft.setPadding(0, dp(10), dp(16), dp(4));
+        shadeRight = toggle(horizontal, R.string.shade_right, prefs.getBoolean("shadeRight", true));
+        shadeTop = toggle(vertical, R.string.shade_top, prefs.getBoolean("shadeTop", true));
+        shadeTop.setPadding(0, dp(10), dp(16), dp(4));
+        shadeBottom = toggle(vertical, R.string.shade_bottom, prefs.getBoolean("shadeBottom", true));
         grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
         if (!SceneConfig.singleLayer(Vehicle.current())) {
             picture.addView(hint(R.string.background_hint));
@@ -503,28 +530,36 @@ public final class MainActivity extends ScaledActivity {
         page.addView(effectsLocked);
         effectsCard = card(page, R.string.background_effect);
         effectsCard.addView(hint(R.string.effects_independent));
-        LinearLayout first = new LinearLayout(this);
-        LinearLayout second = new LinearLayout(this);
-        effectsCard.addView(first, margin(8));
-        effectsCard.addView(second, margin(8));
+        int columns = getResources().getConfiguration().screenWidthDp >= 620 ? 4 : 2;
         int density = prefs.getInt("snow", 0);
-        int strength = prefs.getInt("edgeShade", 0);
         int[] titles = {R.string.background_snowfall, R.string.background_fireflies,
-                R.string.background_fog, R.string.background_shade};
-        int[] colors = {0xff69d6ff, 0xffffce54, 0xff92e4bf, 0xffbd96ff};
+                R.string.background_fog,
+                R.string.background_rain, R.string.background_leaves,
+                R.string.background_stars, R.string.background_sparks};
+        LinearLayout[] rows = new LinearLayout[(titles.length + columns - 1) / columns];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = new LinearLayout(this);
+            effectsCard.addView(rows[i], margin(8));
+        }
+        int[] colors = {0xff69d6ff, 0xffffce54, 0xff92e4bf,
+                0xff799cff, 0xffed9749, 0xffc7e9ff, 0xffff6542};
         boolean[] enabled = {prefs.getBoolean("snowEnabled", density > 0),
                 prefs.getBoolean("firefliesEnabled", false), prefs.getBoolean("fogEnabled", false),
-                prefs.getBoolean("shadeEnabled", strength > 0)};
+                prefs.getBoolean("rainEnabled", false), prefs.getBoolean("leavesEnabled", false),
+                prefs.getBoolean("starsEnabled", false), prefs.getBoolean("sparksEnabled", false)};
         TextView[] selectors = new TextView[titles.length];
         LinearLayout[] panels = new LinearLayout[titles.length];
         LinearLayout[] settings = new LinearLayout[titles.length];
         Switch[] switches = new Switch[titles.length];
+        // В старой раскладке позицию 3 занимало затемнение.
         int selected = prefs.getInt("backgroundEffectTab", -1);
+        if (selected == 3) selected = -1;
+        else if (selected > 3) selected--;
         for (int i = 0; i < titles.length; i++) {
             if (selected < 0 && enabled[i]) selected = i;
             TextView selector = Ui.segment(this, titles[i]);
             selectors[i] = selector;
-            Ui.addSegment(i < 2 ? first : second, selector);
+            Ui.addSegment(rows[i / columns], selector);
             panels[i] = column();
             effectsCard.addView(panels[i]);
             switches[i] = toggle(panels[i], titles[i], enabled[i]);
@@ -545,7 +580,7 @@ public final class MainActivity extends ScaledActivity {
                     Ui.setSegmentSelected(this, selectors[j], j == index);
                     panels[j].setVisibility(j == index ? View.VISIBLE : View.GONE);
                 }
-                prefs.edit().putInt("backgroundEffectTab", index).apply();
+                prefs.edit().putInt("backgroundEffectTab", index < 3 ? index : index + 1).apply();
             });
         }
         selectors[selected >= 0 && selected < titles.length ? selected : 0].callOnClick();
@@ -565,22 +600,17 @@ public final class MainActivity extends ScaledActivity {
         fog = backgroundSlider(mist, R.string.fog_density, 1, 100, prefs.getInt("fog", 45));
         fogSpeed = backgroundSlider(mist, R.string.fog_speed, 25, 300, prefs.getInt("fogSpeed", 100));
 
-        shadeEnabled = switches[3];
-        LinearLayout shadeSettings = settings[3];
-        edgeShade = backgroundSlider(shadeSettings, R.string.shade_strength, 1, 300,
-                strength > 0 ? strength : 100);
-        shadeWidth = backgroundSlider(shadeSettings, R.string.background_width, 0, 100,
-                prefs.getInt("shadeWidth", previewConfig.shadeWidth));
-        LinearLayout horizontal = new LinearLayout(this);
-        LinearLayout vertical = new LinearLayout(this);
-        shadeSettings.addView(horizontal);
-        shadeSettings.addView(vertical);
-        shadeLeft = toggle(horizontal, R.string.shade_left, prefs.getBoolean("shadeLeft", true));
-        shadeLeft.setPadding(0, dp(10), dp(16), dp(4));
-        shadeRight = toggle(horizontal, R.string.shade_right, prefs.getBoolean("shadeRight", true));
-        shadeTop = toggle(vertical, R.string.shade_top, prefs.getBoolean("shadeTop", true));
-        shadeTop.setPadding(0, dp(10), dp(16), dp(4));
-        shadeBottom = toggle(vertical, R.string.shade_bottom, prefs.getBoolean("shadeBottom", true));
+        for (SceneConfig.ParticleKind kind : SceneConfig.ParticleKind.values()) {
+            int i = kind.ordinal();
+            particleSwitch[i] = switches[3 + i];
+            LinearLayout body = settings[3 + i];
+            particleDensity[i] = backgroundSlider(body, R.string.effect_density, 1, 100,
+                    prefs.getInt(kind.key, 40));
+            particleSize[i] = backgroundSlider(body, R.string.effect_size, 25, 300,
+                    prefs.getInt(kind.key + "Size", 100));
+            particleSpeed[i] = backgroundSlider(body, R.string.effect_speed, 25, 300,
+                    prefs.getInt(kind.key + "Speed", 100));
+        }
     }
 
     private void paintIndicator(TextView selector, boolean enabled, int color) {
@@ -1102,6 +1132,7 @@ public final class MainActivity extends ScaledActivity {
         background.enabled.setEnabled(!locked);
         backgroundLocked.setVisibility(locked ? View.VISIBLE : View.GONE);
         effectsLocked.setVisibility(locked ? View.VISIBLE : View.GONE);
+        shadeEnabled.setEnabled(!locked);
         effectsCard.setVisibility(locked ? View.GONE : View.VISIBLE);
     }
 
@@ -1158,6 +1189,13 @@ public final class MainActivity extends ScaledActivity {
         config.shadeWidth = shadeWidth.getProgress();
         config.fog = fogEnabled.isChecked() ? fog.getProgress() : 0;
         config.fogSpeed = fogSpeed.getProgress();
+        for (SceneConfig.ParticleKind kind : SceneConfig.ParticleKind.values()) {
+            int i = kind.ordinal();
+            SceneConfig.Particles p = config.particles[i];
+            p.density = particleSwitch[i].isChecked() ? particleDensity[i].getProgress() : 0;
+            p.size = particleSize[i].getProgress();
+            p.speed = particleSpeed[i].getProgress();
+        }
         config.fireflies = fireflyEffect.isChecked() ? fireflies.getProgress() : 0;
         config.fireflySize = fireflySize.getProgress();
         config.fireflySpeed = fireflySpeed.getProgress();
@@ -1309,6 +1347,13 @@ public final class MainActivity extends ScaledActivity {
                 .putString("fuel.gapV", fuelGapV.getText().toString())
                 .putString("fuel.multiplier", fuelMultiplier.getText().toString())
                 .putString("fuel.offset", fuelOffset.getText().toString());
+        for (SceneConfig.ParticleKind kind : SceneConfig.ParticleKind.values()) {
+            int i = kind.ordinal();
+            edit.putBoolean(kind.key + "Enabled", particleSwitch[i].isChecked())
+                    .putInt(kind.key, particleDensity[i].getProgress())
+                    .putInt(kind.key + "Size", particleSize[i].getProgress())
+                    .putInt(kind.key + "Speed", particleSpeed[i].getProgress());
+        }
         edit.putBoolean("seconds", seconds.isChecked()).putBoolean("plate", plate.isChecked())
                 .putInt("clockFont", clockFont.font)
                 .putString("clockFontFile", clockFont.file)

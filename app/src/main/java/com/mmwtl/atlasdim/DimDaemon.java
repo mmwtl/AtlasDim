@@ -108,7 +108,7 @@ final class DimDaemon {
                     progress.step("Фон: запускаю atlasdim-background…");
                     installNative(context, qnx, BACKGROUND_PATH);
                     String version = qnx.exec(BACKGROUND_PATH + " --version 2>&1").output;
-                    if (!version.contains("atlasdim-background/2")) {
+                    if (!version.contains("atlasdim-background/3")) {
                         throw new IOException("Не запускается " + BACKGROUND_PATH + ": " + version);
                     }
                     must(qnx.exec(backgroundCmd + " > " + BACKGROUND_PATH + ".log 2>&1 &"), "запуск фона");
@@ -133,7 +133,7 @@ final class DimDaemon {
             sb.append(' ').append(layer.id())
                     .append(layer.enabled ? layer.display + ":" + layer.z : "-");
         }
-        if (config.animatedBackground()) sb.append(" atlasdim-background/2");
+        if (config.animatedBackground()) sb.append(" atlasdim-background/3");
         return sb.toString();
     }
 
