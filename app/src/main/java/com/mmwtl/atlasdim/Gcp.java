@@ -53,16 +53,21 @@ final class Gcp {
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    /** Заголовки сообщения и RAW-кадра перед пикселями в переиспользуемом буфере. */
-    static final int PIXEL_OFFSET = HEADER_SIZE + 24;
+    // Расширение atlasdim-background/1, см. qnx/src/background.c.
+    static final int T_OPEN = 0x40;
+    static final int T_BASE = 0x41;
+    static final int T_EFFECTS = 0x42;
+    static final int T_READY = 0x43;
 
-    static void rawFrame(ByteBuffer packet, int seq, int w, int h) {
-        packet.order(ByteOrder.LITTLE_ENDIAN).position(HEADER_SIZE);
-        packet.putShort((short) ENC_RAW).putShort((short) 0).putInt(0).putInt(0)
-                .putInt(w).putInt(h).putInt(w * h * 4);
-        int length = packet.capacity() - HEADER_SIZE;
-        packet.rewind();
-        putHeader(packet, T_FRAME, FRAME_LAST, seq, length, crc(packet.array(), HEADER_SIZE, length));
+    static byte[] bounds(SceneConfig.Layer layer) {
+        return le(16).putInt(layer.x).putInt(layer.y).putInt(layer.w).putInt(layer.h).array();
+    }
+
+    static byte[] effects(SceneConfig c) {
+        int sides = (c.shadeLeft ? 1 : 0) | (c.shadeRight ? 2 : 0)
+                | (c.shadeTop ? 4 : 0) | (c.shadeBottom ? 8 : 0);
+        return le(28).putInt(c.snow).putInt(c.snowSize).putInt(c.snowSpeed)
+                .putInt(c.edgeShade).putInt(c.shadeWidth).putInt(sides).putInt(c.alpha).array();
     }
 
     /** Разобранный заголовок; IllegalArgumentException, если это не gcp/1. */

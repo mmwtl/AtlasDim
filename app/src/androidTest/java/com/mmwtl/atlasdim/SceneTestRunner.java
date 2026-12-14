@@ -23,10 +23,12 @@ public final class SceneTestRunner extends Instrumentation {
     private final StringBuilder report = new StringBuilder();
 
     private boolean effectsOnly;
+    private boolean hostBackground;
 
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        hostBackground = arguments != null && "true".equals(arguments.getString("hostBackground"));
         effectsOnly = arguments != null && "true".equals(arguments.getString("effects"));
         start();
     }
@@ -35,6 +37,12 @@ public final class SceneTestRunner extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
+            if (hostBackground) {
+                hostBackgroundSession();
+                result.putString("stream", "\n" + report);
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             backgroundEffects();
             if (effectsOnly) {
                 backgroundOnly();
@@ -411,23 +419,66 @@ public final class SceneTestRunner extends Instrumentation {
             SceneSession session = new SceneSession(getTargetContext(), copy, s -> { });
             session.start();
             try {
-                await(() -> bg.frames >= 2, 4000, "snow starts");
-                byte[] first = bg.frame;
-                await(() -> bg.frames >= 6 && bg.pings >= 2, 4000, "snow heartbeat");
-                check(!Arrays.equals(first, bg.frame), "flakes move");
+                await(() -> bg.effects == 1 && bg.pings >= 2, 5000, "native snow heartbeat");
+                check(bg.frames == 1 && bg.frame.length == 1920 * 532 * 4
+                        && intAt(bg.frame, 0) == 0xff3a2410, "one unshaded RGBA base");
+                check(bg.params.length == 28 && intAt(bg.params, 0) == 70
+                        && intAt(bg.params, 4) == 250 && intAt(bg.params, 8) == 50
+                        && intAt(bg.params, 12) == 300 && intAt(bg.params, 16) == 50
+                        && intAt(bg.params, 20) == 9 && intAt(bg.params, 24) == 255, "effect payload");
+                config.snowSpeed = 200;
+                config.alpha = 128;
+                config.shadeLeft = false;
+                check(session.update(config), "update native settings");
+                await(() -> bg.effects == 2, 2000, "settings received");
+                check(bg.frames == 1 && intAt(bg.params, 8) == 200 && intAt(bg.params, 20) == 8
+                        && intAt(bg.params, 24) == 128, "no repeated base on effect change");
+                config.color = 0xff224466;
+                check(session.update(config), "replace base");
+                await(() -> bg.effects == 3, 2000, "replacement received");
+                check(bg.frames == 2 && intAt(bg.frame, 0) == 0xff664422, "one replacement base");
                 config.snow = 0;
-                check(session.update(config), "disable snow live");
-                int pings = bg.pings;
-                await(() -> bg.pings >= pings + 2, 3000, "static heartbeat");
-                int count = bg.frames;
-                await(() -> bg.pings >= pings + 3, 2000, "next heartbeat");
-                check(bg.frames == count, "snow stopped");
+                check(!session.update(config) && !DimDaemon.signature(copy).equals(DimDaemon.signature(config)),
+                        "static mode requires the legacy daemon");
             } finally {
                 session.stop();
             }
             check(bg.closed.await(3, TimeUnit.SECONDS), "background closes");
         }
-        pass("edge shading, effect persistence, moving snow and live stop");
+        check(DimDaemon.runningNames("123 /tmp/atlasdim-background 2 0 127 0 0 1\n"
+                + "124 /tmp/atlasdim-background-extra").equals(Arrays.asList("atlasdim-background")),
+                "only our exact daemon name");
+        pass("native snow, single base, 28-byte live effects, base replacement and daemon selection");
+    }
+
+    /** Requires the host test server on the emulator's 10.0.2.2 loopback alias. */
+    private void hostBackgroundSession() throws Exception {
+        SceneConfig config = local();
+        config.host = "10.0.2.2";
+        config.clock.enabled = false;
+        config.grid = false;
+        config.snow = 60;
+        config.fill = Backgrounds.ASSET + "c02-neon-horizon.webp";
+        CountDownLatch sent = new CountDownLatch(1);
+        CountDownLatch ended = new CountDownLatch(1);
+        SceneSession session = new SceneSession(getTargetContext(), config, new SceneSession.Listener() {
+            @Override public void onState(String text) {
+                if (text.contains("снег QNX, фонов 1")) sent.countDown();
+            }
+            @Override public void onEnd() { ended.countDown(); }
+        });
+        session.start();
+        try {
+            check(sent.await(6, TimeUnit.SECONDS), "host accepts base");
+            config.edgeShade = 220;
+            config.snowSize = 250;
+            check(session.update(config), "host effects update");
+            check(!ended.await(2, TimeUnit.SECONDS), "host session alive");
+        } finally {
+            session.stop();
+        }
+        check(ended.await(3, TimeUnit.SECONDS), "host session finished");
+        pass("Android to native host session");
     }
 
     private static int snowPixels(Bitmap image, SceneConfig config, long timeMs) {
@@ -787,6 +838,8 @@ public final class SceneTestRunner extends Instrumentation {
         volatile byte[] hello;
         volatile byte[] frame;
         volatile int frames;
+        volatile byte[] params;
+        volatile int effects;
         volatile int pings;
         volatile boolean watchdogExpired;
         volatile Throwable failure;
@@ -811,7 +864,21 @@ public final class SceneTestRunner extends Instrumentation {
                         in.readFully(body);
                         check(Gcp.crc(body, 0, body.length) == intAt(head, 16), "wire CRC");
                         int reply;
-                        if (header.type == Gcp.T_HELLO) {
+                        if (header.type == Gcp.T_OPEN) {
+                            check(body.length == 16 && intAt(body, 8) == 1920 && intAt(body, 12) == 532,
+                                    "native window bounds");
+                            reply = Gcp.T_READY;
+                        } else if (header.type == Gcp.T_BASE) {
+                            frame = body;
+                            frames++;
+                            reply = 0x11;
+                        } else if (header.type == Gcp.T_EFFECTS) {
+                            params = body;
+                            effects++;
+                            reply = 0x11;
+                        } else if (header.type == Gcp.T_BYE) {
+                            break;
+                        } else if (header.type == Gcp.T_HELLO) {
                             hello = body;
                             Thread.sleep(delay);
                             reply = refuse ? Gcp.T_ERROR : Gcp.T_HELLO_ACK;

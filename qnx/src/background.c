@@ -187,10 +187,12 @@ static void session(int fd) {
                 return;
             }
             next = now + FRAME_MS;
+            now = now_ms();
+            if (now >= deadline) return;
         }
         uint64_t until = active && next < deadline ? next : deadline;
         struct pollfd f = {fd, POLLIN, 0};
-        int ready = poll(&f, 1, (int)(until-now));
+        int ready = poll(&f, 1, until > now ? (int)(until-now) : 0);
         if (ready < 0) return;
         if (!ready) continue;
         Header h;
@@ -214,9 +216,11 @@ static void session(int fd) {
             loaded = 1;
             active = 0;
         } else if (h.type == EFFECTS && loaded) {
+            Effects old = fx;
             if (h.length != sizeof fx || !receive(fd, &fx, sizeof fx, deadline) ||
                     h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
-            prepare_background();
+            if (!active || fx.shade != old.shade || fx.width != old.width ||
+                    fx.sides != old.sides || fx.alpha != old.alpha) prepare_background();
             if (!post_frame((now_ms()-start)/1000.0)) {
                 log_status("Screen: first post failed\n");
                 return;

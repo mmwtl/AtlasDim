@@ -503,7 +503,14 @@ final class SceneConfig {
         }
     }
 
+    boolean localSnow() {
+        return background.enabled && snow > 0;
+    }
+
     void validate() {
+        if (localSnow() && background.display == 1 && background.z >= CLUSTER_Z) {
+            throw new IllegalArgumentException("Снег на dpy-1 требует z ниже штатных приборов");
+        }
         for (Layer layer : layers()) {
             layer.validateGeometry();
         }

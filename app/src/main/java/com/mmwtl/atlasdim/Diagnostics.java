@@ -53,12 +53,12 @@ final class Diagnostics {
                     + "|global alpha|transparency|flags) ' \"$f\" 2>/dev/null); "
                     + "if [ -n \"$L\" ]; then echo \"$L\"; else head -12 \"$f\" 2>&1; fi; done"},
             {"Процессы приборки",
-                    "pidin ar | grep -E 'cluster|EarlyTT|hud-hmi|vmwindow|screen|ghudbridgelited'"
+                    "pidin ar | grep -E 'cluster|EarlyTT|hud-hmi|vmwindow|screen|ghudbridgelited|atlasdim-background'"
                     + " | grep -v grep"},
             {"Порты демонов (netstat)", "netstat -an 2>&1 | grep -E '\\.5021[0-2] '"},
-            {"Файлы демонов в /tmp", "ls -l /tmp/ghudbridgelited-dim* 2>&1"},
+            {"Файлы демонов в /tmp", "ls -l /tmp/ghudbridgelited-dim* /tmp/atlasdim-background* 2>&1"},
             {"Логи демонов",
-                    "for f in /tmp/ghudbridgelited-dim*.log; do [ -f \"$f\" ] || continue; "
+                    "for f in /tmp/ghudbridgelited-dim*.log /tmp/atlasdim-background.log; do [ -f \"$f\" ] || continue; "
                     + "echo \"== $f\"; tail -8 \"$f\"; done"},
             // Без PrintPropValue: VehicleService пишет CLUSTER_* свойства по нескольку раз в секунду.
             {"Журнал QNX (screen/приборка)",

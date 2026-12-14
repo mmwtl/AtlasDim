@@ -13,7 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Запуск/остановка ghudbridgelited-dim на QNX. По образцу
+ * Запуск/остановка ghudbridgelited-dim и atlasdim-background на QNX. По образцу
  * DaemonInstaller.kt из ANHUD (https://github.com/g992/ANHUD): бинарник из assets
  * копируется в /tmp и запускается в фоне. В системе QNX ничего не меняется; /tmp
  * очищается при перезагрузке — после загрузки ГУ демоны заново кладёт SceneService.
@@ -27,6 +27,8 @@ final class DimDaemon {
 
     /** Имя в assets; на QNX — отдельная копия на каждую роль и дисплей. */
     static final String NAME = "ghudbridgelited-dim";
+    static final String BACKGROUND = "atlasdim-background";
+    private static final String BACKGROUND_PATH = "/tmp/" + BACKGROUND;
     static final String TELEMETRY_PATH = "/tmp/atlasdim-telemetry";
     private static final int KILL_WAIT_STEPS = 10;
     private static final String SHARED_ANDROID = "/data/vendor/nfs/shared";
@@ -52,11 +54,23 @@ final class DimDaemon {
      * (файл с display, порт, z) и файлом текущей версии остаётся работать,
      * остальные наши процессы останавливаются, недостающие запускаются.
      */
-    static void prepare(Context context, QnxShell qnx, SceneConfig.Layer[] layers,
+    static void prepare(Context context, QnxShell qnx, SceneConfig config,
             Progress progress) throws IOException {
+        SceneConfig.Layer[] layers = config.windows();
         byte[] asset = readAsset(context, NAME);
+        String backgroundCmd = null;
+        if (config.localSnow()) {
+            SceneConfig.Layer bg = config.background;
+            backgroundCmd = BACKGROUND_PATH + " " + bg.display + " " + bg.z + " " + qnx.clientAddressArgs();
+        }
         List<String> wanted = new ArrayList<>();
         for (SceneConfig.Layer layer : layers) {
+            if (layer.background && backgroundCmd != null) {
+                if (storedValid(qnx, BACKGROUND_PATH, readAsset(context, BACKGROUND))) {
+                    wanted.add(backgroundCmd);
+                }
+                continue;
+            }
             // Размер отличается — в APK другая версия демона, прежний процесс не годится.
             if (layer.enabled && sizeOf(qnx, path(layer)) == asset.length) {
                 wanted.add(command(layer));
@@ -89,7 +103,17 @@ final class DimDaemon {
             if (!layer.enabled) {
                 continue;
             }
-            if (kept.contains(command(layer))) {
+            if (layer.background && backgroundCmd != null) {
+                if (!kept.contains(backgroundCmd)) {
+                    progress.step("Фон: запускаю atlasdim-background…");
+                    installNative(context, qnx, BACKGROUND_PATH);
+                    String version = qnx.exec(BACKGROUND_PATH + " --version 2>&1").output;
+                    if (!version.contains("atlasdim-background/1")) {
+                        throw new IOException("Не запускается " + BACKGROUND_PATH + ": " + version);
+                    }
+                    must(qnx.exec(backgroundCmd + " > " + BACKGROUND_PATH + ".log 2>&1 &"), "запуск фона");
+                }
+            } else if (kept.contains(command(layer))) {
                 progress.step(layer.label() + ": демон dpy-" + layer.display + " z=" + layer.z
                         + " уже работает");
             } else {
@@ -109,15 +133,23 @@ final class DimDaemon {
             sb.append(' ').append(layer.id())
                     .append(layer.enabled ? layer.display + ":" + layer.z : "-");
         }
+        if (config.localSnow()) sb.append(" atlasdim-background/1");
         return sb.toString();
     }
 
-    static boolean launched(Context context, SceneConfig config) {
-        return signature(config).equals(SceneService.prefs(context).getString(KEY_LAUNCHED, null));
+    // В исследовательских сборках код демона меняется и без смены версии APK.
+    private static String installedSignature(Context context, SceneConfig config) throws IOException {
+        return signature(config) + (config.localSnow()
+                ? " " + ClusterFont.sha256(readAsset(context, BACKGROUND)) : "");
     }
 
-    static void remember(Context context, SceneConfig config) {
-        SceneService.prefs(context).edit().putString(KEY_LAUNCHED, signature(config)).apply();
+    static boolean launched(Context context, SceneConfig config) throws IOException {
+        return installedSignature(context, config).equals(
+                SceneService.prefs(context).getString(KEY_LAUNCHED, null));
+    }
+
+    static void remember(Context context, SceneConfig config) throws IOException {
+        SceneService.prefs(context).edit().putString(KEY_LAUNCHED, installedSignature(context, config)).apply();
     }
 
     static void forget(Context context) {
@@ -257,11 +289,15 @@ final class DimDaemon {
     }
 
     static void installTelemetry(Context context, QnxShell qnx) throws IOException {
-        byte[] binary = readAsset(context, "atlasdim-telemetry");
-        if (!storedValid(qnx, TELEMETRY_PATH, binary)) {
-            copyViaTelnet(qnx, binary, TELEMETRY_PATH);
-            if (!storedValid(qnx, TELEMETRY_PATH, binary)) {
-                throw new IOException("повреждена копия " + TELEMETRY_PATH);
+        installNative(context, qnx, TELEMETRY_PATH);
+    }
+
+    private static void installNative(Context context, QnxShell qnx, String path) throws IOException {
+        byte[] binary = readAsset(context, new File(path).getName());
+        if (!storedValid(qnx, path, binary)) {
+            copyViaTelnet(qnx, binary, path);
+            if (!storedValid(qnx, path, binary)) {
+                throw new IOException("повреждена копия " + path);
             }
         }
     }
@@ -417,7 +453,7 @@ final class DimDaemon {
                 continue;
             }
             String exe = cols[1].substring("/tmp/".length());
-            if (exe.matches(NAME + "([1-5]?|-(information|clock|fuel|temp|background|telemetry|gear|coolant|oil|battery)[1-3])")) {
+            if (exe.equals(BACKGROUND) || exe.matches(NAME + "([1-5]?|-(information|clock|fuel|temp|background|telemetry|gear|coolant|oil|battery)[1-3])")) {
                 String cmd = String.join(" ", Arrays.copyOfRange(cols, 1, cols.length));
                 processes.add(new String[] {cols[0], cmd, exe});
             }

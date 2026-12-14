@@ -183,7 +183,9 @@ final class SceneRenderer {
             // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
             canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
             Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
-            drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
+            if (config.snow == 0) {
+                drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
+            }
             if (config.grid) {
                 paint.setColor(Color.WHITE);
                 paint.setAlpha(85);
@@ -197,6 +199,10 @@ final class SceneRenderer {
                 paint.setTextSize(24);
                 canvas.drawText("AtlasDim · " + layer.w + "×" + layer.h + " · сетка 100 px",
                         16, 34, paint);
+            }
+            // Для QNX сетка входит в отправляемую основу, эффекты рисуются поверх неё.
+            if (config.snow > 0) {
+                drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());
             }
             canvas.restore();
             return;

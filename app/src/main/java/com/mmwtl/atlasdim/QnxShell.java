@@ -52,6 +52,15 @@ final class QnxShell implements Closeable {
         output = socket.getOutputStream();
     }
 
+    /** IPv4 клиента telnet — единственный допустимый источник подключения к фону. */
+    String clientAddressArgs() throws IOException {
+        byte[] address = socket.getLocalAddress().getAddress();
+        if (address.length != 4) {
+            throw new IOException("Для демона фона нужен IPv4");
+        }
+        return socket.getLocalAddress().getHostAddress().replace('.', ' ');
+    }
+
     /** Подключается и входит; IOException с понятным текстом при отказе. */
     static QnxShell open(String host, String user, String password) throws IOException {
         Socket s = new Socket();

@@ -48,8 +48,10 @@ def test(proc):
         assert len(frames) == 8
         send(s, 3, reply=4)
         send(s, 5, reply=None)
-        while line().startswith('POST'):
-            pass
+        last = line()
+        while last.startswith('POST'):
+            last = line()
+        assert last == 'CLOSE'
     with connect() as s:
         send(s, OPEN, struct.pack('<4i', 1, 0, 1920, 532), None)
     with connect() as s:
