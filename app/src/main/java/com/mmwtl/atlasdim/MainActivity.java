@@ -484,26 +484,79 @@ public final class MainActivity extends ScaledActivity {
 
         alpha = backgroundSlider(picture, R.string.background_opacity, 0, 255,
                 parse(prefs.getString("alpha", "255"), 255));
-        picture.addView(label(R.string.background_effect));
+        grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
+        if (!SceneConfig.singleLayer(Vehicle.current())) {
+            picture.addView(hint(R.string.background_hint));
+        }
+        buildEffects(page, prefs);
+    }
+
+    private void buildEffects(LinearLayout page, SharedPreferences prefs) {
+        LinearLayout effects = card(page, R.string.background_effect);
+        LinearLayout first = new LinearLayout(this);
+        LinearLayout second = new LinearLayout(this);
+        effects.addView(first, margin(8));
+        effects.addView(second, margin(8));
         int density = prefs.getInt("snow", 0);
-        snowfall = toggle(picture, R.string.background_snowfall, prefs.getBoolean("snowEnabled", density > 0));
-        LinearLayout snowSettings = effectSettings(picture, snowfall);
+        int strength = prefs.getInt("edgeShade", 0);
+        int[] titles = {R.string.background_snowfall, R.string.background_fireflies,
+                R.string.background_fog, R.string.background_shade};
+        int[] colors = {0xff69d6ff, 0xffffce54, 0xff92e4bf, 0xffbd96ff};
+        boolean[] enabled = {prefs.getBoolean("snowEnabled", density > 0),
+                prefs.getBoolean("firefliesEnabled", false), prefs.getBoolean("fogEnabled", false),
+                prefs.getBoolean("shadeEnabled", strength > 0)};
+        TextView[] selectors = new TextView[titles.length];
+        LinearLayout[] panels = new LinearLayout[titles.length];
+        LinearLayout[] settings = new LinearLayout[titles.length];
+        Switch[] switches = new Switch[titles.length];
+        int selected = prefs.getInt("backgroundEffectTab", -1);
+        for (int i = 0; i < titles.length; i++) {
+            if (selected < 0 && enabled[i]) selected = i;
+            TextView selector = Ui.segment(this, titles[i]);
+            selectors[i] = selector;
+            Ui.addSegment(i < 2 ? first : second, selector);
+            panels[i] = column();
+            effects.addView(panels[i]);
+            switches[i] = toggle(panels[i], titles[i], enabled[i]);
+            LinearLayout body = column();
+            settings[i] = body;
+            panels[i].addView(body);
+            body.setVisibility(enabled[i] ? View.VISIBLE : View.GONE);
+            int color = colors[i];
+            paintIndicator(selector, enabled[i], color);
+            switches[i].setOnCheckedChangeListener((v, checked) -> {
+                body.setVisibility(checked ? View.VISIBLE : View.GONE);
+                paintIndicator(selector, checked, color);
+                refreshPreview();
+            });
+            int index = i;
+            selector.setOnClickListener(v -> {
+                for (int j = 0; j < selectors.length; j++) {
+                    Ui.setSegmentSelected(this, selectors[j], j == index);
+                    panels[j].setVisibility(j == index ? View.VISIBLE : View.GONE);
+                }
+                prefs.edit().putInt("backgroundEffectTab", index).apply();
+            });
+        }
+        selectors[selected >= 0 && selected < titles.length ? selected : 0].callOnClick();
+
+        snowfall = switches[0];
+        LinearLayout snowSettings = settings[0];
         snow = backgroundSlider(snowSettings, R.string.background_snow, 1, 100, density > 0 ? density : 50);
         snowSize = backgroundSlider(snowSettings, R.string.snow_size, 25, 300, prefs.getInt("snowSize", 100));
         snowSpeed = backgroundSlider(snowSettings, R.string.snow_speed, 25, 300, prefs.getInt("snowSpeed", 100));
-        fireflyEffect = toggle(picture, R.string.background_fireflies, prefs.getBoolean("firefliesEnabled", false));
-        LinearLayout lights = effectSettings(picture, fireflyEffect);
+        fireflyEffect = switches[1];
+        LinearLayout lights = settings[1];
         fireflies = backgroundSlider(lights, R.string.firefly_count, 1, 100, prefs.getInt("fireflies", 18));
         fireflySize = backgroundSlider(lights, R.string.firefly_size, 25, 300, prefs.getInt("fireflySize", 100));
         fireflySpeed = backgroundSlider(lights, R.string.firefly_speed, 25, 300, prefs.getInt("fireflySpeed", 100));
-        fogEnabled = toggle(picture, R.string.background_fog, prefs.getBoolean("fogEnabled", false));
-        LinearLayout mist = effectSettings(picture, fogEnabled);
+        fogEnabled = switches[2];
+        LinearLayout mist = settings[2];
         fog = backgroundSlider(mist, R.string.fog_density, 1, 100, prefs.getInt("fog", 45));
         fogSpeed = backgroundSlider(mist, R.string.fog_speed, 25, 300, prefs.getInt("fogSpeed", 100));
 
-        int strength = prefs.getInt("edgeShade", 0);
-        shadeEnabled = toggle(picture, R.string.background_shade, prefs.getBoolean("shadeEnabled", strength > 0));
-        LinearLayout shadeSettings = effectSettings(picture, shadeEnabled);
+        shadeEnabled = switches[3];
+        LinearLayout shadeSettings = settings[3];
         edgeShade = backgroundSlider(shadeSettings, R.string.shade_strength, 1, 300,
                 strength > 0 ? strength : 100);
         shadeWidth = backgroundSlider(shadeSettings, R.string.background_width, 0, 100,
@@ -518,21 +571,13 @@ public final class MainActivity extends ScaledActivity {
         shadeTop = toggle(vertical, R.string.shade_top, prefs.getBoolean("shadeTop", true));
         shadeTop.setPadding(0, dp(10), dp(16), dp(4));
         shadeBottom = toggle(vertical, R.string.shade_bottom, prefs.getBoolean("shadeBottom", true));
-        grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
-        if (!SceneConfig.singleLayer(Vehicle.current())) {
-            picture.addView(hint(R.string.background_hint));
-        }
     }
 
-    private LinearLayout effectSettings(LinearLayout parent, Switch toggle) {
-        LinearLayout settings = column();
-        parent.addView(settings);
-        settings.setVisibility(toggle.isChecked() ? View.VISIBLE : View.GONE);
-        toggle.setOnCheckedChangeListener((v, enabled) -> {
-            settings.setVisibility(enabled ? View.VISIBLE : View.GONE);
-            refreshPreview();
-        });
-        return settings;
+    private void paintIndicator(TextView selector, boolean enabled, int color) {
+        selector.setCompoundDrawablePadding(dp(6));
+        selector.setCompoundDrawablesRelative(dot(enabled ? color : Ui.TEXT_SECONDARY), null, null, null);
+        selector.setContentDescription(getString(enabled ? R.string.info_enabled : R.string.info_disabled,
+                selector.getText()));
     }
 
     private SeekBar backgroundSlider(LinearLayout picture, int title, int min, int max, int initial) {
@@ -1020,13 +1065,7 @@ public final class MainActivity extends ScaledActivity {
 
     private void paintInfoIndicators() {
         for (SceneConfig.Kind kind : infoSelectors.keySet()) {
-            TextView selector = infoSelectors.get(kind);
-            boolean enabled = editors.get(kind).enabled.isChecked();
-            selector.setCompoundDrawablePadding(dp(6));
-            selector.setCompoundDrawablesRelative(
-                    dot(enabled ? ScenePreview.color(kind) : Ui.TEXT_SECONDARY), null, null, null);
-            selector.setContentDescription(getString(enabled ? R.string.info_enabled : R.string.info_disabled,
-                    kind.label));
+            paintIndicator(infoSelectors.get(kind), editors.get(kind).enabled.isChecked(), ScenePreview.color(kind));
         }
     }
 
