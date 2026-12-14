@@ -34,9 +34,11 @@ def send(s, kind, body=b'', reply=17, corrupt=False):
     assert struct.unpack('<IHHIIII', ack) == (MAGIC, reply, 0, 1, 0, 0, zlib.crc32(ack[:20]))
 
 
-def effects(*base, mask=0):
+def effects(*base, mask=0, bottom=False):
     extra = [v for bit in (8, 16, 32, 64, 128, 256, 512) for v in (100 if mask & bit else 0, 300, 300)]
     deposits = (mask & 1) | ((mask >> 2) & 6) | ((mask >> 4) & 8) | ((mask >> 5) & 16)
+    if bottom and deposits:
+        deposits |= 32
     return struct.pack('<36I', *base, *extra, deposits, 1, 200)
 
 
@@ -114,7 +116,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/7'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/8'
     for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
         assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2
     server = subprocess.Popen([exe, '2', '3', '127', '0', '0', '1'],
@@ -126,7 +128,7 @@ with tempfile.TemporaryDirectory() as tmp:
             send(s, BASE)
             send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
             assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
-            send(s, EFFECTS, effects(100, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
+            send(s, EFFECTS, effects(100, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100, mask=1, bottom=True))
             post = server.stdout.readline().split()
             assert post[0] == 'POST' and int(post[-1]) > 0
             print('PASS Cityray single transparent plane dpy-2 z=4, snow', flush=True)

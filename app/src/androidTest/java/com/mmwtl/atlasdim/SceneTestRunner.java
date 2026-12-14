@@ -365,6 +365,7 @@ public final class SceneTestRunner extends Instrumentation {
         Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
         SceneConfig atlas = new SceneConfig(Vehicle.G636);
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
+        check(city.depositMask() == 0, "no deposits without precipitation");
         for (int mask = 1; mask <= 31; mask++) {
             atlas.snow = city.snow = (mask & 1) != 0 ? 50 : 0;
             atlas.particles[0].density = city.particles[0].density = (mask & 2) != 0 ? 50 : 0;
@@ -372,7 +373,7 @@ public final class SceneTestRunner extends Instrumentation {
             atlas.particles[4].density = city.particles[4].density = (mask & 8) != 0 ? 50 : 0;
             atlas.particles[6].density = city.particles[6].density = (mask & 16) != 0 ? 50 : 0;
             check(intAt(Gcp.effects(atlas), 132) == mask, "Atlas deposit flags");
-            check(intAt(Gcp.effects(city), 132) == 0, "no Atlas contour on Cityray");
+            check(intAt(Gcp.effects(city), 132) == (mask | 32), "Cityray screen bottom");
             check(effectPixels(image, atlas, 60000) > 0, "precipitation visible");
             Bitmap preview = image.copy(image.getConfig(), false);
             effectPixels(image, city, 60000);
@@ -380,7 +381,7 @@ public final class SceneTestRunner extends Instrumentation {
             preview.recycle();
         }
         image.recycle();
-        pass("precipitation preview without deposits, G636 deposit flags preserved");
+        pass("precipitation preview without deposits, Atlas contour and Cityray screen bottom flags");
     }
 
     private void backgroundEffects() throws Exception {

@@ -481,11 +481,12 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
     }
 }
 
-/* G636 cluster coordinates. Deposits are exclusive to QNX, independent of the window crop. */
+/* Full cluster coordinates. Deposits are exclusive to QNX, independent of the window crop. */
 enum { DEPOSIT_SECONDS = 5 * 60 };
-enum { DEPOSIT_COUNT = 5 };
+enum { DEPOSIT_COUNT = 5, SCREEN_BOTTOM = 1u << DEPOSIT_COUNT };
 static double deposit_start[DEPOSIT_COUNT];
 static float rim(float x) {
+    if (fx.deposits & SCREEN_BOTTOM) return MAX_H;
     static const int heights[] = {474, 473, 472, 469, 466, 461, 457, 452, 448, 445, 442, 440, 439, 438, 437};
     float t = ((x < 960 ? x : 1920-x)-560)/10;
     if (t <= 0) return 474;
@@ -657,7 +658,7 @@ static int valid_effects(void) {
         Particles p = fx.particles[i];
         if (p.density > 100 || p.size < 25 || p.size > 300 || p.speed < 25 || p.speed > 300) return 0;
     }
-    return fx.deposits < (1u << DEPOSIT_COUNT) && fx.cyber_color <= 2 &&
+    return (fx.deposits & ~SCREEN_BOTTOM) < (1u << DEPOSIT_COUNT) && fx.cyber_color <= 2 &&
         fx.cyber_length >= 25 && fx.cyber_length <= 200 && fx.density <= 100 && fx.size >= 25 && fx.size <= 300 &&
         fx.speed >= 25 && fx.speed <= 300 && fx.shade <= 300 &&
         fx.width <= 100 && fx.sides <= 15 && fx.alpha <= 255 &&
@@ -770,7 +771,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/7\n";
+        const char version[] = "atlasdim-background/8\n";
         write(1, version, sizeof version - 1);
         return 0;
     }
