@@ -311,6 +311,10 @@ public final class MainActivity extends ScaledActivity {
             TextView tab = Ui.segment(this, TAB_LABELS[i]);
             tab.setTextSize(15);
             tab.setOnClickListener(v -> showTab(index));
+            if (index == TAB_BACKGROUND && SceneConfig.singleLayer(Vehicle.current())) {
+                tab.setEnabled(false);
+                tab.setAlpha(0.45f);
+            }
             tabs.add(tab);
         }
         // Сохраняем прежние номера вкладок в mainTab.
@@ -1137,6 +1141,9 @@ public final class MainActivity extends ScaledActivity {
 
     private void showTab(int index) {
         index = Math.max(0, Math.min(tabs.size() - 1, index));
+        if (!tabs.get(index).isEnabled()) {
+            index = TAB_INFO;
+        }
         for (int i = 0; i < tabs.size(); i++) {
             Ui.setSegmentSelected(this, tabs.get(i), i == index);
             panels.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
