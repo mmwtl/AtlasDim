@@ -524,9 +524,12 @@ final class SceneConfig {
                 }
             }
         }
-        if (edgeShade < 0 || edgeShade > 100 || shadeWidth < 0 || shadeWidth > 100
+        if (edgeShade < 0 || edgeShade > 300) {
+            throw new IllegalArgumentException("Затемнение краёв: 0…300%");
+        }
+        if (shadeWidth < 0 || shadeWidth > 100
                 || snow < 0 || snow > 100) {
-            throw new IllegalArgumentException("Эффекты фона: 0…100%");
+            throw new IllegalArgumentException("Ширина затемнения и густота снега: 0…100%");
         }
         if (snowSize < 25 || snowSize > 300 || snowSpeed < 25 || snowSpeed > 300) {
             throw new IllegalArgumentException("Размер и скорость снежинок: 25…300%");

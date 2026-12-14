@@ -379,8 +379,17 @@ public final class SceneTestRunner extends Instrumentation {
                     && ((image.getPixel(200, 99) & 255) < 10) == config.shadeBottom
                     && image.getPixel(200, 50) == config.color, "shade sides " + mask);
         }
-        config.shadeTop = false;
-        config.shadeRight = false;
+        for (boolean all : new boolean[] {true, false}) {
+            config.shadeTop = config.shadeBottom = config.shadeRight = all;
+            for (int strength : new int[] {100, 200, 300}) {
+                config.edgeShade = strength;
+                SceneRenderer.draw(new Canvas(image), config, config.background, "");
+                int expected = Math.max(0, Math.round(255 * (1 - 0.495f * strength / 100)));
+                check(Math.abs((image.getPixel(50, 50) & 255) - expected) < 4
+                        && image.getPixel(105, 50) == config.color, "shade strength " + strength);
+            }
+        }
+        config.shadeBottom = true;
         config.snow = 70;
         int normal = snowPixels(image, config, 1000);
         config.snowSize = 250;
@@ -395,7 +404,7 @@ public final class SceneTestRunner extends Instrumentation {
         config.background.h = SceneConfig.HEIGHT;
         config.color = 0xff10243a;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(config).toJson());
-        check(copy.snow == 70 && copy.edgeShade == 100 && copy.shadeWidth == 50
+        check(copy.snow == 70 && copy.edgeShade == 300 && copy.shadeWidth == 50
                 && copy.snowSize == 250 && copy.snowSpeed == 50 && !copy.shadeTop && !copy.shadeRight
                 && copy.shadeLeft && copy.shadeBottom, "effect persistence");
         try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {

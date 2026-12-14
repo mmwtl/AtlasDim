@@ -139,18 +139,20 @@ final class SceneRenderer {
         if (config.edgeShade > 0 && config.shadeWidth > 0) {
             canvas.save();
             canvas.scale(w / 2f, h / 2f);
-            float start = 1 - config.shadeWidth / 100f;
-            int shade = Color.argb(Math.round(config.edgeShade * 2.55f), 0, 0, 0);
+            float width = config.shadeWidth / 100f;
+            // После 100% градиент достигает чёрного раньше, его внутренняя граница остаётся на месте.
+            float fade = width * 100 / Math.max(100, config.edgeShade);
+            float solid = width - fade;
+            int shade = Color.argb(Math.min(255, Math.round(config.edgeShade * 2.55f)), 0, 0, 0);
             if (config.shadeLeft && config.shadeRight && config.shadeTop && config.shadeBottom) {
-                paint.setShader(new RadialGradient(1, 1, 1,
-                        new int[] {0, 0, shade}, new float[] {0, start, 1}, Shader.TileMode.CLAMP));
+                paint.setShader(new RadialGradient(1, 1, 1 - solid,
+                        new int[] {0, 0, shade}, new float[] {0, (1 - width) / (1 - solid), 1}, Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, 2, 2, paint);
             } else {
-                float width = config.shadeWidth / 100f;
-                if (config.shadeLeft) shadeEdge(canvas, paint, shade, 0, 0, width, 0);
-                if (config.shadeRight) shadeEdge(canvas, paint, shade, 2, 0, 2 - width, 0);
-                if (config.shadeTop) shadeEdge(canvas, paint, shade, 0, 0, 0, width);
-                if (config.shadeBottom) shadeEdge(canvas, paint, shade, 0, 2, 0, 2 - width);
+                if (config.shadeLeft) shadeEdge(canvas, paint, shade, solid, 0, width, 0);
+                if (config.shadeRight) shadeEdge(canvas, paint, shade, 2 - solid, 0, 2 - width, 0);
+                if (config.shadeTop) shadeEdge(canvas, paint, shade, 0, solid, 0, width);
+                if (config.shadeBottom) shadeEdge(canvas, paint, shade, 0, 2 - solid, 0, 2 - width);
             }
             paint.setShader(null);
             canvas.restore();

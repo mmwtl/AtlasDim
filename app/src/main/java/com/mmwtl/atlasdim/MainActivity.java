@@ -475,7 +475,7 @@ public final class MainActivity extends ScaledActivity {
 
         alpha = backgroundSlider(picture, R.string.background_opacity, 0, 255,
                 parse(prefs.getString("alpha", "255"), 255));
-        edgeShade = backgroundSlider(picture, R.string.background_shade, 0, 100, prefs.getInt("edgeShade", 0));
+        edgeShade = backgroundSlider(picture, R.string.background_shade, 0, 300, prefs.getInt("edgeShade", 0));
         shadeWidth = backgroundSlider(picture, R.string.background_width, 0, 100,
                 prefs.getInt("shadeWidth", previewConfig.shadeWidth));
         LinearLayout horizontal = new LinearLayout(this);
