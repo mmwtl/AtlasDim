@@ -48,7 +48,9 @@ final class Backgrounds {
             ASSET + "launcher-day-mountain-road.webp", ASSET + "launcher-day-coast.webp",
             ASSET + "launcher-day-beach.webp", ASSET + "launcher-day-hills.webp",
             ASSET + "launcher-day-dunes.webp", ASSET + "launcher-day-lavender.webp",
-            ASSET + "launcher-day-glass.webp"};
+            ASSET + "launcher-day-glass.webp",
+            // Два варианта кадрирования горных дорог от @tsar1911 (PR #5).
+            ASSET + "launcher-mountain-road-bend.webp", ASSET + "launcher-day-mountain-road-bend.webp"};
     static final String[] LABELS = {"Цвет", "Ночь", "Аврора", "Закат", "Карбон",
             "Графит", "Сетка", "Перевал", "Тоннель", "Медь",
             "Трасса", "Неон", "Варп", "Сияние", "Лес",
@@ -56,7 +58,8 @@ final class Backgrounds {
             "Синий поток", "Огни дороги", "Бирюза", "Грани", "Красный карбон",
             "Мрамор", "Звёздная ночь", "Сумерки", "Горный закат", "Ночной город",
             "Альпы", "Лесное озеро", "Долина", "Побережье", "Прибой",
-            "Холмы", "Дюны", "Лаванда", "Стекло"};
+            "Холмы", "Дюны", "Лаванда", "Стекло",
+            "Ночной поворот", "Горная дорога"};
     private static AssetManager assets;
     private static String cachedPath;
     private static Bitmap cached;
