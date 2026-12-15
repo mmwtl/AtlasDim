@@ -5,8 +5,8 @@ plugins {
     id("com.android.application")
 }
 
-val appVersionCode = 111
-val baseVersionName = "1.1.0"
+val appVersionCode = 116
+val baseVersionName = "1.1.1"
 
 // Как в AtlasCodecFix: вне main к версии и имени APK дописывается ветка.
 fun currentGitBranch(): String {
