@@ -38,7 +38,7 @@ final class Backgrounds {
             ASSET + "c04-aurora.webp", ASSET + "c05-dusk-forest.webp",
             ASSET + "g01-night-road.webp", ASSET + "g02-mountains.webp",
             ASSET + "g03-space.webp",
-            // AtlasLauncher: для каждого фона выбран свой фрагмент 1086×301 под экран 1920×532.
+            // AtlasLauncher: индивидуальное кадрирование, экспорт в 1920×532 (WebP q86).
             ASSET + "launcher-blue-trails.webp", ASSET + "launcher-orange-trails.webp",
             ASSET + "launcher-teal-glass.webp", ASSET + "launcher-graphite.webp",
             ASSET + "launcher-red-carbon.webp", ASSET + "launcher-dark-marble.webp",
