@@ -5,10 +5,11 @@ import android.content.Context;
 import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.BitmapShader;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -25,12 +26,13 @@ import java.util.List;
 
 /** Заливки фонового окна: встроенные пресеты, картинки из assets и картинки пользователя. */
 final class Backgrounds {
+    static final String GRADIENT = "night";
     static final String COLOR = "color";
     static final String FILE = "file:";
     static final String ASSET = "asset:";
     // Картинки 1920×532 из output/background-concepts-sides (узкие чёрные полосы по бокам), пережатые в WebP.
     // g01–g03 — geegeek-wallpaper-sources: обрезка по центру до 1920:532 и WebP q80.
-    static final String[] PRESETS = {COLOR, "night", "aurora", "sunset", "carbon",
+    static final String[] PRESETS = {GRADIENT,
             ASSET + "v01-graphite-road.webp", ASSET + "v02-blue-grid.webp",
             ASSET + "v03-mountain-pass.webp", ASSET + "v04-light-tunnel.webp",
             ASSET + "v05-copper-dawn.webp", ASSET + "c01-night-highway.webp",
@@ -51,7 +53,7 @@ final class Backgrounds {
             ASSET + "launcher-day-glass.webp",
             // Два варианта кадрирования горных дорог от @tsar1911 (PR #5).
             ASSET + "launcher-mountain-road-bend.webp", ASSET + "launcher-day-mountain-road-bend.webp"};
-    static final String[] LABELS = {"Цвет", "Ночь", "Аврора", "Закат", "Карбон",
+    static final String[] LABELS = {"Градиент",
             "Графит", "Сетка", "Перевал", "Тоннель", "Медь",
             "Трасса", "Неон", "Варп", "Сияние", "Лес",
             "Серпантин", "Горы", "Космос",
@@ -63,7 +65,6 @@ final class Backgrounds {
     private static AssetManager assets;
     private static String cachedPath;
     private static Bitmap cached;
-    private static Bitmap carbonTile;
 
     private Backgrounds() {
     }
@@ -94,40 +95,16 @@ final class Backgrounds {
             }
             fill = COLOR; // Файл удалён — остаётся цвет, а не пустое окно.
         }
-        switch (fill == null ? COLOR : fill) {
-            case "night":
-                paint.setShader(new LinearGradient(0, 0, 0, h, 0xff0d2142, 0xff020610,
-                        Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, h, paint);
-                paint.setShader(new RadialGradient(w / 2f, h, Math.max(w, h) * 0.45f,
-                        0x553a7bd5, 0x003a7bd5, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, h, paint);
-                break;
-            case "aurora":
-                paint.setShader(new LinearGradient(0, h, w, 0,
-                        new int[] {0xff03211f, 0xff0a1c3a, 0xff25103a}, null, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, h, paint);
-                paint.setShader(new RadialGradient(w * 0.3f, 0, Math.max(w, h) * 0.5f,
-                        0x4420d3a0, 0x0020d3a0, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, h, paint);
-                break;
-            case "sunset":
-                paint.setShader(new LinearGradient(0, 0, 0, h,
-                        new int[] {0xff1a0b2e, 0xff4a1838, 0xff8a3a24}, null, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, h, paint);
-                break;
-            case "carbon":
-                paint.setShader(new BitmapShader(carbon(), Shader.TileMode.REPEAT,
-                        Shader.TileMode.REPEAT));
-                canvas.drawRect(0, 0, w, h, paint);
-                paint.setShader(new LinearGradient(0, 0, 0, h, 0x22ffffff, 0x66000000,
-                        Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, h, paint);
-                break;
-            default:
-                paint.setColor(color | 0xff000000);
-                canvas.drawRect(0, 0, w, h, paint);
+        if (COLOR.equals(fill)) {
+            // Совместимость с сохранёнными сценами с однотонной заливкой.
+            canvas.drawColor(color | 0xff000000);
+            return;
         }
+        paint.setShader(new LinearGradient(0, 0, 0, h, 0xff0d2142, 0xff020610, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(new RadialGradient(w / 2f, h, Math.max(w, h) * 0.45f,
+                0x553a7bd5, 0x003a7bd5, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
     }
 
     /** Часть картинки, заполняющая окно без искажения (center-crop). */
@@ -138,22 +115,6 @@ final class Backgrounds {
         }
         int ch = (int) ((long) iw * h / w);
         return new Rect(0, (ih - ch) / 2, iw, (ih + ch) / 2);
-    }
-
-    private static synchronized Bitmap carbon() {
-        if (carbonTile == null) {
-            carbonTile = Bitmap.createBitmap(12, 12, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(carbonTile);
-            Paint p = new Paint();
-            c.drawColor(0xff101318);
-            p.setColor(0xff1c2028);
-            c.drawRect(0, 0, 6, 6, p);
-            c.drawRect(6, 6, 12, 12, p);
-            p.setColor(0xff252a33);
-            c.drawRect(0, 0, 6, 2, p);
-            c.drawRect(6, 6, 12, 8, p);
-        }
-        return carbonTile;
     }
 
     /** Одна закэшированная картинка (file:… или asset:…): ей пользуются и предпросмотр, и кадр для QNX. */
@@ -179,7 +140,97 @@ final class Backgrounds {
         }
         options.inSampleSize = sample(options.outWidth, options.outHeight, minW, minH);
         options.inJustDecodeBounds = false;
-        return decode(fill, options);
+        // У v01–v05 и c01–c05 уже есть своя дорога или перспектива.
+        boolean perspective = fill.startsWith(ASSET + "launcher-") || fill.startsWith(ASSET + "g0");
+        options.inMutable = perspective;
+        Bitmap bitmap = decode(fill, options);
+        if (perspective && bitmap != null) {
+            perspective(bitmap, fill);
+        }
+        return bitmap;
+    }
+
+    // Рисуем один раз при декодировании, до кэширования. Машину и разметку выводит сама приборка.
+    private static void perspective(Bitmap bitmap, String fill) {
+        int tint;
+        switch (fill) {
+            case ASSET + "launcher-red-carbon.webp":
+                tint = 0xff5448;
+                break;
+            case ASSET + "launcher-orange-trails.webp":
+            case ASSET + "launcher-mountain-sunset.webp":
+            case ASSET + "launcher-mountain-road.webp":
+            case ASSET + "launcher-mountain-road-bend.webp":
+            case ASSET + "launcher-night-city.webp":
+            case ASSET + "g01-night-road.webp":
+                tint = 0xffa565;
+                break;
+            case ASSET + "launcher-purple-sky.webp":
+            case ASSET + "launcher-day-lavender.webp":
+            case ASSET + "g02-mountains.webp":
+                tint = 0xd392ff;
+                break;
+            case ASSET + "launcher-teal-glass.webp":
+            case ASSET + "launcher-day-beach.webp":
+            case ASSET + "launcher-day-forest-lake.webp":
+                tint = 0x61e5d8;
+                break;
+            default:
+                tint = fill.startsWith(ASSET + "launcher-day-") ? 0xffdf9d : 0x4db6ff;
+        }
+        Canvas canvas = new Canvas(bitmap);
+        canvas.scale(bitmap.getWidth() / 1920f, bitmap.getHeight() / 532f);
+        canvas.translate(960, 0);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        // На светлых обоях сохраняем контраст индикаторов по краям.
+        if (fill.startsWith(ASSET + "launcher-day-")) {
+            paint.setShader(new LinearGradient(-960, 0, 960, 0,
+                    new int[] {0xcf030915, 0x00030915, 0x00030915, 0xcf030915},
+                    new float[] {0, 0.26f, 0.74f, 1}, Shader.TileMode.CLAMP));
+            canvas.drawPaint(paint);
+        }
+        // Мягкая тень за скоростью и у основания штатной полосы.
+        canvas.save();
+        canvas.scale(1, 0.45f);
+        paint.setShader(new RadialGradient(0, 155, 290, 0x99030915, 0x00030915, Shader.TileMode.CLAMP));
+        canvas.drawPaint(paint);
+        paint.setShader(new RadialGradient(0, 1030, 760, 0xb0040913, 0x00040913, Shader.TileMode.CLAMP));
+        canvas.drawPaint(paint);
+        canvas.restore();
+
+        // Края штатной полосы G636 сходятся в (960, 60). При y=500 блики на ±477 px (175% от 273 px).
+        Path surface = new Path();
+        surface.moveTo(0, 60);
+        surface.lineTo(-525, 540);
+        surface.lineTo(525, 540);
+        surface.close();
+        paint.setShader(new LinearGradient(0, 165, 0, 510,
+                new int[] {0x001a2331, 0xac252938, 0xdf171c29, 0xe0080d19},
+                new float[] {0, 0.24f, 0.65f, 1}, Shader.TileMode.CLAMP));
+        paint.setMaskFilter(new BlurMaskFilter(28, BlurMaskFilter.Blur.NORMAL));
+        canvas.drawPath(surface, paint);
+
+        paint.setShader(new LinearGradient(0, 194, 0, 500,
+                new int[] {tint, 0xff000000 | tint, tint}, null, Shader.TileMode.CLAMP));
+        for (int side : new int[] {-1, 1}) {
+            canvas.save();
+            canvas.scale(side, 1);
+            glow(canvas, paint, 82, 36, 73);
+            glow(canvas, paint, 24, 15, 88);
+            glow(canvas, paint, 5, 6, 105);
+            canvas.restore();
+        }
+    }
+
+    private static void glow(Canvas canvas, Paint paint, int width, int blur, int alpha) {
+        Path beam = new Path();
+        beam.moveTo(0, 60);
+        beam.lineTo(477 - width, 500);
+        beam.lineTo(477 + width, 500);
+        beam.close();
+        paint.setMaskFilter(new BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL));
+        paint.setAlpha(alpha);
+        canvas.drawPath(beam, paint);
     }
 
     private static Bitmap decode(String fill, BitmapFactory.Options options) {
