@@ -69,8 +69,6 @@ public final class MainActivity extends ScaledActivity {
     private static final int PICK_FONT = 3;
     private static final int READ_FONTS = 4;
     private static final int PICK_SETTINGS = 5;
-    private static final int[] SWATCHES = {0xff10243a, 0xff000000, 0xff1b1f27, 0xff0f2a2a,
-            0xff2a1838, 0xff3a1414, 0xff1a2f14, 0xff2b2b2b};
     private static final int TAB_BACKGROUND = 0;
     private static final int TAB_INFO = 1;
     private static final int TAB_SYSTEM = 2;
@@ -115,7 +113,6 @@ public final class MainActivity extends ScaledActivity {
     private Switch plate;
     private FontPicker clockFont;
     private Switch grid;
-    private EditText color;
     private SeekBar alpha;
     private Switch shadeEnabled;
     private SeekBar edgeShade;
@@ -142,7 +139,6 @@ public final class MainActivity extends ScaledActivity {
     private SeekBar snowSize;
     private SeekBar snowSpeed;
     private LinearLayout fills;
-    private View colorRow;
     private String fill;
     private Switch fuelLiters;
     private Switch fuelFree;
@@ -476,25 +472,6 @@ public final class MainActivity extends ScaledActivity {
         fills = new LinearLayout(this);
         strip.addView(fills);
         picture.addView(strip, margin(10));
-        LinearLayout swatches = new LinearLayout(this);
-        swatches.setGravity(Gravity.CENTER_VERTICAL);
-        colorRow = swatches;
-        color = new EditText(this);
-        for (int swatch : SWATCHES) {
-            View dot = new View(this);
-            GradientDrawable d = Ui.rounded(swatch, dp(18));
-            d.setStroke(dp(1), 0x55ffffff);
-            dot.setBackground(d);
-            dot.setOnClickListener(v -> color.setText(String.format("#%06X", swatch & 0xffffff)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
-            lp.rightMargin = dp(8);
-            swatches.addView(dot, lp);
-        }
-        styleField(color, getString(R.string.background_color_hint),
-                prefs.getString("color", "#10243A"),
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        swatches.addView(color, new LinearLayout.LayoutParams(dp(130), -2));
-        picture.addView(swatches, margin(10));
 
         alpha = backgroundSlider(picture, R.string.background_opacity, 0, 255,
                 parse(prefs.getString("alpha", "255"), 255));
@@ -1223,12 +1200,6 @@ public final class MainActivity extends ScaledActivity {
         config.prepareBackground();
         if (config.effectsOnly && !SceneConfig.singleLayer(config.vehicle)) {
             background.readGeometry(config.background);
-        } else if (!config.effectsOnly && config.background.enabled && Backgrounds.COLOR.equals(fill)) {
-            String hex = color.getText().toString().trim();
-            if (!hex.matches("#[0-9a-fA-F]{6}")) {
-                throw new IllegalArgumentException("Цвет фона: #RRGGBB, например #10243A");
-            }
-            config.color = Color.parseColor(hex);
         }
         config.validate();
         return config;
@@ -1245,7 +1216,6 @@ public final class MainActivity extends ScaledActivity {
         if (!ready || syncing) {
             return;
         }
-        colorRow.setVisibility(Backgrounds.COLOR.equals(fill) ? View.VISIBLE : View.GONE);
         boolean valid = true;
         try {
             previewConfig = readConfig();
@@ -1371,7 +1341,7 @@ public final class MainActivity extends ScaledActivity {
         edit.putBoolean("seconds", seconds.isChecked()).putBoolean("plate", plate.isChecked())
                 .putInt("clockFont", clockFont.font)
                 .putString("clockFontFile", clockFont.file)
-                .putBoolean("grid", grid.isChecked()).putString("color", color.getText().toString())
+                .putBoolean("grid", grid.isChecked())
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
                 .putInt("cyberColor", cyberColor).putInt("cyberLength", cyberLength.getProgress())
                 .putBoolean("fogEnabled", fogEnabled.isChecked())
@@ -1410,20 +1380,16 @@ public final class MainActivity extends ScaledActivity {
         add.setContentDescription(getString(R.string.background_add_description));
         add.setOnClickListener(v -> openGallery());
         fills.addView(add, new LinearLayout.LayoutParams(dp(120), dp(64)));
-        if (fill.startsWith(Backgrounds.FILE) && !new File(fill.substring(Backgrounds.FILE.length())).exists()) {
-            fill = Backgrounds.COLOR;
+        if (!Backgrounds.isImage(fill) || (fill.startsWith(Backgrounds.FILE)
+                && !new File(fill.substring(Backgrounds.FILE.length())).exists())) {
+            fill = Backgrounds.GRADIENT;
         }
         markFill();
     }
 
     private Bitmap preset(String id) {
         Bitmap bitmap = Bitmap.createBitmap(dp(120), dp(64), Bitmap.Config.ARGB_8888);
-        int color = Backgrounds.COLOR.equals(id) ? 0xff10243a : 0;
-        try {
-            color = Color.parseColor(this.color.getText().toString().trim());
-        } catch (IllegalArgumentException ignored) {
-        }
-        Backgrounds.draw(new Canvas(bitmap), id, color, bitmap.getWidth(), bitmap.getHeight());
+        Backgrounds.draw(new Canvas(bitmap), id, 0, bitmap.getWidth(), bitmap.getHeight());
         return bitmap;
     }
 

@@ -22,12 +22,14 @@ import java.util.function.BooleanSupplier;
 public final class SceneTestRunner extends Instrumentation {
     private final StringBuilder report = new StringBuilder();
 
+    private boolean backgrounds;
     private boolean effectsOnly;
     private boolean hostBackground;
 
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        backgrounds = arguments != null && "true".equals(arguments.getString("backgrounds"));
         hostBackground = arguments != null && "true".equals(arguments.getString("hostBackground"));
         effectsOnly = arguments != null && "true".equals(arguments.getString("effects"));
         start();
@@ -37,6 +39,14 @@ public final class SceneTestRunner extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
+            if (backgrounds) {
+                backgroundCatalog();
+                renderAndCodec();
+                previewOrder();
+                result.putString("stream", "\n" + report);
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             if (hostBackground) {
                 hostBackgroundSession();
                 result.putString("stream", "\n" + report);
@@ -213,6 +223,46 @@ public final class SceneTestRunner extends Instrumentation {
         pass("fuel formula, text, GInputBridge sensor and saved scene JSON");
     }
 
+    private void backgroundCatalog() throws IOException {
+        Backgrounds.init(getTargetContext());
+        check(Backgrounds.PRESETS.length == Backgrounds.LABELS.length, "background labels");
+        SceneConfig config = new SceneConfig(Vehicle.G636);
+        config.background.enabled = true;
+        config.clock.enabled = config.grid = false;
+        Bitmap frame = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
+        int rows = (Backgrounds.PRESETS.length + 4) / 5;
+        Bitmap sheet = Bitmap.createBitmap(5 * 480, rows * 133, Bitmap.Config.ARGB_8888);
+        Canvas overview = new Canvas(sheet);
+        android.graphics.Paint filter = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        ScenePreview preview = new ScenePreview(getTargetContext());
+        preview.layout(0, 0, 1920, 532);
+        int i = 0;
+        for (String id : Backgrounds.PRESETS) {
+            config.fill = id;
+            if (Backgrounds.isImage(id)) {
+                Bitmap full = Backgrounds.image(id);
+                check(full != null && full.getWidth() == 1920 && full.getHeight() == 532, id);
+                Bitmap tile = Backgrounds.thumbnail(id, 150);
+                check(tile != null, "thumbnail " + id);
+                tile.recycle();
+            } else {
+                check(Backgrounds.GRADIENT.equals(id), "only test gradient");
+            }
+            preview.update(config, true);
+            preview.draw(new Canvas(frame));
+            int x = i % 5 * 480;
+            int y = i / 5 * 133;
+            overview.drawBitmap(frame, null, new android.graphics.Rect(x, y, x + 480, y + 133), filter);
+            i++;
+        }
+        try (java.io.FileOutputStream out = getTargetContext().openFileOutput("catalog.png", 0)) {
+            sheet.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+        frame.recycle();
+        sheet.recycle();
+        pass("preview and thumbnails for " + i + " backgrounds");
+    }
+
     private void renderAndCodec() {
         SceneConfig config = new SceneConfig();
         config.grid = false;
@@ -292,7 +342,8 @@ public final class SceneTestRunner extends Instrumentation {
 
     private void previewOrder() {
         runOnMainSync(() -> {
-            SceneConfig config = new SceneConfig();
+            SceneConfig config = new SceneConfig(Vehicle.G636);
+            config.separateInformation = true;
             config.grid = false;
             config.fill = Backgrounds.COLOR;
             config.background.enabled = true;
@@ -309,12 +360,9 @@ public final class SceneTestRunner extends Instrumentation {
             config.background.z = -100;
             config.clock.z = 100;
             check(Arrays.equals(hidden, previewPixels(config)), "display order takes priority over z");
-            config.background.display = 3;
-            config.clock.display = 3;
-            int[] centralOnly = previewPixels(config);
-            config.background.enabled = false;
             config.clock.enabled = false;
-            check(Arrays.equals(centralOnly, previewPixels(config)), "central display excluded from DIM");
+            config.background.display = 3;
+            invalid(config, "central display excluded from DIM");
         });
         pass("preview respects z, physical display order and central-screen isolation");
     }
