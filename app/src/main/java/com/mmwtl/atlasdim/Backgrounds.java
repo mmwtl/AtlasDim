@@ -37,11 +37,26 @@ final class Backgrounds {
             ASSET + "c02-neon-horizon.webp", ASSET + "c03-warp.webp",
             ASSET + "c04-aurora.webp", ASSET + "c05-dusk-forest.webp",
             ASSET + "g01-night-road.webp", ASSET + "g02-mountains.webp",
-            ASSET + "g03-space.webp"};
+            ASSET + "g03-space.webp",
+            // AtlasLauncher: для каждого фона выбран свой фрагмент 1086×301 под экран 1920×532.
+            ASSET + "launcher-blue-trails.webp", ASSET + "launcher-orange-trails.webp",
+            ASSET + "launcher-teal-glass.webp", ASSET + "launcher-graphite.webp",
+            ASSET + "launcher-red-carbon.webp", ASSET + "launcher-dark-marble.webp",
+            ASSET + "launcher-purple-sky.webp", ASSET + "launcher-mountain-road.webp",
+            ASSET + "launcher-mountain-sunset.webp", ASSET + "launcher-night-city.webp",
+            ASSET + "launcher-day-alpine-lake.webp", ASSET + "launcher-day-forest-lake.webp",
+            ASSET + "launcher-day-mountain-road.webp", ASSET + "launcher-day-coast.webp",
+            ASSET + "launcher-day-beach.webp", ASSET + "launcher-day-hills.webp",
+            ASSET + "launcher-day-dunes.webp", ASSET + "launcher-day-lavender.webp",
+            ASSET + "launcher-day-glass.webp"};
     static final String[] LABELS = {"Цвет", "Ночь", "Аврора", "Закат", "Карбон",
             "Графит", "Сетка", "Перевал", "Тоннель", "Медь",
             "Трасса", "Неон", "Варп", "Сияние", "Лес",
-            "Серпантин", "Горы", "Космос"};
+            "Серпантин", "Горы", "Космос",
+            "Синий поток", "Огни дороги", "Бирюза", "Грани", "Красный карбон",
+            "Мрамор", "Звёздная ночь", "Сумерки", "Горный закат", "Ночной город",
+            "Альпы", "Лесное озеро", "Долина", "Побережье", "Прибой",
+            "Холмы", "Дюны", "Лаванда", "Стекло"};
     private static AssetManager assets;
     private static String cachedPath;
     private static Bitmap cached;
