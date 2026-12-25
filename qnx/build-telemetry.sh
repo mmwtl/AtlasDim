@@ -30,7 +30,7 @@ trap 'rm -rf "$build_dir"' EXIT
 target=aarch64-none-elf
 
 # Define the QNX libc import symbols for the linker. The import object is never shipped.
-for symbol in _init_libc __get_errno_ptr exit dlopen dlsym poll clock_gettime alarm \
+for symbol in _init_libc __get_errno_ptr exit _exit dlopen dlsym poll clock_gettime alarm \
         read write getpid snprintf memcmp memcpy memset strlen strcpy; do
     printf '.global %s\n.type %s, %%function\n%s: ret\n' "$symbol" "$symbol" "$symbol"
 done > "$build_dir/imports.s"

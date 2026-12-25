@@ -414,9 +414,11 @@ int main(void)
     alarm(12);
     vehicle_open();
     lcm_open();
+    int status = 0;
     static const char ready[] = "ATLASDIM_TELEMETRY_READY\n";
     if (write(1, ready, sizeof(ready) - 1) != sizeof(ready) - 1) {
-        return 1;
+        status = 1;
+        goto done;
     }
     struct pollfd input = {0, POLLIN, 0};
     char command[16];
@@ -444,5 +446,6 @@ int main(void)
 done:
     alarm(3);
     cleanup();
-    return 0;
+    /* FDBus workers may still be running when global destructors start. */
+    _exit(status);
 }

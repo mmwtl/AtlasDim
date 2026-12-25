@@ -30,6 +30,7 @@ void *dlopen(const char *file, int flags);
 void *dlsym(void *handle, const char *name);
 int poll(struct pollfd *fds, unsigned int count, int timeout);
 int clock_gettime(int clock, struct timespec *time);
+_Noreturn void _exit(int status);
 unsigned int alarm(unsigned int seconds);
 long read(int fd, void *buffer, size_t count);
 long write(int fd, const void *buffer, size_t count);
