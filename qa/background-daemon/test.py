@@ -113,14 +113,16 @@ def direct_masks(exe):
                               text=True, env=dict(os.environ, TEST_DIRECT='1', UBSAN_OPTIONS='halt_on_error=1'))
     try:
         for mode, alphas in enumerate(([120], [120]*4, [120, 96, 78, 66], [120], [120], [120, 0],
-                                   [120, 96, 78, 66, 57, 51, 46, 42]), 1):
+                                   [120, 96, 78, 66, 57, 51, 46, 42],
+                                   [120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24]), 1):
             with connect() as s:
                 send(s, 0x44, bounds + struct.pack('<i', mode), READY)
                 for z, alpha in enumerate([255, *alphas]):
                     center = mode == 6 and z == 2
                     rect = '480 133 960 266' if center else '0 0 1920 532'
                     alpha_mode = mode - 4 if z == 1 and mode in (4, 5) else -1
-                    expected = f'MASK {z} {rect} {0 if center else 3} {alpha_mode} {alpha}'
+                    buffer = '1 1' if mode == 8 else ' '.join(rect.split()[2:])
+                    expected = f'MASK {z} {rect} {buffer} {0 if center else 3} {alpha_mode} {alpha}'
                     assert server.stdout.readline().strip() == expected
                 send(s, 3, reply=4)
                 if mode == 1:
@@ -130,7 +132,7 @@ def direct_masks(exe):
                 elif mode != 3:
                     send(s, 5, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
-        for mode in (0, 8):
+        for mode in (0, 9):
             with connect() as s:
                 send(s, 0x44, bounds + struct.pack('<i', mode), None)
             assert server.stdout.readline().strip() == 'CLOSE'
@@ -148,7 +150,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/9'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/10'
     direct_masks(exe)
     for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
         assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2

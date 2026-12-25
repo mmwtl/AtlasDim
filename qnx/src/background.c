@@ -749,7 +749,7 @@ static void session(int fd) {
             if (box.w < 1 || box.w > MAX_W || box.h < 1 || box.h > MAX_H ||
                     box.x < 0 || box.x > MAX_W-box.w || box.y < 0 || box.y > MAX_H-box.h) return;
             if (!select_display() || !(direct ? open_masks(request.mode)
-                    : create_plane(&overlay, box, z+1, 3, -1))) {
+                    : create_plane(&overlay, box, z+1, 3, -1, 0))) {
                 log_status("Screen: window setup failed\n");
                 return;
             }
@@ -774,7 +774,7 @@ static void session(int fd) {
                 if (screen_destroy_window(base.handle)) return;
                 base = (Plane){0};
             }
-            if (need_base && !base.handle && !create_plane(&base, box, z, 3, -1)) return;
+            if (need_base && !base.handle && !create_plane(&base, box, z, 3, -1, 0)) return;
             if (need_base && (!active || fx.shade != old.shade || fx.width != old.width ||
                     fx.sides != old.sides || fx.alpha != old.alpha) && !post_frame(&base, 0)) {
                 log_status("Screen: background post failed\n");
@@ -819,7 +819,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/9\n";
+        const char version[] = "atlasdim-background/10\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

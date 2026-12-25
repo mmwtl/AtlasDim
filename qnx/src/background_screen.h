@@ -24,7 +24,7 @@ int screen_destroy_context(void *);
 typedef struct { void *handle; int visible; } Plane;
 static void *context, *selected;
 static Plane base, overlay;
-enum { MASK_PLANES = 9 }; // Black backing, then up to eight static windows on dpy-2.
+enum { MASK_PLANES = 17 }; // Black backing, then up to sixteen static windows on dpy-2.
 static Plane masks[MASK_PLANES];
 static void render_background(uint8_t *buffer, int stride);
 static void render_effects(uint8_t *buffer, int stride, double seconds);
@@ -41,8 +41,10 @@ static void close_windows(void) {
     context = selected = NULL;
 }
 
-static int create_plane(Plane *plane, Bounds area, int order, int transparency, int alpha_mode) {
+static int create_plane(Plane *plane, Bounds area, int order, int transparency, int alpha_mode,
+        int single_pixel) {
     int size[] = {area.w, area.h}, position[] = {area.x, area.y}, actual[2];
+    int pixel[] = {1, 1};
     if (screen_create_window(&plane->handle, context)) return 0;
     void *window = plane->handle;
     if (screen_set_window_property_iv(window, USAGE, &(int){6}) ||
@@ -50,12 +52,15 @@ static int create_plane(Plane *plane, Bounds area, int order, int transparency, 
         screen_set_window_property_iv(window, TRANSPARENCY, &transparency) ||
         (alpha_mode >= 0 && screen_set_window_property_iv(window, ALPHA_MODE, &alpha_mode)) ||
         screen_set_window_property_pv(window, DISPLAY, &selected) ||
+        (single_pixel && screen_set_window_property_iv(window, BUFFER_SIZE, pixel)) ||
         screen_set_window_property_iv(window, SIZE, size) ||
         screen_set_window_property_iv(window, POSITION, position) ||
         screen_create_window_buffers(window, plane == &base || plane == &overlay ? 2 : 1) ||
         screen_set_window_property_iv(window, ZORDER, &order) ||
+        (single_pixel && (screen_get_window_property_iv(window, SIZE, actual) ||
+                actual[0] != area.w || actual[1] != area.h)) ||
         screen_get_window_property_iv(window, BUFFER_SIZE, actual) ||
-        actual[0] != area.w || actual[1] != area.h) return 0;
+        actual[0] != (single_pixel ? 1 : area.w) || actual[1] != (single_pixel ? 1 : area.h)) return 0;
     if (alpha_mode >= 0 && (screen_get_window_property_iv(window, ALPHA_MODE, actual) ||
             actual[0] != alpha_mode)) return 0;
     if (transparency == 0 && (screen_get_window_property_iv(window, TRANSPARENCY, actual) ||
@@ -106,18 +111,20 @@ static int post_frame(Plane *plane, double seconds) {
 /* Wire IDs match SceneConfig. No OVERLAY usage or explicit hardware pipeline.
  * SOURCE is confined to the middle half, with the control visible around it. */
 static int open_masks(int mode) {
-    enum { SINGLE = 1, FOUR, TUNED, STRAIGHT, PREMULTIPLIED, SOURCE_CENTER, EIGHT };
-    static const int tuned[] = {255, 120, 96, 78, 66, 57, 51, 46, 42};
+    enum { SINGLE = 1, FOUR, TUNED, STRAIGHT, PREMULTIPLIED, SOURCE_CENTER, EIGHT, SIXTEEN };
+    static const int tuned[] = {255, 120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24};
     int count = 2;
     if (mode == FOUR || mode == TUNED) count = 5;
     if (mode == SOURCE_CENTER) count = 3;
-    if (mode == EIGHT) count = MASK_PLANES;
-    if (display != 2 || mode < SINGLE || mode > EIGHT || z + count - 1 > 100 ||
+    if (mode == EIGHT) count = 9;
+    if (mode == SIXTEEN) count = MASK_PLANES;
+    if (display != 2 || mode < SINGLE || mode > SIXTEEN || z + count - 1 > 100 ||
             (mode == SOURCE_CENTER && (box.w < 2 || box.h < 2))) return 0;
     for (int i = 0; i < count; ++i) {
         Bounds area = box;
         int source_center = mode == SOURCE_CENTER && i == 2;
-        int alpha = mode == TUNED || mode == EIGHT ? tuned[i] : i == 0 ? 255 : 120;
+        int alpha = mode == TUNED || mode == EIGHT || mode == SIXTEEN
+                ? tuned[i] : i == 0 ? 255 : 120;
         int alpha_mode = i == 1 && (mode == STRAIGHT || mode == PREMULTIPLIED)
                 ? mode - STRAIGHT : -1;
         if (source_center) {
@@ -127,8 +134,11 @@ static int open_masks(int mode) {
             area.y += (box.h - area.h)/2;
             alpha = 0;
         }
-        if (!create_plane(&masks[i], area, z+i, source_center ? 0 : 3, alpha_mode) ||
-                !post_plane(&masks[i], area, alpha, 0)) return 0;
+        if (!create_plane(&masks[i], area, z+i, source_center ? 0 : 3, alpha_mode,
+                mode == SIXTEEN)) return 0;
+        // Screen scales the single pixel to SIZE. Only the buffer belongs in the dirty rect.
+        if (mode == SIXTEEN) area.w = area.h = 1;
+        if (!post_plane(&masks[i], area, alpha, 0)) return 0;
     }
     return 1;
 }

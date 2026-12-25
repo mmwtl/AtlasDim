@@ -41,7 +41,8 @@ final class SceneConfig {
     boolean effectsOnly;
     boolean grid = true;
     // 0 — обычный вывод, 1…7 — режимы open_masks() в background_screen.h.
-    static final int SINGLE = 1, FOUR = 2, TUNED = 3, STRAIGHT = 4, PREMULTIPLIED = 5, SOURCE_CENTER = 6, EIGHT = 7;
+    static final int SINGLE = 1, FOUR = 2, TUNED = 3, STRAIGHT = 4, PREMULTIPLIED = 5, SOURCE_CENTER = 6, EIGHT = 7,
+            SIXTEEN = 8;
     int androidMask;
     int color = 0xff10243a;
     int alpha = 255;
@@ -589,7 +590,7 @@ final class SceneConfig {
         boolean single = singleLayer(vehicle);
         int topZ = single ? background.z : background.z + 1;
         if (androidMask != 0) {
-            if (androidMask < SINGLE || androidMask > EIGHT || single || !background.enabled
+            if (androidMask < SINGLE || androidMask > SIXTEEN || single || !background.enabled
                     || effectsOnly || background.display != 2) {
                 throw new IllegalArgumentException("Для вывода с Android включите фон Atlas на dpy-2");
             }
@@ -598,6 +599,7 @@ final class SceneConfig {
             }
             if (androidMask == FOUR || androidMask == TUNED) topZ = background.z + 4;
             if (androidMask == EIGHT) topZ = background.z + 8;
+            if (androidMask == SIXTEEN) topZ = background.z + 16;
             if (androidMask == SOURCE_CENTER) topZ = background.z + 2;
         }
         if (single && background.enabled && (!effectsOnly || !animatedBackground()

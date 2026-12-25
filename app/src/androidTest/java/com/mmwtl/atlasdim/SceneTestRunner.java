@@ -740,7 +740,7 @@ public final class SceneTestRunner extends Instrumentation {
         c.clock.enabled = false;
         c.background.enabled = true;
         check(!c.nativeBackground(), "regular output by default");
-        for (int mode = SceneConfig.SINGLE; mode <= SceneConfig.EIGHT; ++mode) {
+        for (int mode = SceneConfig.SINGLE; mode <= SceneConfig.SIXTEEN; ++mode) {
             c.androidMask = mode;
             SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
             copy.validate();
@@ -764,6 +764,11 @@ public final class SceneTestRunner extends Instrumentation {
                         && bg.bye, "direct link must never send pixels or effects, even on stop");
             }
         }
+        c.androidMask = SceneConfig.SIXTEEN;
+        c.background.z = 85;
+        invalid(c, "sixteen mask stack overflow");
+        c.background.z = 84;
+        c.validate();
         c.androidMask = SceneConfig.TUNED;
         c.background.z = 97;
         invalid(c, "mask stack overflow");
@@ -781,7 +786,7 @@ public final class SceneTestRunner extends Instrumentation {
         city.snow = 10;
         city.prepareBackground();
         invalid(city, "direct on Cityray");
-        pass("seven direct modes, no image transmission, placement limits");
+        pass("eight direct modes, no image transmission, placement limits");
     }
 
     private void backgroundOnly() throws Exception {

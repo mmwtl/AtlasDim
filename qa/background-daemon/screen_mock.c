@@ -5,10 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 typedef struct {
-    int width, height, index, shown, x, y, z, transparency, alpha_mode;
+    int width, height, buffer_w, buffer_h, index, shown, x, y, z, transparency, alpha_mode;
     uint8_t buffers[2][532][1920*4+32];
 } Window;
-static Window windows[9];
+static Window windows[17];
 static int opened, overlay_only, direct;
 static char displays[2];
 int screen_create_context(void **out, int flags) {
@@ -36,7 +36,8 @@ int screen_get_display_property_iv(void *d, int key, int *out) {
 }
 int screen_create_window(void **out, void *ctx) {
     assert(ctx);
-    assert(opened < (direct ? 9 : overlay_only ? 1 : 2));
+    assert(opened < (direct ? 17 : overlay_only ? 1 : 2));
+    windows[opened].buffer_w = windows[opened].buffer_h = 0;
     windows[opened].alpha_mode = -1;
     *out = &windows[opened++];
     return 0;
@@ -44,6 +45,7 @@ int screen_create_window(void **out, void *ctx) {
 int screen_set_window_property_iv(void *w, int key, const int *value) {
     assert(w && opened);
     Window *win = w;
+    if (key == 5) { win->buffer_w = value[0]; win->buffer_h = value[1]; }
     if (key == 40) { win->width = value[0]; win->height = value[1]; }
     if (key == 51) win->shown = *value;
     if (key == 1) win->alpha_mode = *value;
@@ -59,13 +61,20 @@ int screen_set_window_property_pv(void *w, int key, void **d) {
 }
 int screen_create_window_buffers(void *w, int count) {
     assert(w && count == (direct ? 1 : 2));
+    Window *win = w;
+    if (!win->buffer_w) {
+        win->buffer_w = win->width;
+        win->buffer_h = win->height;
+    }
     return 0;
 }
 int screen_get_window_property_iv(void *w, int key, int *out) {
     if (key == 1) { *out = ((Window *)w)->alpha_mode; return 0; }
     if (key == 46) { *out = ((Window *)w)->transparency; return 0; }
-    assert(w && key == 5);
-    out[0] = ((Window *)w)->width; out[1] = ((Window *)w)->height;
+    assert(w && (key == 5 || key == 40));
+    Window *win = w;
+    out[0] = key == 5 ? win->buffer_w : win->width;
+    out[1] = key == 5 ? win->buffer_h : win->height;
     return 0;
 }
 int screen_get_window_property_pv(void *w, int key, void **out) {
@@ -87,9 +96,9 @@ int screen_get_buffer_property_pv(void *b, int key, void **out) {
 }
 int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
     Window *win = w;
-    int width = win->width, height = win->height;
+    int width = win->buffer_w, height = win->buffer_h;
     uint8_t (*pixels)[1920*4+32] = win->buffers[win->index];
-    assert(opened && win->shown && b == pixels && n == 1 && rect[2] == width &&
+    assert(opened && win->shown && b == pixels && n == 1 && !rect[0] && !rect[1] && rect[2] == width &&
            rect[3] == height && !flags);
     if (direct) {
         int alpha = pixels[0][3];
@@ -97,7 +106,7 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
             uint8_t *p = pixels[y] + 4*x;
             assert(!p[0] && !p[1] && !p[2] && p[3] == alpha);
         }
-        printf("MASK %d %d %d %d %d %d %d %d\n", win->z, win->x, win->y,
+        printf("MASK %d %d %d %d %d %d %d %d %d %d\n", win->z, win->x, win->y, win->width, win->height,
                 width, height, win->transparency, win->alpha_mode, alpha);
         fflush(stdout);
         return 0;
