@@ -108,6 +108,38 @@ def test(proc):
     print('PASS render, all 1024 effect combinations, BGRA, opacity, CRC, bounds, settings, timeout, EOF, reconnect')
 
 
+def direct_masks(exe):
+    server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
+                              text=True, env=dict(os.environ, TEST_DIRECT='1', UBSAN_OPTIONS='halt_on_error=1'))
+    try:
+        for mode, alphas in enumerate(([120], [120]*4, [120, 96, 78, 66], [120], [120], [120, 0],
+                                   [120, 96, 78, 66, 57, 51, 46, 42]), 1):
+            with connect() as s:
+                send(s, 0x44, bounds + struct.pack('<i', mode), READY)
+                for z, alpha in enumerate([255, *alphas]):
+                    center = mode == 6 and z == 2
+                    rect = '480 133 960 266' if center else '0 0 1920 532'
+                    alpha_mode = mode - 4 if z == 1 and mode in (4, 5) else -1
+                    expected = f'MASK {z} {rect} {0 if center else 3} {alpha_mode} {alpha}'
+                    assert server.stdout.readline().strip() == expected
+                send(s, 3, reply=4)
+                if mode == 1:
+                    send(s, BASE, reply=None)
+                elif mode == 2:
+                    assert not s.recv(1)  # Timeout without heartbeat.
+                elif mode != 3:
+                    send(s, 5, reply=None)
+            assert server.stdout.readline().strip() == 'CLOSE'
+        for mode in (0, 8):
+            with connect() as s:
+                send(s, 0x44, bounds + struct.pack('<i', mode), None)
+            assert server.stdout.readline().strip() == 'CLOSE'
+        print('PASS direct masks, geometry, alpha modes, SOURCE, no frames, EOF, timeout, invalid mode', flush=True)
+    finally:
+        server.terminate()
+        server.wait()
+
+
 with tempfile.TemporaryDirectory() as tmp:
     exe = str(Path(tmp) / 'background')
     for source in ('qa/background-daemon/deposits.c', 'qnx/src/background.c'):
@@ -116,7 +148,8 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/8'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/9'
+    direct_masks(exe)
     for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
         assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2
     server = subprocess.Popen([exe, '2', '3', '127', '0', '0', '1'],

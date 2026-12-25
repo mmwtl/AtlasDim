@@ -41,6 +41,7 @@ public final class SceneService extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable retry = this::applySaved;
     private SceneSession session;
+    private ClusterOverlay overlay;
     private CarSensors sensors;
     private int failures;
     /** Сессии, ещё не завершившие очистку (в том числе заменённые). */
@@ -117,6 +118,7 @@ public final class SceneService extends Service {
         instance = null;
         main.removeCallbacks(retry);
         stopSensors();
+        closeOverlay();
         if (session != null) {
             session.stop();
             session = null;
@@ -150,6 +152,30 @@ public final class SceneService extends Service {
             prefs.edit().putBoolean(KEY_ACTIVE, false).apply();
             halt();
             return;
+        }
+        if (config.androidMask != 0) {
+            try {
+                if (!Vehicle.G636.equals(Vehicle.current()) || Vehicle.cityray(Vehicle.detect())) {
+                    throw new IllegalStateException("Прямой вывод доступен только на Atlas G636");
+                }
+                if (overlay == null) {
+                    overlay = ClusterOverlay.open(this, config, this::overlayLost);
+                } else {
+                    overlay.update(config);
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Android display 4", e);
+                closeOverlay();
+                stopSensors();
+                if (session != null) {
+                    session.stop();
+                    session = null;
+                }
+                scheduleRetry("Ошибка вывода Android: " + e.getMessage());
+                return;
+            }
+        } else {
+            closeOverlay();
         }
         if (config.fuel.enabled || config.temp.enabled) {
             if (sensors != null && sensors.direct != config.directCar) {
@@ -207,15 +233,32 @@ public final class SceneService extends Service {
         }
     }
 
+    private void overlayLost() {
+        overlay = null;
+        if (session != null) session.stop();
+    }
+
+    private void closeOverlay() {
+        if (overlay != null) {
+            overlay.close();
+            overlay = null;
+        }
+    }
+
+    private void scheduleRetry(String reason) {
+        long delay = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)];
+        failures++;
+        setState(reason + " · повтор через " + delay / 1000 + " с");
+        main.postDelayed(retry, delay);
+    }
+
     private void ended(SceneSession ended) {
         running--;
         if (session == ended) {
             session = null;
+            closeOverlay();
             if (isActive(this)) {
-                long delay = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)];
-                failures++;
-                setState(state + " · повтор через " + delay / 1000 + " с");
-                main.postDelayed(retry, delay);
+                scheduleRetry(state);
                 return;
             }
         }
@@ -228,6 +271,7 @@ public final class SceneService extends Service {
     private void halt() {
         main.removeCallbacks(retry);
         stopSensors();
+        closeOverlay();
         if (session != null) {
             session.stop(true);
             session = null;

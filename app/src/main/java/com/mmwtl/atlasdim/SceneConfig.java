@@ -40,6 +40,9 @@ final class SceneConfig {
     /** Окно фона открыто только для эффектов, картинка и сетка отключены. */
     boolean effectsOnly;
     boolean grid = true;
+    // 0 — обычный вывод, 1…7 — режимы open_masks() в background_screen.h.
+    static final int SINGLE = 1, FOUR = 2, TUNED = 3, STRAIGHT = 4, PREMULTIPLIED = 5, SOURCE_CENTER = 6, EIGHT = 7;
+    int androidMask;
     int color = 0xff10243a;
     int alpha = 255;
     int edgeShade;
@@ -390,6 +393,7 @@ final class SceneConfig {
         fuelFontFile = other.fuelFontFile;
         effectsOnly = other.effectsOnly;
         grid = other.grid;
+        androidMask = other.androidMask;
         color = other.color;
         alpha = other.alpha;
         edgeShade = other.edgeShade;
@@ -577,16 +581,33 @@ final class SceneConfig {
         return background.enabled && hasAnimation();
     }
 
+    boolean nativeBackground() {
+        return androidMask != 0 || animatedBackground();
+    }
+
     void validate() {
         boolean single = singleLayer(vehicle);
-        int effectsZ = single ? background.z : background.z + 1;
+        int topZ = single ? background.z : background.z + 1;
+        if (androidMask != 0) {
+            if (androidMask < SINGLE || androidMask > EIGHT || single || !background.enabled
+                    || effectsOnly || background.display != 2) {
+                throw new IllegalArgumentException("Для вывода с Android включите фон Atlas на dpy-2");
+            }
+            if (androidMask == SOURCE_CENTER && (background.w < 2 || background.h < 2)) {
+                throw new IllegalArgumentException("Для SOURCE нужен фон от 2 × 2 пикселей");
+            }
+            if (androidMask == FOUR || androidMask == TUNED) topZ = background.z + 4;
+            if (androidMask == EIGHT) topZ = background.z + 8;
+            if (androidMask == SOURCE_CENTER) topZ = background.z + 2;
+        }
         if (single && background.enabled && (!effectsOnly || !animatedBackground()
                 || background.display != 2 || background.z != CLUSTER_Z + 1 || grid || edgeShade != 0)) {
             throw new IllegalArgumentException("Для Cityray доступны только эффекты на dpy-2, z=4");
         }
-        if (animatedBackground()) {
-            if (effectsZ > 100 || (background.display == 1 && effectsZ >= CLUSTER_Z)) {
-                throw new IllegalArgumentException("Для эффектов нужен свободный слой над фоном под приборами");
+        if (nativeBackground()) {
+            if (topZ > 100 || (background.display == 1 && topZ >= CLUSTER_Z)) {
+                throw new IllegalArgumentException(androidMask != 0 ? "Для масок нужен свободный z до 100"
+                        : "Для эффектов нужен свободный слой над фоном под приборами");
             }
         }
         for (Layer layer : layers()) {
@@ -595,11 +616,11 @@ final class SceneConfig {
         Layer[] windows = windows();
         for (Layer window : windows) {
             window.validateWindow(unrestricted);
-            if (animatedBackground() && window.enabled && !window.background
+            if (nativeBackground() && window.enabled && !window.background
                     && (window.display > background.display
-                    || (window.display == background.display && window.z <= effectsZ))) {
-                throw new IllegalArgumentException(window.label() + ": разместите выше слоя эффектов (dpy-"
-                        + background.display + ", z=" + effectsZ + ")");
+                    || (window.display == background.display && window.z <= topZ))) {
+                throw new IllegalArgumentException(window.label() + ": разместите выше фона и его слоёв (dpy-"
+                        + background.display + ", z=" + topZ + ")");
             }
         }
         for (int i = 0; i < windows.length; i++) {
@@ -681,7 +702,8 @@ final class SceneConfig {
                     .put("fog", fog).put("fogSpeed", fogSpeed)
                     .put("fireflies", fireflies).put("fireflySize", fireflySize).put("fireflySpeed", fireflySpeed)
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
-                    .put("effectsOnly", effectsOnly).put("color", color).put("alpha", alpha).put("fill", fill)
+                    .put("androidMask", androidMask).put("effectsOnly", effectsOnly)
+                    .put("color", color).put("alpha", alpha).put("fill", fill)
                     .put("fuelLiters", fuelLiters).put("fuelFree", fuelFree)
                     .put("fuelPlate", fuelPlate).put("fuelMultiplier", fuelMultiplier)
                     .put("fuelOffset", fuelOffset).put("fuelLabelLiters", fuelLabelLiters)
@@ -733,6 +755,7 @@ final class SceneConfig {
         config.clockFontFile = json.optString("clockFontFile", config.clockFontFile);
         config.fuelFontFile = json.optString("fuelFontFile", config.fuelFontFile);
         config.effectsOnly = json.optBoolean("effectsOnly", false);
+        config.androidMask = json.optInt("androidMask", 0);
         config.grid = json.optBoolean("grid", config.grid);
         config.color = json.optInt("color", config.color);
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);

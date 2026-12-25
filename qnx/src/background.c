@@ -37,7 +37,7 @@ struct sockaddr_in {
 
 enum { MAX_W = 1920, MAX_H = 532, PORT = 50211, FRAME_MS = 40, TIMEOUT_MS = 3500 };
 enum { MAGIC = 0x31504347, OPEN = 0x40, BASE = 0x41, EFFECTS = 0x42,
-       READY = 0x43, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
+       READY = 0x43, DIRECT = 0x44, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
 typedef struct {
     uint32_t magic;
     uint16_t type, flags;
@@ -716,7 +716,7 @@ static void log_status(const char *text) {
 }
 
 static void session(int fd) {
-    int opened = 0, loaded = 0, active = 0, wallpaper = 0;
+    int opened = 0, direct = 0, loaded = 0, active = 0, wallpaper = 0;
     fx.deposits = 0;
     uint64_t start = now_ms(), deadline = start + TIMEOUT_MS, next = deadline;
     for (;;) {
@@ -741,17 +741,21 @@ static void session(int fd) {
             h.header_crc != crc(&h, 20) || h.flags) return;
         unsigned reply = ACK;
         if (!opened) {
-            if (h.type != OPEN || h.length != sizeof box || !receive(fd, &box, sizeof box, deadline)
-                    || h.crc != crc(&box, sizeof box) || box.w < 1 || box.w > MAX_W ||
-                    box.h < 1 || box.h > MAX_H || box.x < 0 || box.x > MAX_W-box.w ||
-                    box.y < 0 || box.y > MAX_H-box.h) return;
-            if (!open_windows()) {
+            struct { Bounds bounds; int32_t mode; } request = {0};
+            direct = h.type == DIRECT;
+            if ((!direct && h.type != OPEN) || h.length != (direct ? sizeof request : sizeof box) ||
+                    !receive(fd, &request, h.length, deadline) || h.crc != crc(&request, h.length)) return;
+            box = request.bounds;
+            if (box.w < 1 || box.w > MAX_W || box.h < 1 || box.h > MAX_H ||
+                    box.x < 0 || box.x > MAX_W-box.w || box.y < 0 || box.y > MAX_H-box.h) return;
+            if (!select_display() || !(direct ? open_masks(request.mode)
+                    : create_plane(&overlay, box, z+1, 3, -1))) {
                 log_status("Screen: window setup failed\n");
                 return;
             }
             opened = 1;
             reply = READY;
-        } else if (h.type == BASE) {
+        } else if (!direct && h.type == BASE) {
             unsigned bytes = box.w*box.h*4;
             if (!h.length && !h.crc) {
                 memset(source, 0, bytes);
@@ -770,7 +774,7 @@ static void session(int fd) {
                 if (screen_destroy_window(base.handle)) return;
                 base = (Plane){0};
             }
-            if (need_base && !base.handle && !create_plane(&base, selected, z)) return;
+            if (need_base && !base.handle && !create_plane(&base, box, z, 3, -1)) return;
             if (need_base && (!active || fx.shade != old.shade || fx.width != old.width ||
                     fx.sides != old.sides || fx.alpha != old.alpha) && !post_frame(&base, 0)) {
                 log_status("Screen: background post failed\n");
@@ -815,7 +819,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/8\n";
+        const char version[] = "atlasdim-background/9\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

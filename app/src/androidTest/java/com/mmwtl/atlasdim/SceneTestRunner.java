@@ -53,6 +53,7 @@ public final class SceneTestRunner extends Instrumentation {
                 finish(Activity.RESULT_OK, result);
                 return;
             }
+            directBackground();
             backgroundEffects();
             if (effectsOnly) {
                 backgroundOnly();
@@ -732,6 +733,57 @@ public final class SceneTestRunner extends Instrumentation {
         return count;
     }
 
+    void directBackground() throws Exception {
+        SceneConfig c = new SceneConfig(Vehicle.G636);
+        c.host = "127.0.0.1";
+        c.password = "";
+        c.clock.enabled = false;
+        c.background.enabled = true;
+        check(!c.nativeBackground(), "regular output by default");
+        for (int mode = SceneConfig.SINGLE; mode <= SceneConfig.EIGHT; ++mode) {
+            c.androidMask = mode;
+            SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
+            copy.validate();
+            check(copy.androidMask == mode && copy.nativeBackground(), "direct mode saved");
+            try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
+                SceneSession session = new SceneSession(getTargetContext(), copy, s -> { });
+                session.start();
+                try {
+                    await(() -> bg.pings >= 1, 3000, "direct heartbeat");
+                    check(bg.mask == mode, "direct mode on wire");
+                    copy.snow = 50;
+                    copy.color = 0xff123456;
+                    check(session.update(copy), "direct animation stays on Android");
+                    await(() -> bg.pings >= 2, 2000, "direct update");
+                    copy.androidMask = 0;
+                    check(!session.update(copy), "switching back requires new OPEN");
+                } finally {
+                    session.stop();
+                }
+                check(bg.closed.await(2, TimeUnit.SECONDS) && bg.frames == 0 && bg.effects == 0
+                        && bg.bye, "direct link must never send pixels or effects, even on stop");
+            }
+        }
+        c.androidMask = SceneConfig.TUNED;
+        c.background.z = 97;
+        invalid(c, "mask stack overflow");
+        c.background.z = 0;
+        c.clock.enabled = true;
+        c.information.display = 2;
+        c.information.z = 4;
+        invalid(c, "mask stack overlaps information");
+        c.clock.enabled = false;
+        c.unrestricted = true;
+        c.background.display = 1;
+        invalid(c, "direct on upper display");
+        SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
+        city.androidMask = SceneConfig.SINGLE;
+        city.snow = 10;
+        city.prepareBackground();
+        invalid(city, "direct on Cityray");
+        pass("seven direct modes, no image transmission, placement limits");
+    }
+
     private void backgroundOnly() throws Exception {
         try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
             SceneConfig config = local();
@@ -1079,6 +1131,8 @@ public final class SceneTestRunner extends Instrumentation {
         volatile byte[] params;
         volatile int effects;
         volatile int pings;
+        volatile int mask;
+        volatile boolean bye;
         volatile boolean watchdogExpired;
         volatile Throwable failure;
         volatile boolean closing;
@@ -1102,7 +1156,12 @@ public final class SceneTestRunner extends Instrumentation {
                         in.readFully(body);
                         check(Gcp.crc(body, 0, body.length) == intAt(head, 16), "wire CRC");
                         int reply;
-                        if (header.type == Gcp.T_OPEN) {
+                        if (header.type == Gcp.T_DIRECT) {
+                            check(body.length == 20 && intAt(body, 0) == 0 && intAt(body, 4) == 0
+                                    && intAt(body, 8) == 1920 && intAt(body, 12) == 532, "mask bounds");
+                            mask = intAt(body, 16);
+                            reply = Gcp.T_READY;
+                        } else if (header.type == Gcp.T_OPEN) {
                             check(body.length == 16 && intAt(body, 8) == 1920 && intAt(body, 12) == 532,
                                     "native window bounds");
                             reply = Gcp.T_READY;
@@ -1115,6 +1174,7 @@ public final class SceneTestRunner extends Instrumentation {
                             effects++;
                             reply = 0x11;
                         } else if (header.type == Gcp.T_BYE) {
+                            bye = true;
                             break;
                         } else if (header.type == Gcp.T_HELLO) {
                             hello = body;
