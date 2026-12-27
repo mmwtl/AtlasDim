@@ -50,11 +50,14 @@ final class Diagnostics {
                     + "grep -q '^class = framebuffer' \"$f\" 2>/dev/null && continue; "
                     + "echo \"== $f\"; "
                     + "L=$(grep -E '^(display|status|visible|order|class|id string|pos|size"
-                    + "|global alpha|transparency|flags) ' \"$f\" 2>/dev/null); "
+                    + "|global alpha|alpha mode|transparency|format|pipeline|flags) ' \"$f\" 2>/dev/null); "
                     + "if [ -n \"$L\" ]; then echo \"$L\"; else head -12 \"$f\" 2>&1; fi; done"},
             {"Процессы приборки",
                     "pidin ar | grep -E 'cluster|EarlyTT|hud-hmi|vmwindow|screen|ghudbridgelited|atlasdim-background'"
                     + " | grep -v grep"},
+            {"Композиция фона dpy-2",
+                    "grep -i -E 'bypass|win_render|composition|pipeline|framebuffer|source|format|transparency'"
+                    + " /dev/screen/0/dpy-2 2>&1"},
             {"Порты демонов (netstat)", "netstat -an 2>&1 | grep -E '\\.5021[0-2] '"},
             {"Файлы демонов в /tmp", "ls -l /tmp/ghudbridgelited-dim* /tmp/atlasdim-background* 2>&1"},
             {"Логи демонов",
@@ -91,6 +94,10 @@ final class Diagnostics {
                 .append('\n')
                 .append("Состояние: ").append(app.state).append('\n');
         if (app.config != null) {
+            if (app.config.androidMask != 0) {
+                body.append("Выбор в редакторе: Android display 4, маска ")
+                        .append(app.config.androidMask).append('\n');
+            }
             for (SceneConfig.Layer layer : app.config.windows()) {
                 body.append(layer.label()).append(": ")
                         .append(layer.enabled ? "вкл" : "выкл")

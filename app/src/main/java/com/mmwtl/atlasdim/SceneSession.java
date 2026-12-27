@@ -68,6 +68,7 @@ final class SceneSession {
                     session();
                 } else {
                     state("Остановлено");
+                    listener.onEnd();
                 }
             }
         }, "atlasdim-scene");
@@ -83,7 +84,8 @@ final class SceneSession {
     boolean update(SceneConfig next) {
         SceneConfig current = config;
         if (!running || !live || pending != null || !next.host.equals(current.host)
-                || !next.password.equals(current.password) || next.animatedBackground() != current.animatedBackground()
+                || !next.password.equals(current.password) || next.androidMask != current.androidMask
+                || next.nativeBackground() != current.nativeBackground()
                 || ClusterFont.missing(next)) {
             return false;
         }
@@ -226,8 +228,13 @@ final class SceneSession {
                         text.append(" · ");
                     }
                     text.append(link.layer.label()).append(" dpy-")
-                            .append(link.layer.display).append(" z=").append(link.layer.z)
-                            .append(link.animatedBackground ? " (анимация QNX, фонов " : " (кадров ").append(link.frames).append(")");
+                            .append(link.layer.display).append(" z=").append(link.layer.z);
+                    if (link.androidMask != 0) {
+                        text.append(" (Android 4, маска ").append(link.androidMask).append(")");
+                    } else {
+                        text.append(link.nativeBackground ? " (анимация QNX, фонов " : " (кадров ")
+                                .append(link.frames).append(")");
+                    }
                 }
                 state(text.toString());
                 Thread.sleep(500);
@@ -281,9 +288,12 @@ final class SceneSession {
 
     /** Поток сессии: telnet только ради новых окон, неизменные окна не закрываются. */
     private void apply(SceneConfig next) throws IOException, InterruptedException {
+        boolean reuseDaemons = next.androidMask != 0 && config.androidMask != 0
+                && DimDaemon.signature(config).equals(DimDaemon.signature(next)) && !ClusterFont.missing(next);
         for (Link link : links) {
             if (!sameWindow(next.window(link.layer.kind), link.layer)
-                    || (link.layer.background && link.animatedBackground != next.animatedBackground())) {
+                    || (link.layer.background && (link.nativeBackground != next.nativeBackground()
+                    || link.androidMask != next.androidMask))) {
                 links.remove(link);
                 link.finish();
             }
@@ -295,18 +305,20 @@ final class SceneSession {
                 added.add(layer);
             }
         }
-        state("Подключение к QNX по telnet…");
-        DimDaemon.forget(context);
-        try (QnxShell qnx = QnxShell.open(config.host, "root", config.password)) {
-            shell = qnx;
-            checkRunning();
-            // Демоны открытых окон совпадают по командной строке и остаются работать.
-            DimDaemon.prepare(context, qnx, config, this::state);
-            fetchFont(qnx);
-        } finally {
-            shell = null;
+        if (!reuseDaemons) {
+            state("Подключение к QNX по telnet…");
+            DimDaemon.forget(context);
+            try (QnxShell qnx = QnxShell.open(config.host, "root", config.password)) {
+                shell = qnx;
+                checkRunning();
+                // Демоны открытых окон совпадают по командной строке и остаются работать.
+                DimDaemon.prepare(context, qnx, config, this::state);
+                fetchFont(qnx);
+            } finally {
+                shell = null;
+            }
+            DimDaemon.remember(context, config);
         }
-        DimDaemon.remember(context, config);
         for (SceneConfig.Layer layer : added) {
             Link link = new Link(layer);
             links.add(link);
@@ -357,7 +369,8 @@ final class SceneSession {
         private OutputStream out;
         private Bitmap bitmap;
         private byte[] rgba;
-        private final boolean animatedBackground;
+        private final boolean nativeBackground;
+        private final int androidMask;
         private SceneConfig.Layer[] fields;
         private String[] shown;
         private SceneConfig drawn;
@@ -370,7 +383,8 @@ final class SceneSession {
 
         Link(SceneConfig.Layer layer) {
             this.layer = layer;
-            animatedBackground = layer.background && config.animatedBackground();
+            androidMask = layer.background ? config.androidMask : 0;
+            nativeBackground = layer.background && config.nativeBackground();
         }
 
         /**
@@ -395,14 +409,14 @@ final class SceneSession {
                     s.setSoTimeout(5000);
                     out = s.getOutputStream();
                     in = new DataInputStream(s.getInputStream());
-                    if (animatedBackground) {
-                        send(Gcp.T_OPEN, 0, Gcp.bounds(layer));
+                    if (nativeBackground) {
+                        send(androidMask == 0 ? Gcp.T_OPEN : Gcp.T_DIRECT, 0, Gcp.bounds(layer, androidMask));
                     } else {
                         send(Gcp.T_HELLO, 0, Gcp.hello("AtlasDim " + layer.id(),
                                 layer.x, layer.y, layer.w, layer.h, 2));
                     }
                     int type = read(in, payload);
-                    if (type == (animatedBackground ? Gcp.T_READY : Gcp.T_HELLO_ACK)) {
+                    if (type == (nativeBackground ? Gcp.T_READY : Gcp.T_HELLO_ACK)) {
                         break;
                     }
                     failure = new IOException(type == Gcp.T_ERROR
@@ -426,7 +440,7 @@ final class SceneSession {
             DataInputStream replies = in;
             // Ответ на PING раз в 500 мс; молчание дольше — связь потеряна, а не задержка QNX.
             socket.setSoTimeout(READ_TIMEOUT_MS);
-            Log.i(TAG, layer.id() + (animatedBackground ? ": atlasdim-background READY dpy=" : ": HELLO_ACK dpy=") + layer.display + " z=" + layer.z
+            Log.i(TAG, layer.id() + (nativeBackground ? ": atlasdim-background READY dpy=" : ": HELLO_ACK dpy=") + layer.display + " z=" + layer.z
                     + " " + layer.w + "x" + layer.h + " @" + layer.x + "," + layer.y);
             reader = new Thread(() -> {
                 try {
@@ -445,7 +459,7 @@ final class SceneSession {
                 }
             }, "atlasdim-" + layer.id() + "-read");
             reader.start();
-            if (!animatedBackground) {
+            if (!nativeBackground) {
                 bitmap = Bitmap.createBitmap(layer.w, layer.h, Bitmap.Config.ARGB_8888);
                 rgba = new byte[bitmap.getByteCount()];
             }
@@ -454,7 +468,9 @@ final class SceneSession {
             ticker = new Thread(() -> {
                 try {
                     while (running && !closed) {
-                        if (animatedBackground) {
+                        if (androidMask != 0) {
+                            send(Gcp.T_PING, 0, new byte[0]);
+                        } else if (nativeBackground) {
                             updateBackground(config);
                         } else {
                             tick(config);
@@ -565,7 +581,7 @@ final class SceneSession {
                     try {
                         // EOF после штатного закрытия окна не должен останавливать остальные окна.
                         closed = true;
-                        if (animatedBackground) {
+                        if (nativeBackground) {
                             send(Gcp.T_BYE, 0, new byte[0]);
                         } else {
                             send(Gcp.T_FRAME, Gcp.FRAME_LAST,

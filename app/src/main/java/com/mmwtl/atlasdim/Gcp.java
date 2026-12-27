@@ -53,14 +53,18 @@ final class Gcp {
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    // Расширение atlasdim-background/8, см. qnx/src/background.c.
+    // Расширение atlasdim-background/10, см. qnx/src/background.c.
     static final int T_OPEN = 0x40;
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
     static final int T_READY = 0x43;
+    static final int T_DIRECT = 0x44;
 
-    static byte[] bounds(SceneConfig.Layer layer) {
-        return le(16).putInt(layer.x).putInt(layer.y).putInt(layer.w).putInt(layer.h).array();
+    static byte[] bounds(SceneConfig.Layer layer, int mask) {
+        ByteBuffer b = le(mask == 0 ? 16 : 20);
+        b.putInt(layer.x).putInt(layer.y).putInt(layer.w).putInt(layer.h);
+        if (mask != 0) b.putInt(mask);
+        return b.array();
     }
 
     static byte[] effects(SceneConfig c) {

@@ -187,6 +187,21 @@
     <string name="background_opacity">Непрозрачность</string>
     <string name="background_grid">Тестовая сетка 100 px</string>
     <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев на дисплее 2, z=4. Для информации выберите z от 5.</string>
+    <string name="android_output">Вывод фона</string>
+    <string name="android_permission">Разрешите Atlas Dim показывать окна поверх других приложений и снова нажмите «Показать / применить».</string>
+    <string name="android_no_display">Нет дисплея Android 4 размером 1920 × 532. Выберите вывод через QNX.</string>
+    <string name="android_hint">Прямой вывод Android экспериментальный. Включите фон на dpy-2 и проверяйте на стоянке. Яркость зависит от маски. Тестовая сетка добавит движущуюся полосу. Эффекты рисуются без накопления осадков.</string>
+    <string-array name="background_outputs">
+        <item>QNX · обычный режим</item>
+        <item>Android · 1. один слой 120</item>
+        <item>Android · 2. четыре слоя по 120</item>
+        <item>Android · 3. слои 120, 96, 78, 66</item>
+        <item>Android · 4. прямая альфа 120</item>
+        <item>Android · 5. предумноженная альфа 120</item>
+        <item>Android · 6. SOURCE в центре</item>
+        <item>Android · 7. восемь слоёв 120…42</item>
+        <item>Android · 8. 16 масок 1×1</item>
+    </string-array>
     <string name="background_hint">Фон на dpy-2: поверх штатного фона, под приборами. Штатный слой приборов может частично его закрывать.</string>
     <string name="background_delete">Удалить картинку из списка?</string>
     <string name="background_delete_confirm">Удалить</string>

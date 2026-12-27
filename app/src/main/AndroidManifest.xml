@@ -3,6 +3,8 @@
 
     <!-- TCP до демона ghudbridgelited-dim на QNX (192.168.118.2:50210). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Прямой вывод фона на Android-дисплей 4 у G636. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Выбор картинки для фона из галереи устройства (MediaStore). -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <!-- Свои шрифты из «Загрузок»: на Android 11 не-медиафайлы других приложений

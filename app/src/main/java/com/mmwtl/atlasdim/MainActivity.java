@@ -113,6 +113,7 @@ public final class MainActivity extends ScaledActivity {
     private Switch plate;
     private FontPicker clockFont;
     private Switch grid;
+    private int androidMask;
     private SeekBar alpha;
     private Switch shadeEnabled;
     private SeekBar edgeShade;
@@ -501,6 +502,24 @@ public final class MainActivity extends ScaledActivity {
         grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
         if (!SceneConfig.singleLayer(Vehicle.current())) {
             picture.addView(hint(R.string.background_hint));
+            if (Vehicle.cityray(Vehicle.detect())) return;
+            LinearLayout output = card(page, R.string.android_output);
+            String[] modes = getResources().getStringArray(R.array.background_outputs);
+            androidMask = prefs.getInt("androidMask", 0);
+            if (androidMask < 0 || androidMask >= modes.length) androidMask = 0;
+            Button select = Ui.button(this, R.string.android_output);
+            select.setText(modes[androidMask]);
+            select.setOnClickListener(v -> sized(new AlertDialog.Builder(this,
+                    android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(R.string.android_output)
+                    .setSingleChoiceItems(modes, androidMask, (dialog, index) -> {
+                        androidMask = index;
+                        select.setText(modes[index]);
+                        dialog.dismiss();
+                        refreshPreview();
+                    }).show()));
+            output.addView(select, margin(8));
+            output.addView(hint(R.string.android_hint));
         }
     }
 
@@ -1172,6 +1191,7 @@ public final class MainActivity extends ScaledActivity {
         config.clockFont = clockFont.font;
         config.clockFontFile = clockFont.file;
         config.grid = grid.isChecked();
+        if (config.background.enabled) config.androidMask = androidMask;
         config.fill = fill;
         config.alpha = alpha.getProgress();
         config.edgeShade = shadeEnabled.isChecked() ? edgeShade.getProgress() : 0;
@@ -1255,6 +1275,23 @@ public final class MainActivity extends ScaledActivity {
         saveConfig();
         if (!config.anyEnabled()) {
             stopScene();
+            return;
+        }
+        if (config.androidMask != 0 && ClusterOverlay.display(this) == null) {
+            Toast.makeText(this, R.string.android_no_display, Toast.LENGTH_LONG).show();
+            status.setText(R.string.android_no_display);
+            status.setTextColor(Ui.ERROR);
+            return;
+        }
+        if (config.androidMask != 0 && !Settings.canDrawOverlays(this)) {
+            status.setText(R.string.android_permission);
+            status.setTextColor(Ui.ERROR);
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (ActivityNotFoundException | SecurityException e) {
+                Toast.makeText(this, R.string.android_permission, Toast.LENGTH_LONG).show();
+            }
             return;
         }
         dirty = false;
@@ -1341,7 +1378,7 @@ public final class MainActivity extends ScaledActivity {
         edit.putBoolean("seconds", seconds.isChecked()).putBoolean("plate", plate.isChecked())
                 .putInt("clockFont", clockFont.font)
                 .putString("clockFontFile", clockFont.file)
-                .putBoolean("grid", grid.isChecked())
+                .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
                 .putInt("cyberColor", cyberColor).putInt("cyberLength", cyberLength.getProgress())
                 .putBoolean("fogEnabled", fogEnabled.isChecked())

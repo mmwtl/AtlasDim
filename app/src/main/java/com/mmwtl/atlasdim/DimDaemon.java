@@ -59,9 +59,9 @@ final class DimDaemon {
         SceneConfig.Layer[] layers = config.windows();
         byte[] asset = readAsset(context, NAME);
         String backgroundCmd = null;
-        if (config.animatedBackground()) {
+        if (config.nativeBackground()) {
             SceneConfig.Layer bg = config.background;
-            // Демон выводит эффекты на z+1. При пустой BASE окно на z не создаётся.
+            // Демон создаёт маски на Atlas или выводит эффекты на z+1. При пустой BASE окно на z не создаётся.
             int baseZ = SceneConfig.singleLayer(config.vehicle) ? bg.z - 1 : bg.z;
             backgroundCmd = BACKGROUND_PATH + " " + bg.display + " " + baseZ + " " + qnx.clientAddressArgs();
         }
@@ -110,7 +110,7 @@ final class DimDaemon {
                     progress.step("Фон: запускаю atlasdim-background…");
                     installNative(context, qnx, BACKGROUND_PATH);
                     String version = qnx.exec(BACKGROUND_PATH + " --version 2>&1").output;
-                    if (!version.contains("atlasdim-background/8")) {
+                    if (!version.contains("atlasdim-background/10")) {
                         throw new IOException("Не запускается " + BACKGROUND_PATH + ": " + version);
                     }
                     must(qnx.exec(backgroundCmd + " > " + BACKGROUND_PATH + ".log 2>&1 &"), "запуск фона");
@@ -135,13 +135,13 @@ final class DimDaemon {
             sb.append(' ').append(layer.id())
                     .append(layer.enabled ? layer.display + ":" + layer.z : "-");
         }
-        if (config.animatedBackground()) sb.append(" atlasdim-background/8 ").append(config.vehicle);
+        if (config.nativeBackground()) sb.append(" atlasdim-background/10 ").append(config.vehicle);
         return sb.toString();
     }
 
     // В исследовательских сборках код демона меняется и без смены версии APK.
     private static String installedSignature(Context context, SceneConfig config) throws IOException {
-        return signature(config) + (config.animatedBackground()
+        return signature(config) + (config.nativeBackground()
                 ? " " + ClusterFont.sha256(readAsset(context, BACKGROUND)) : "");
     }
 
