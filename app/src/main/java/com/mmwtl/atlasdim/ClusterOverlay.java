@@ -110,8 +110,8 @@ final class ClusterOverlay extends View {
             float speed = CarSensors.speedKmh(now);
             float shownRpm = tachometer.advance(rpm, now);
             float shownSpeed = speedometer.advance(speed, now);
-            tachometer.draw(canvas, shownRpm, config.gaugeStyle);
-            speedometer.draw(canvas, shownSpeed, config.gaugeStyle);
+            tachometer.draw(canvas, shownRpm, config.gaugeStyle, config.gaugeTheme);
+            speedometer.draw(canvas, shownSpeed, config.gaugeStyle, config.gaugeTheme);
             animate |= shownRpm != rpm || shownSpeed != speed || tachometer.animating();
         }
         if (animate) postInvalidateOnAnimation();

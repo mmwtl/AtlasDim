@@ -194,6 +194,14 @@
         <item>2. Дуги с расширением кверху</item>
         <item>3. Вертикальные с расширением кверху</item>
     </string-array>
+    <string name="gauge_theme">Цветовая тема шкал</string>
+    <string-array name="gauge_themes">
+        <item>1. Штатный голубой</item>
+        <item>2. Спорт · оранжево-красный</item>
+        <item>3. Эко · изумрудный</item>
+        <item>4. Титан · белый</item>
+        <item>5. Неон · фиолетовый</item>
+    </string-array>
     <string name="rpm_gauge_hint">Нужен фон на весь экран. Шкалы включают прямой вывод Android в режиме 8. В редакторе показан пример разгона. Обороты приходят с QNX, скорость — от датчика приборки. Без данных соответствующий маркер гаснет.</string>
     <string name="rpm_demo">Демонстрация шкал · штатные цифры на снимке не меняются</string>
     <string name="android_output">Вывод фона</string>

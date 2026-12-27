@@ -214,8 +214,8 @@ final class ScenePreview extends View {
             double phase = now % 6000 * Math.PI / 3000;
             float demoRpm = tachometer.advance((float) (3700 - 2900 * Math.cos(phase)), now);
             float demoSpeed = speedometer.advance((float) (90 - 90 * Math.cos(phase)), now);
-            tachometer.draw(canvas, demoRpm, config.gaugeStyle);
-            speedometer.draw(canvas, demoSpeed, config.gaugeStyle);
+            tachometer.draw(canvas, demoRpm, config.gaugeStyle, config.gaugeTheme);
+            speedometer.draw(canvas, demoSpeed, config.gaugeStyle, config.gaugeTheme);
         }
     }
 

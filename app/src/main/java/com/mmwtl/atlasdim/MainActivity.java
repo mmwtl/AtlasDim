@@ -116,6 +116,7 @@ public final class MainActivity extends ScaledActivity {
     private int androidMask;
     private Switch rpmGauge;
     private int gaugeStyle;
+    private int gaugeTheme;
     private SeekBar alpha;
     private Switch shadeEnabled;
     private SeekBar edgeShade;
@@ -528,12 +529,29 @@ public final class MainActivity extends ScaledActivity {
                         refreshPreview();
                     }).show()));
             output.addView(style, margin(8));
+            String[] themes = getResources().getStringArray(R.array.gauge_themes);
+            gaugeTheme = prefs.getInt("gaugeTheme", ClusterGauge.THEME_BLUE);
+            if (gaugeTheme < 0 || gaugeTheme >= themes.length) gaugeTheme = ClusterGauge.THEME_BLUE;
+            Button theme = Ui.button(this, R.string.gauge_theme);
+            theme.setText(themes[gaugeTheme]);
+            theme.setEnabled(rpmGauge.isChecked());
+            theme.setOnClickListener(v -> sized(new AlertDialog.Builder(this,
+                    android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(R.string.gauge_theme)
+                    .setSingleChoiceItems(themes, gaugeTheme, (dialog, index) -> {
+                        gaugeTheme = index;
+                        theme.setText(themes[index]);
+                        dialog.dismiss();
+                        refreshPreview();
+                    }).show()));
+            output.addView(theme, margin(8));
             output.addView(hint(R.string.rpm_gauge_hint));
             select.setEnabled(!rpmGauge.isChecked());
             select.setText(modes[rpmGauge.isChecked() ? SceneConfig.SIXTEEN : androidMask]);
             rpmGauge.setOnCheckedChangeListener((v, checked) -> {
                 if (checked) background.enabled.setChecked(true);
                 style.setEnabled(checked);
+                theme.setEnabled(checked);
                 select.setEnabled(!checked);
                 select.setText(modes[checked ? SceneConfig.SIXTEEN : androidMask]);
                 refreshPreview();
@@ -1227,6 +1245,7 @@ public final class MainActivity extends ScaledActivity {
         if (config.background.enabled) {
             config.rpmGauge = rpmGauge != null && rpmGauge.isChecked();
             config.gaugeStyle = gaugeStyle;
+            config.gaugeTheme = gaugeTheme;
             config.androidMask = config.rpmGauge ? SceneConfig.SIXTEEN : androidMask;
         }
         config.fill = fill;
@@ -1418,6 +1437,7 @@ public final class MainActivity extends ScaledActivity {
                 .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
                 .putBoolean("rpmGauge", rpmGauge != null && rpmGauge.isChecked())
                 .putInt("gaugeStyle", gaugeStyle)
+                .putInt("gaugeTheme", gaugeTheme)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
                 .putInt("cyberColor", cyberColor).putInt("cyberLength", cyberLength.getProgress())
                 .putBoolean("fogEnabled", fogEnabled.isChecked())

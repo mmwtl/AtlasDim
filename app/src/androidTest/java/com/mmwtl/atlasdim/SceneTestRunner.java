@@ -741,11 +741,13 @@ public final class SceneTestRunner extends Instrumentation {
         c.background.enabled = true;
         c.rpmGauge = true;
         c.gaugeStyle = ClusterGauge.VERTICAL;
+        c.gaugeTheme = ClusterGauge.THEME_SPORT;
         invalid(c, "gauge requires Android");
         c.androidMask = SceneConfig.SIXTEEN;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
         copy.validate();
-        check(copy.rpmGauge && copy.gaugeStyle == ClusterGauge.VERTICAL, "gauges saved");
+        check(copy.rpmGauge && copy.gaugeStyle == ClusterGauge.VERTICAL
+                && copy.gaugeTheme == ClusterGauge.THEME_SPORT, "gauges saved");
         c.background.w--;
         invalid(c, "clipped gauge");
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
@@ -810,6 +812,19 @@ public final class SceneTestRunner extends Instrumentation {
         check(peakTest.animating(), "peak hold active after RPM drop");
         for (long t = 200; t <= 2500; t += 100) peakTest.advance(3000, t);
         check(!peakTest.animating(), "peak hold settles");
+        // Все цветовые темы дают разные цвета активной заливки и не затрагивают центр.
+        int[] samples = new int[ClusterGauge.THEME_COUNT];
+        for (int theme = 0; theme < ClusterGauge.THEME_COUNT; theme++) {
+            image.eraseColor(0);
+            gauge.draw(canvas, 3500, ClusterGauge.VERTICAL, theme);
+            speed.draw(canvas, 120, ClusterGauge.VERTICAL, theme);
+            samples[theme] = image.getPixel(604, 300);
+            check(samples[theme] != 0 && image.getPixel(960, 90) == 0 && canvas.getSaveCount() == 1,
+                    "theme " + theme);
+            for (int prev = 0; prev < theme; prev++) {
+                check(samples[theme] != samples[prev], "distinct theme " + theme + " vs " + prev);
+            }
+        }
         pass("RPM and speed configuration, samples, timeout, smoothing and mirrored gauges");
     }
 

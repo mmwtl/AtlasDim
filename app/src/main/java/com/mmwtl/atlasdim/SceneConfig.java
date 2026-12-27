@@ -46,6 +46,7 @@ final class SceneConfig {
     int androidMask;
     boolean rpmGauge;
     int gaugeStyle;
+    int gaugeTheme;
     int color = 0xff10243a;
     int alpha = 255;
     int edgeShade;
@@ -399,6 +400,7 @@ final class SceneConfig {
         androidMask = other.androidMask;
         rpmGauge = other.rpmGauge;
         gaugeStyle = other.gaugeStyle;
+        gaugeTheme = other.gaugeTheme;
         color = other.color;
         alpha = other.alpha;
         edgeShade = other.edgeShade;
@@ -713,7 +715,7 @@ final class SceneConfig {
                     .put("fireflies", fireflies).put("fireflySize", fireflySize).put("fireflySpeed", fireflySpeed)
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("androidMask", androidMask).put("rpmGauge", rpmGauge)
-                    .put("gaugeStyle", gaugeStyle)
+                    .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
                     .put("fuelLiters", fuelLiters).put("fuelFree", fuelFree)
@@ -770,6 +772,7 @@ final class SceneConfig {
         config.androidMask = json.optInt("androidMask", 0);
         config.rpmGauge = json.optBoolean("rpmGauge", false);
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
+        config.gaugeTheme = json.optInt("gaugeTheme", ClusterGauge.THEME_BLUE);
         config.grid = json.optBoolean("grid", config.grid);
         config.color = json.optInt("color", config.color);
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);
