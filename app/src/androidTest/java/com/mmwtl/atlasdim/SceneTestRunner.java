@@ -792,6 +792,12 @@ public final class SceneTestRunner extends Instrumentation {
             int marker = style == ClusterGauge.VERTICAL ? 640 : 634;
             check((image.getPixel(marker, 239) & 255) > 200 && (image.getPixel(1919 - marker, 239) & 255) > 200,
                     "mirrored markers");
+            if (style == ClusterGauge.VERTICAL) {
+                // Внешний край строго вертикален, расширение идёт к центру, тёмной подложки нет.
+                check(image.getPixel(605, 100) == 0 && image.getPixel(1919 - 605, 100) == 0, "no backing");
+                check(image.getPixel(610, 395) != 0 && image.getPixel(610, 85) != 0
+                        && image.getPixel(640, 85) != 0, "vertical outer edge widening inward");
+            }
             check(image.getPixel(960, 90) == 0 && image.getPixel(1168, 96) == 0, "stock speed clear");
             check(canvas.getSaveCount() == 1, "gauge transforms restored");
         }
