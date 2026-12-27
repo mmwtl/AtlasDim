@@ -53,7 +53,8 @@ final class EcarxSensors {
         @Override
         public void run() {
             boolean ok = readAll();
-            worker.postDelayed(this, ok ? POLL_MS : RETRY_MS);
+            long interval = ids[0] == CarSensors.SPEED_IPK ? 1000 : POLL_MS;
+            worker.postDelayed(this, ok ? interval : RETRY_MS);
         }
     };
 

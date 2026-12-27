@@ -45,6 +45,7 @@ final class SceneConfig {
             SIXTEEN = 8;
     int androidMask;
     boolean rpmGauge;
+    boolean taperedGauges;
     int color = 0xff10243a;
     int alpha = 255;
     int edgeShade;
@@ -397,6 +398,7 @@ final class SceneConfig {
         grid = other.grid;
         androidMask = other.androidMask;
         rpmGauge = other.rpmGauge;
+        taperedGauges = other.taperedGauges;
         color = other.color;
         alpha = other.alpha;
         edgeShade = other.edgeShade;
@@ -593,7 +595,7 @@ final class SceneConfig {
         int topZ = single ? background.z : background.z + 1;
         if (rpmGauge && (androidMask != SIXTEEN || background.x != 0 || background.y != 0
                 || background.w != WIDTH || background.h != HEIGHT)) {
-            throw new IllegalArgumentException("Для шкалы оборотов разверните фон на весь экран и выберите режим 8");
+            throw new IllegalArgumentException("Для шкал разверните фон на весь экран и выберите режим 8");
         }
         if (androidMask != 0) {
             if (androidMask < SINGLE || androidMask > SIXTEEN || single || !background.enabled
@@ -711,6 +713,7 @@ final class SceneConfig {
                     .put("fireflies", fireflies).put("fireflySize", fireflySize).put("fireflySpeed", fireflySpeed)
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("androidMask", androidMask).put("rpmGauge", rpmGauge)
+                    .put("taperedGauges", taperedGauges)
                     .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
                     .put("fuelLiters", fuelLiters).put("fuelFree", fuelFree)
@@ -766,6 +769,7 @@ final class SceneConfig {
         config.effectsOnly = json.optBoolean("effectsOnly", false);
         config.androidMask = json.optInt("androidMask", 0);
         config.rpmGauge = json.optBoolean("rpmGauge", false);
+        config.taperedGauges = json.optBoolean("taperedGauges", false);
         config.grid = json.optBoolean("grid", config.grid);
         config.color = json.optInt("color", config.color);
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);

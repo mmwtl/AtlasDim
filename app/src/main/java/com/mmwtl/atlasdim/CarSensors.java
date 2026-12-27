@@ -38,6 +38,8 @@ final class CarSensors {
     static final int SENSOR_TEMPERATURE_AMBIENT = 1051392;
     /** Температура в салоне, °C ({@code Hvac.SENSOR_TEMPERATURE_INDOOR}). */
     static final int SENSOR_TEMPERATURE_INDOOR = 1051648;
+    /** Скорость приборки в м/с, ISensor.SENSOR_TYPE_CAR_SPEED_FROM_IPK (AtlasLauncher TelemetryHub). */
+    static final int SPEED_IPK = 1_055_232;
     private static final int[] SENSORS = {SENSOR_FUEL_PERCENTAGE, SENSOR_TEMPERATURE_INDOOR,
             SENSOR_TEMPERATURE_AMBIENT};
     /** Повтор подписки и запроса: мост мог стартовать позже нас (после загрузки ГУ). */
@@ -57,6 +59,7 @@ final class CarSensors {
 
     private final Context context;
     final boolean direct;
+    private final int[] ids;
     private EcarxSensors ecarx;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean registered;
@@ -72,13 +75,25 @@ final class CarSensors {
         @Override
         public void run() {
             request();
-            handler.postDelayed(this, POLL_MS);
+            handler.postDelayed(this, ids == SENSORS ? POLL_MS : 1000);
         }
     };
 
     CarSensors(Context context, boolean direct) {
+        this(context, direct, false);
+    }
+
+    CarSensors(Context context, boolean direct, boolean speedOnly) {
+        ids = speedOnly ? new int[] {SPEED_IPK} : SENSORS;
         this.context = context.getApplicationContext();
         this.direct = direct;
+    }
+
+    static float speedKmh(long now) {
+        double[] reading = READINGS.get(SPEED_IPK);
+        if (reading == null || now - reading[1] > 2000) return -1;
+        double speed = reading[0] * 3.6;
+        return speed >= 0 && speed <= 300 ? (float) speed : -1;
     }
 
     static Source source() {
@@ -106,8 +121,9 @@ final class CarSensors {
             READINGS.clear();
         }
         readingsDirect = direct;
+        if (ids != SENSORS) READINGS.remove(SPEED_IPK);
         if (direct) {
-            ecarx = EcarxSensors.connect(context, SENSORS);
+            ecarx = EcarxSensors.connect(context, ids);
             if (ecarx != null) {
                 source = Source.DIRECT;
                 ecarx.start();
@@ -145,7 +161,7 @@ final class CarSensors {
     }
 
     private void request() {
-        for (int id : SENSORS) {
+        for (int id : ids) {
             send(new Intent(LISTEN_SENSOR_CHANGES), id);
             send(new Intent(GET_FLOAT_SENSOR), id);
         }
@@ -173,6 +189,7 @@ final class CarSensors {
     }
 
     private static boolean known(double id) {
+        if (id == SPEED_IPK) return true;
         for (int sensor : SENSORS) {
             if (id == sensor) {
                 return true;

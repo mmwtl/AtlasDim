@@ -115,6 +115,7 @@ public final class MainActivity extends ScaledActivity {
     private Switch grid;
     private int androidMask;
     private Switch rpmGauge;
+    private Switch taperedGauges;
     private SeekBar alpha;
     private Switch shadeEnabled;
     private SeekBar edgeShade;
@@ -511,11 +512,14 @@ public final class MainActivity extends ScaledActivity {
             Button select = Ui.button(this, R.string.android_output);
             rpmGauge = toggle(output, R.string.rpm_gauge, background.enabled.isChecked()
                     && prefs.getBoolean("rpmGauge", false));
+            taperedGauges = toggle(output, R.string.tapered_gauges, prefs.getBoolean("taperedGauges", false));
+            taperedGauges.setEnabled(rpmGauge.isChecked());
             output.addView(hint(R.string.rpm_gauge_hint));
             select.setEnabled(!rpmGauge.isChecked());
             select.setText(modes[rpmGauge.isChecked() ? SceneConfig.SIXTEEN : androidMask]);
             rpmGauge.setOnCheckedChangeListener((v, checked) -> {
                 if (checked) background.enabled.setChecked(true);
+                taperedGauges.setEnabled(checked);
                 select.setEnabled(!checked);
                 select.setText(modes[checked ? SceneConfig.SIXTEEN : androidMask]);
                 refreshPreview();
@@ -1208,6 +1212,7 @@ public final class MainActivity extends ScaledActivity {
         config.grid = grid.isChecked();
         if (config.background.enabled) {
             config.rpmGauge = rpmGauge != null && rpmGauge.isChecked();
+            config.taperedGauges = config.rpmGauge && taperedGauges.isChecked();
             config.androidMask = config.rpmGauge ? SceneConfig.SIXTEEN : androidMask;
         }
         config.fill = fill;
@@ -1398,6 +1403,7 @@ public final class MainActivity extends ScaledActivity {
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
                 .putBoolean("rpmGauge", rpmGauge != null && rpmGauge.isChecked())
+                .putBoolean("taperedGauges", taperedGauges != null && taperedGauges.isChecked())
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
                 .putInt("cyberColor", cyberColor).putInt("cyberLength", cyberLength.getProgress())
                 .putBoolean("fogEnabled", fogEnabled.isChecked())

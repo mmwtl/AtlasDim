@@ -17,7 +17,8 @@ import android.view.WindowManager;
 /** Фон G636 под QNX dpy-2. Окно принадлежит сервису, все операции на главном потоке. */
 final class ClusterOverlay extends View {
     private static final int DISPLAY_ID = 4;
-    private final RpmGauge gauge = new RpmGauge();
+    private final ClusterGauge tachometer = new ClusterGauge(false);
+    private final ClusterGauge speedometer = new ClusterGauge(true);
     private final Paint marker = new Paint();
     private final WindowManager manager;
     private SceneConfig config;
@@ -105,9 +106,12 @@ final class ClusterOverlay extends View {
         if (config.rpmGauge) {
             long now = SystemClock.elapsedRealtime();
             float rpm = SceneService.telemetry(config.host).rpm(now);
-            float shown = gauge.advance(rpm, now);
-            gauge.draw(canvas, shown);
-            animate |= shown != rpm;
+            float speed = CarSensors.speedKmh(now);
+            float shownRpm = tachometer.advance(rpm, now);
+            float shownSpeed = speedometer.advance(speed, now);
+            tachometer.draw(canvas, shownRpm, config.taperedGauges);
+            speedometer.draw(canvas, shownSpeed, config.taperedGauges);
+            animate |= shownRpm != rpm || shownSpeed != speed;
         }
         if (animate) postInvalidateOnAnimation();
         else if (config.rpmGauge) postInvalidateDelayed(50);

@@ -26,7 +26,8 @@ final class ScenePreview extends View {
     private static final int SNAP = 4;
     private static final int EDGE = 16;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RpmGauge gauge = new RpmGauge();
+    private final ClusterGauge tachometer = new ClusterGauge(false);
+    private final ClusterGauge speedometer = new ClusterGauge(true);
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private Bitmap clusterReference;
     private Bitmap clusterBackground;
@@ -210,7 +211,8 @@ final class ScenePreview extends View {
         SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.previewText(config, layer), 0, 0);
         if (layer.background && config.rpmGauge) {
             double phase = getDrawingTime() % 6000 * Math.PI / 3000;
-            gauge.draw(canvas, (float) (3700 - 2900 * Math.cos(phase)));
+            tachometer.draw(canvas, (float) (3700 - 2900 * Math.cos(phase)), config.taperedGauges);
+            speedometer.draw(canvas, (float) (90 - 90 * Math.cos(phase)), config.taperedGauges);
         }
     }
 

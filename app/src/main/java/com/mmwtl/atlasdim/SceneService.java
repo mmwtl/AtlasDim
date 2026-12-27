@@ -43,6 +43,7 @@ public final class SceneService extends Service {
     private SceneSession session;
     private ClusterOverlay overlay;
     private CarSensors sensors;
+    private CarSensors speedSensors;
     private int failures;
     /** Сессии, ещё не завершившие очистку (в том числе заменённые). */
     private int running;
@@ -177,17 +178,8 @@ public final class SceneService extends Service {
         } else {
             closeOverlay();
         }
-        if (config.fuel.enabled || config.temp.enabled) {
-            if (sensors != null && sensors.direct != config.directCar) {
-                stopSensors();
-            }
-            if (sensors == null) {
-                sensors = new CarSensors(this, config.directCar);
-                sensors.start();
-            }
-        } else {
-            stopSensors();
-        }
+        sensors = updateSensors(sensors, config.directCar, config.fuel.enabled || config.temp.enabled, false);
+        speedSensors = updateSensors(speedSensors, config.directCar, config.rpmGauge, true);
         if (session != null) {
             // Только рисунок — кадр уходит в открытые окна, демоны не трогаем.
             if (session.update(config)) {
@@ -281,11 +273,22 @@ public final class SceneService extends Service {
         }
     }
 
-    private void stopSensors() {
-        if (sensors != null) {
-            sensors.stop();
-            sensors = null;
+    private CarSensors updateSensors(CarSensors current, boolean direct, boolean enabled, boolean speedOnly) {
+        if (current != null && (!enabled || current.direct != direct)) {
+            current.stop();
+            current = null;
         }
+        if (enabled && current == null) {
+            current = new CarSensors(this, direct, speedOnly);
+            current.start();
+        }
+        return current;
+    }
+
+    private void stopSensors() {
+        if (sensors != null) sensors.stop();
+        if (speedSensors != null) speedSensors.stop();
+        sensors = speedSensors = null;
     }
 
     private void setState(String text) {

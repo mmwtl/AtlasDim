@@ -740,11 +740,12 @@ public final class SceneTestRunner extends Instrumentation {
         check(!c.rpmGauge && !SceneConfig.fromJson("{}").rpmGauge, "gauge opt-in");
         c.background.enabled = true;
         c.rpmGauge = true;
+        c.taperedGauges = true;
         invalid(c, "gauge requires Android");
         c.androidMask = SceneConfig.SIXTEEN;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
         copy.validate();
-        check(copy.rpmGauge, "gauge saved");
+        check(copy.rpmGauge && copy.taperedGauges, "gauges saved");
         c.background.w--;
         invalid(c, "clipped gauge");
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
@@ -761,18 +762,39 @@ public final class SceneTestRunner extends Instrumentation {
         QnxTelemetry.Sample idle = QnxTelemetry.Sample.parse(base + " 1813", 100);
         check(idle.rpm(100) == 906.5f && idle.rpm(451) < 0, "RPM scale and timeout");
 
-        RpmGauge gauge = new RpmGauge();
+        ClusterGauge gauge = new ClusterGauge(false);
         check(gauge.advance(800, 0) == 800, "first reading");
         float rising = gauge.advance(3000, 16);
         check(rising > 800 && rising < 3000 && gauge.advance(3000, 33) > rising, "interpolation");
         check(gauge.advance(-1, 50) < 0 && gauge.advance(0, 66) == 0, "RPM lost and recovered");
         Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
-        gauge.draw(canvas, -1);
+        gauge.draw(canvas, -1, false);
         int missing = image.getPixel(600, 400);
-        gauge.draw(canvas, 0);
+        gauge.draw(canvas, 0, false);
         check(image.getPixel(600, 400) != missing, "zero marker distinct from missing data");
-        pass("RPM configuration, samples, timeout, smoothing and marker");
+        CarSensors.put(CarSensors.SPEED_IPK, 25);
+        long now = android.os.SystemClock.elapsedRealtime();
+        check(CarSensors.speedKmh(now) == 90 && CarSensors.speedKmh(now + 2001) < 0, "speed and timeout");
+        CarSensors.put(CarSensors.SPEED_IPK, -1);
+        check(CarSensors.speedKmh(now) < 0, "invalid speed");
+        CarSensors.put(CarSensors.SPEED_IPK, 0);
+        check(CarSensors.speedKmh(now) == 0, "stationary");
+        ClusterGauge speed = new ClusterGauge(true);
+        for (boolean tapered : new boolean[] {false, true}) {
+            image.eraseColor(0);
+            gauge.draw(canvas, 3500, tapered);
+            speed.draw(canvas, 120, tapered);
+            // Маркеры на половине шкалы зеркальны. Градиенты и частота рисок различаются.
+            int left = image.getPixel(594, 223);
+            int right = image.getPixel(1325, 223);
+            check(left == 0 && right == 0, "clear outside gauges");
+            check((image.getPixel(634, 239) & 255) > 200 && (image.getPixel(1285, 239) & 255) > 200,
+                    "mirrored markers");
+            check(image.getPixel(960, 90) == 0 && image.getPixel(1168, 96) == 0, "stock speed clear");
+            check(canvas.getSaveCount() == 1, "gauge transforms restored");
+        }
+        pass("RPM and speed configuration, samples, timeout, smoothing and mirrored gauges");
     }
 
     void directBackground() throws Exception {
