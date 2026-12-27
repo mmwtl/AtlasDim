@@ -30,21 +30,23 @@ static void render_background(uint8_t *buffer, int stride);
 static void render_effects(uint8_t *buffer, int stride, double seconds);
 
 static void close_windows(void) {
+    if (base.handle) screen_destroy_window(base.handle);
+    if (overlay.handle) screen_destroy_window(overlay.handle);
     for (int i = MASK_PLANES - 1; i >= 0; --i) {
         if (masks[i].handle) screen_destroy_window(masks[i].handle);
         masks[i] = (Plane){0};
     }
-    if (base.handle) screen_destroy_window(base.handle);
-    if (overlay.handle) screen_destroy_window(overlay.handle);
     if (context) screen_destroy_context(context);
     base = overlay = (Plane){0};
     context = selected = NULL;
 }
 
 static int create_plane(Plane *plane, Bounds area, int order, int transparency, int alpha_mode,
-        int single_pixel) {
+        int scale) {
     int size[] = {area.w, area.h}, position[] = {area.x, area.y}, actual[2];
-    int pixel[] = {1, 1};
+    int pixel[] = {area.w, area.h};
+    if (scale == 1) pixel[0] = pixel[1] = 1;
+    if (scale > 1) { pixel[0] /= scale; pixel[1] /= scale; }
     if (screen_create_window(&plane->handle, context)) return 0;
     void *window = plane->handle;
     if (screen_set_window_property_iv(window, USAGE, &(int){6}) ||
@@ -52,15 +54,15 @@ static int create_plane(Plane *plane, Bounds area, int order, int transparency, 
         screen_set_window_property_iv(window, TRANSPARENCY, &transparency) ||
         (alpha_mode >= 0 && screen_set_window_property_iv(window, ALPHA_MODE, &alpha_mode)) ||
         screen_set_window_property_pv(window, DISPLAY, &selected) ||
-        (single_pixel && screen_set_window_property_iv(window, BUFFER_SIZE, pixel)) ||
+        (scale && screen_set_window_property_iv(window, BUFFER_SIZE, pixel)) ||
         screen_set_window_property_iv(window, SIZE, size) ||
         screen_set_window_property_iv(window, POSITION, position) ||
         screen_create_window_buffers(window, plane == &base || plane == &overlay ? 2 : 1) ||
         screen_set_window_property_iv(window, ZORDER, &order) ||
-        (single_pixel && (screen_get_window_property_iv(window, SIZE, actual) ||
+        (scale && (screen_get_window_property_iv(window, SIZE, actual) ||
                 actual[0] != area.w || actual[1] != area.h)) ||
         screen_get_window_property_iv(window, BUFFER_SIZE, actual) ||
-        actual[0] != (single_pixel ? 1 : area.w) || actual[1] != (single_pixel ? 1 : area.h)) return 0;
+        actual[0] != pixel[0] || actual[1] != pixel[1]) return 0;
     if (alpha_mode >= 0 && (screen_get_window_property_iv(window, ALPHA_MODE, actual) ||
             actual[0] != alpha_mode)) return 0;
     if (transparency == 0 && (screen_get_window_property_iv(window, TRANSPARENCY, actual) ||
@@ -81,7 +83,33 @@ static int select_display(void) {
     return selected != NULL;
 }
 
-static int post_plane(Plane *plane, Bounds area, int mask_alpha, double seconds) {
+/* Static coverage of ClusterGauge on G636. Keep the centre and the cards untouched.
+ * The 16 SOURCE_OVER passes amplify small alpha values, so soften the edge quadratically. */
+enum { LOCAL_FIRST = 9, LOCAL_LAST = 14, SCALE = 4 };
+static const Bounds gauge_area = {548, 48, 824, 400};
+static float smaller(float a, float b) { return a < b ? a : b; }
+static int gauge_alpha(int style, int x, int y, int alpha) {
+    x = gauge_area.x + SCALE*x + SCALE/2;
+    y = gauge_area.y + SCALE*y + SCALE/2;
+    if (x > MAX_W/2) x = MAX_W-x;
+    float edge = smaller(442-y, y-54);
+    if (style == 2 || style == 4 || style == 5) {
+        float t = smaller(1, (400-y)/320.f);
+        float shift = style == 4 ? 44*t : 0;
+        float right = style == 2 ? 675+52*t : 710+shift;
+        edge = smaller(edge, smaller(x-568-shift, right-x));
+    } else {
+        float dx = 1000-x, dy = 400-y;
+        float r = __builtin_sqrtf(dx*dx + dy*dy);
+        edge = smaller(edge, smaller(r-310, 450-r));
+        edge = smaller(edge, dx*0.7373f-dy*0.6756f+36);
+    }
+    if (edge <= 0) return 0;
+    if (edge >= 20) return alpha;
+    return (int)(alpha*edge*edge/400 + 0.5f);
+}
+
+static int post_plane(Plane *plane, Bounds area, int mask_alpha, int style, double seconds) {
     void *window = plane->handle;
     void *buffers[2] = {NULL}, *pixels = NULL, *target = NULL;
     int id, stride, rect[] = {0, 0, area.w, area.h};
@@ -95,7 +123,8 @@ static int post_plane(Plane *plane, Bounds area, int mask_alpha, double seconds)
         for (int y = 0; y < area.h; ++y) {
             uint8_t *row = (uint8_t *)pixels + y*stride;
             memset(row, 0, area.w*4);
-            for (int x = 0; x < area.w; ++x) row[x*4+3] = mask_alpha;
+            for (int x = 0; x < area.w; ++x) row[x*4+3] = style < 0
+                    ? mask_alpha : gauge_alpha(style, x, y, mask_alpha);
         }
     } else if (plane == &base) render_background(pixels, stride);
     else render_effects(pixels, stride, seconds);
@@ -105,7 +134,7 @@ static int post_plane(Plane *plane, Bounds area, int mask_alpha, double seconds)
 }
 
 static int post_frame(Plane *plane, double seconds) {
-    return post_plane(plane, box, -1, seconds);
+    return post_plane(plane, box, -1, -1, seconds);
 }
 
 /* Wire IDs match SceneConfig. No OVERLAY usage or explicit hardware pipeline.
@@ -113,6 +142,16 @@ static int post_frame(Plane *plane, double seconds) {
 static int open_masks(int mode) {
     enum { SINGLE = 1, FOUR, TUNED, STRAIGHT, PREMULTIPLIED, SOURCE_CENTER, EIGHT, SIXTEEN };
     static const int tuned[] = {255, 120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24};
+    if (mode >= LOCAL_FIRST && mode <= LOCAL_LAST) {
+        if (display != 2 || z != 0 || box.w != MAX_W || box.h != MAX_H) return 0;
+        // No opaque backing. The stock wallpaper remains outside the two gauge contours.
+        Bounds buffer = {0, 0, gauge_area.w/SCALE, gauge_area.h/SCALE};
+        for (int i = 1; i < MASK_PLANES; ++i) {
+            if (!create_plane(&masks[i], gauge_area, i, 3, -1, SCALE) ||
+                    !post_plane(&masks[i], buffer, tuned[i], mode-LOCAL_FIRST, 0)) return 0;
+        }
+        return 1;
+    }
     int count = 2;
     if (mode == FOUR || mode == TUNED) count = 5;
     if (mode == SOURCE_CENTER) count = 3;
@@ -138,7 +177,7 @@ static int open_masks(int mode) {
                 mode == SIXTEEN)) return 0;
         // Screen scales the single pixel to SIZE. Only the buffer belongs in the dirty rect.
         if (mode == SIXTEEN) area.w = area.h = 1;
-        if (!post_plane(&masks[i], area, alpha, 0)) return 0;
+        if (!post_plane(&masks[i], area, alpha, -1, 0)) return 0;
     }
     return 1;
 }

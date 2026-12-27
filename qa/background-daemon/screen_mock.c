@@ -8,12 +8,13 @@ typedef struct {
     int width, height, buffer_w, buffer_h, index, shown, x, y, z, transparency, alpha_mode;
     uint8_t buffers[2][532][1920*4+32];
 } Window;
-static Window windows[17];
-static int opened, overlay_only, direct;
+static Window windows[18];
+static int opened, overlay_only, direct, local;
 static char displays[2];
 int screen_create_context(void **out, int flags) {
     assert(!flags && !opened);
     overlay_only = getenv("TEST_OVERLAY") != NULL;
+    local = getenv("TEST_LOCAL") != NULL;
     direct = getenv("TEST_DIRECT") != NULL;
     *out = displays;
     return 0;
@@ -36,7 +37,7 @@ int screen_get_display_property_iv(void *d, int key, int *out) {
 }
 int screen_create_window(void **out, void *ctx) {
     assert(ctx);
-    assert(opened < (direct ? 17 : overlay_only ? 1 : 2));
+    assert(opened < (local ? 18 : direct ? 17 : overlay_only ? 1 : 2));
     windows[opened].buffer_w = windows[opened].buffer_h = 0;
     windows[opened].alpha_mode = -1;
     *out = &windows[opened++];
@@ -52,7 +53,7 @@ int screen_set_window_property_iv(void *w, int key, const int *value) {
     if (key == 35) { win->x = value[0]; win->y = value[1]; }
     if (key == 46) win->transparency = *value;
     if (key == 54) win->z = *value;
-    if (!direct && key == 54) assert(*value == (overlay_only ? 4 : win == windows ? 1 : 0));
+    if (!direct && !local && key == 54) assert(*value == (overlay_only ? 4 : win == windows ? 1 : 0));
     return 0;
 }
 int screen_set_window_property_pv(void *w, int key, void **d) {
@@ -60,7 +61,7 @@ int screen_set_window_property_pv(void *w, int key, void **d) {
     return 0;
 }
 int screen_create_window_buffers(void *w, int count) {
-    assert(w && count == (direct ? 1 : 2));
+    assert(w && count == (direct || (local && opened <= 16) ? 1 : 2));
     Window *win = w;
     if (!win->buffer_w) {
         win->buffer_w = win->width;
@@ -100,6 +101,20 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
     uint8_t (*pixels)[1920*4+32] = win->buffers[win->index];
     assert(opened && win->shown && b == pixels && n == 1 && !rect[0] && !rect[1] && rect[2] == width &&
            rect[3] == height && !flags);
+    if (local && opened <= 16) {
+        assert(win->z == opened && win->transparency == 3 && win->x == 548 && win->y == 48);
+        assert(width == 206 && height == 100 && win->width == 824 && win->height == 400);
+        int peak = 0;
+        for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+            uint8_t *p = pixels[y] + 4*x;
+            assert(!p[0] && !p[1] && !p[2] && p[3] == pixels[y][4*(width-1-x)+3]);
+            if (x == 0 || !y || y == height-1 || (x >= 70 && x < 136)) assert(!p[3]);
+            if (p[3] > peak) peak = p[3];
+        }
+        assert(peak > 0 && peak <= 120 && pixels[85][4*14+3] == peak);
+        return 0;
+    }
+    if (local) assert(win->z == 17 || win->z == 0);
     if (direct) {
         int alpha = pixels[0][3];
         for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
@@ -138,7 +153,7 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
 int screen_destroy_window(void *w) {
     assert(opened && w == &windows[opened-1]);
     windows[--opened].shown = 0;
-    if (opened && !direct) puts("DROP BASE");
+    if (opened && !direct && !local) puts("DROP BASE");
     return 0;
 }
 int screen_destroy_context(void *ctx) {

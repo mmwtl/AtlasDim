@@ -118,6 +118,9 @@ static void check_cityray_prnd_cutout(void) {
 }
 
 int main(void) {
+    uint64_t frame_time = 100;
+    for (int i = 0; i < 60; ++i) frame_time = next_frame(100, frame_time + 3);
+    assert(frame_time == 1100 && next_frame(100, 1200) == 1217);
     check_deposits(0);
     check_deposits(SCREEN_BOTTOM);
     check_cityray_prnd_cutout();

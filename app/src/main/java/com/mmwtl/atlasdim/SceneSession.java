@@ -16,11 +16,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 
 /** Окна фона, общей информации и отдельно вынесенных полей. */
 final class SceneSession {
     private static final String TAG = "AtlasDim";
     private static final Object SESSION_LOCK = new Object();
+    static final long FRAME_NS = 1_000_000_000L / 60;
     private static final int READ_TIMEOUT_MS = 15000;
     private final Context context;
     /** Заменяется целиком в {@link #update}; окна читают его заново на каждом такте. */
@@ -378,6 +380,7 @@ final class SceneSession {
         private String[] shown;
         private SceneConfig drawn;
         private int sequence;
+        private volatile int acknowledged;
         private volatile int frames;
         private volatile Thread ticker;
         private volatile Thread reader;
@@ -418,8 +421,9 @@ final class SceneSession {
                         send(Gcp.T_HELLO, 0, Gcp.hello("AtlasDim " + layer.id(),
                                 layer.x, layer.y, layer.w, layer.h, 2));
                     }
-                    int type = read(in, payload);
+                    int type = read(in, payload).type;
                     if (type == (nativeBackground ? Gcp.T_READY : Gcp.T_HELLO_ACK)) {
+                        acknowledged = sequence;
                         break;
                     }
                     failure = new IOException(type == Gcp.T_ERROR
@@ -448,9 +452,10 @@ final class SceneSession {
             reader = new Thread(() -> {
                 try {
                     while (running && !closed) {
-                        int reply = read(replies, payload);
-                        if (reply == Gcp.T_ERROR || reply == Gcp.T_BYE) {
-                            throw new IOException(reply == Gcp.T_ERROR
+                        Gcp.Header reply = read(replies, payload);
+                        acknowledged = reply.sequence;
+                        if (reply.type == Gcp.T_ERROR || reply.type == Gcp.T_BYE) {
+                            throw new IOException(reply.type == Gcp.T_ERROR
                                     ? Gcp.describeError(payload[0]) : "демон закрыл окно");
                         }
                     }
@@ -469,19 +474,29 @@ final class SceneSession {
 
             // Каждое окно посылает heartbeat уже во время подключения следующего.
             ticker = new Thread(() -> {
+                long nextFrame = System.nanoTime();
                 try {
                     while (running && !closed) {
                         SceneConfig current = config;
-                        if (androidMask != 0) {
+                        if (androidMask >= SceneConfig.LOCAL_GAUGES) {
+                            updateBackground(current);
+                        } else if (androidMask != 0) {
                             send(Gcp.T_PING, 0, new byte[0]);
                         } else if (nativeBackground) {
-                            boolean changed = drawn != current;
-                            if (changed || !current.rpmGauge) updateBackground(current);
                             if (current.rpmGauge) {
-                                updateGauges(current, changed);
-                                Thread.sleep(40);
+                                if (gauges == null) nextFrame = System.nanoTime();
+                                // При медленном Screen пропускаем отсчёт до рисования, не копим старые кадры.
+                                if (sequence - acknowledged < 3) {
+                                    boolean changed = drawn != current;
+                                    if (changed) updateBackground(current);
+                                    updateGauges(current, changed);
+                                }
+                                long now = System.nanoTime();
+                                nextFrame = nextFrameTime(nextFrame, now);
+                                TimeUnit.NANOSECONDS.sleep(nextFrame - now);
                                 continue;
                             }
+                            updateBackground(current);
                             if (gauges != null) {
                                 send(Gcp.T_GAUGES, 0, new byte[0]);
                                 gauges = null;
@@ -647,7 +662,13 @@ final class SceneSession {
         }
     }
 
-    private static int read(DataInputStream in, byte[][] payload) throws IOException {
+    // Монотонная сетка 60 Гц. Время рисования и отправки уже входит в период.
+    static long nextFrameTime(long previous, long now) {
+        long next = previous + FRAME_NS;
+        return now - next >= FRAME_NS ? now : next;
+    }
+
+    private static Gcp.Header read(DataInputStream in, byte[][] payload) throws IOException {
         byte[] bytes = new byte[Gcp.HEADER_SIZE];
         in.readFully(bytes);
         Gcp.Header header = new Gcp.Header(bytes);
@@ -661,6 +682,6 @@ final class SceneSession {
                 != ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(16)) {
             throw new IOException("неверный CRC ответа gcp/1");
         }
-        return header.type;
+        return header;
     }
 }

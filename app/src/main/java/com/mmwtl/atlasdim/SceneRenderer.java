@@ -115,8 +115,6 @@ final class SceneRenderer {
         return digits.substring(widest, widest + 1);
     }
 
-    static final int PREVIEW_FPS = 10;
-
     // Траектории и цвета повторяются в qnx/src/background.c. За основу взят ранний ForestAnimation.
     private static void drawFireflies(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
         double seconds = timeMs / 1000.0;

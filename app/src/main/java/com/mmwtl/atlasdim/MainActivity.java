@@ -587,14 +587,12 @@ public final class MainActivity extends ScaledActivity {
             boolean on = rpmGauge.isChecked();
             choices.setVisibility(on ? View.VISIBLE : View.GONE);
             if (backgroundOutput != null) {
-                boolean direct = on && background.enabled.isChecked();
-                backgroundOutput.setEnabled(!direct);
-                backgroundOutput.setText(modes[direct ? SceneConfig.SIXTEEN : androidMask]);
+                backgroundOutput.setEnabled(!on);
+                backgroundOutput.setText(on ? getString(R.string.gauge_android) : modes[androidMask]);
             }
             refreshPreview();
         };
         rpmGauge.setOnCheckedChangeListener((v, checked) -> update.run());
-        background.enabled.setOnCheckedChangeListener((v, checked) -> update.run());
         update.run();
     }
 

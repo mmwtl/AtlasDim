@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
+import android.graphics.PorterDuff;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.SystemClock;
@@ -88,9 +89,13 @@ final class ClusterOverlay extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        canvas.drawColor(Color.BLACK);
         SceneConfig.Layer layer = config.background;
-        SceneRenderer.drawAt(canvas, config, layer, "", 0, 0);
+        if (config.androidMask >= SceneConfig.LOCAL_GAUGES) {
+            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+        } else {
+            canvas.drawColor(Color.BLACK);
+            SceneRenderer.drawAt(canvas, config, layer, "", 0, 0);
+        }
         if (config.grid) {
             canvas.save();
             canvas.translate(layer.x, layer.y);
@@ -103,7 +108,6 @@ final class ClusterOverlay extends View {
             canvas.drawText("Android 4 · маска " + config.androidMask, 16, 70, marker);
             canvas.restore();
         }
-        boolean animate = config.grid || config.animatedBackground();
         if (config.rpmGauge) {
             long now = SystemClock.elapsedRealtime();
             float rpm = SceneService.telemetry(config.host).rpm(now);
@@ -112,9 +116,7 @@ final class ClusterOverlay extends View {
             float shownSpeed = speedometer.advance(speed, now);
             tachometer.draw(canvas, shownRpm, config);
             speedometer.draw(canvas, shownSpeed, config);
-            animate |= shownRpm != rpm || shownSpeed != speed || tachometer.animating();
         }
-        if (animate) postInvalidateOnAnimation();
-        else if (config.rpmGauge) postInvalidateDelayed(50);
+        if (config.rpmGauge || config.grid || config.animatedBackground()) postInvalidateOnAnimation();
     }
 }

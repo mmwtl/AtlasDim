@@ -43,6 +43,8 @@ final class SceneConfig {
     // 0 — обычный вывод, 1…8 — режимы open_masks() в background_screen.h.
     static final int SINGLE = 1, FOUR = 2, TUNED = 3, STRAIGHT = 4, PREMULTIPLIED = 5, SOURCE_CENTER = 6, EIGHT = 7,
             SIXTEEN = 8;
+    // 9…14 — статические маски по форме ClusterGauge, без сплошной подложки.
+    static final int LOCAL_GAUGES = 9;
     int androidMask;
     boolean rpmGauge;
     int gaugeStyle;
@@ -563,9 +565,10 @@ final class SceneConfig {
         if (background.enabled) return;
         boolean shade = edgeShade > 0 && shadeWidth > 0 && (shadeLeft || shadeRight || shadeTop || shadeBottom);
         if (rpmGauge || hasAnimation() || shade) {
-            // Без обоев шкалы занимают прозрачное окно эффектов, без масок Android.
+            // У Atlas шкалы всегда на Android display 4, независимо от настройки обоев.
             if (rpmGauge && !singleLayer(vehicle)) {
                 background.copyFrom(new Layer(Kind.BACKGROUND, vehicle));
+                androidMask = LOCAL_GAUGES + gaugeStyle;
             }
             effectsOnly = true;
             background.enabled = true;
@@ -603,11 +606,17 @@ final class SceneConfig {
         }
         int topZ = single ? background.z : background.z + 1;
         if (rpmGauge && (!background.enabled || background.display != 2
-                || androidMask != (effectsOnly ? 0 : SIXTEEN) || background.x != 0 || background.y != 0
+                || androidMask != (single ? 0 : effectsOnly ? LOCAL_GAUGES + gaugeStyle : SIXTEEN) || background.x != 0 || background.y != 0
                 || background.w != WIDTH || background.h != HEIGHT)) {
             throw new IllegalArgumentException("Для шкал разверните фон на весь экран dpy-2 или выключите обои");
         }
-        if (androidMask != 0) {
+        if (androidMask >= LOCAL_GAUGES) {
+            if (!rpmGauge || !effectsOnly || gaugeStyle < 0 || gaugeStyle > ClusterGauge.MATRIX
+                    || background.z != 0 || grid) {
+                throw new IllegalArgumentException("Для локальных масок нужны шкалы без обоев на dpy-2, z=0");
+            }
+            topZ = 17;
+        } else if (androidMask != 0) {
             if (androidMask < SINGLE || androidMask > SIXTEEN || single || !background.enabled
                     || effectsOnly || background.display != 2) {
                 throw new IllegalArgumentException("Для вывода с Android включите фон Atlas на dpy-2");
@@ -780,6 +789,10 @@ final class SceneConfig {
         config.androidMask = json.optInt("androidMask", 0);
         config.rpmGauge = json.optBoolean("rpmGauge", false);
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
+        // Старые сцены без обоев отправляли шкалы Atlas по TCP.
+        if (config.rpmGauge && config.effectsOnly && !singleLayer(config.vehicle) && config.androidMask == 0) {
+            config.androidMask = LOCAL_GAUGES + config.gaugeStyle;
+        }
         config.gaugeTheme = json.optInt("gaugeTheme", ClusterGauge.THEME_BLUE);
         config.grid = json.optBoolean("grid", config.grid);
         config.color = json.optInt("color", config.color);

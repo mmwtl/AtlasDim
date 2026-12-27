@@ -35,9 +35,10 @@ struct sockaddr_in {
 #include <sys/socket.h>
 #endif
 
-enum { MAX_W = 1920, MAX_H = 532, PORT = 50211, FRAME_MS = 40, TIMEOUT_MS = 3500 };
+enum { MAX_W = 1920, MAX_H = 532, PORT = 50211, FPS = 60, TIMEOUT_MS = 3500 };
 enum { MAGIC = 0x31504347, OPEN = 0x40, BASE = 0x41, EFFECTS = 0x42,
-       READY = 0x43, DIRECT = 0x44, GAUGES = 0x45, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
+       READY = 0x43, DIRECT = 0x44, GAUGES = 0x45, GAUGE_DELTA = 0x46,
+       ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
 typedef struct {
     uint32_t magic;
     uint16_t type, flags;
@@ -656,30 +657,39 @@ static void clear_rect(uint8_t *buffer, int stride, int rx, int ry, int rw, int 
 /* GaugeFrame.java: two strips, each row starts with uint16 offset, count, then straight ARGB. */
 enum { GAUGE_X = 500, GAUGE_Y = 60, GAUGE_W = 300, GAUGE_H = 384 };
 static uint32_t gauges[2 * GAUGE_H * (GAUGE_W + 1)];
+static uint32_t gauge_pixels[2 * GAUGE_H][GAUGE_W];
 static int show_gauges;
 
-static int valid_gauges(unsigned bytes) {
-    if (bytes % 4) return 0;
+/* Full frames start transparent. Deltas also copy zeros to erase the old marker. */
+static int apply_gauges(unsigned bytes, int delta) {
+    if (bytes % 4 || (delta && !show_gauges)) return 0;
+    if (!bytes) {
+        if (!delta) show_gauges = 0;
+        return 1;
+    }
+    if (!delta) memset(gauge_pixels, 0, sizeof gauge_pixels);
     unsigned words = bytes / 4, pos = 0;
     for (int i = 0; i < 2 * GAUGE_H; ++i) {
         if (pos >= words) return 0;
-        unsigned span = gauges[pos++], count = span >> 16;
-        if ((span & 65535) + count > GAUGE_W) return 0;
+        unsigned span = gauges[pos++], count = span >> 16, left = span & 65535;
+        if (left + count > GAUGE_W || count > words - pos) return 0;
+        if (count) memcpy(gauge_pixels[i] + left, gauges + pos, count * 4);
         pos += count;
     }
-    return pos == words;
+    if (pos != words) return 0;
+    show_gauges = 1;
+    return 1;
 }
 
 static void draw_gauges(uint8_t *buffer, int stride) {
-    const uint32_t *src = gauges;
     for (int side = 0; side < 2; ++side) {
         int x = side ? MAX_W - GAUGE_X - GAUGE_W : GAUGE_X;
-        for (int y = GAUGE_Y; y < GAUGE_Y + GAUGE_H; ++y) {
-            unsigned span = *src++;
-            uint8_t *dst = buffer + y * stride + 4 * (x + (span & 65535));
-            for (unsigned n = span >> 16; n; --n, dst += 4) {
-                unsigned argb = *src++;
-                if (argb >> 24) blend(dst, argb & 0xffffff, argb >> 24);
+        for (int y = 0; y < GAUGE_H; ++y) {
+            uint8_t *dst = buffer + (GAUGE_Y + y) * stride + 4 * x;
+            const uint32_t *src = gauge_pixels[side * GAUGE_H + y];
+            for (int i = 0; i < GAUGE_W; ++i) {
+                unsigned argb = src[i];
+                if (argb >> 24) blend(dst + 4 * i, argb & 0xffffff, argb >> 24);
             }
         }
     }
@@ -768,24 +778,32 @@ static void log_status(const char *text) {
     write(2, text, strlen(text));
 }
 
+/* Absolute deadlines keep the fractional 60 Hz period despite millisecond poll(). */
+static uint64_t next_frame(uint64_t start, uint64_t now) {
+    uint64_t index = (now - start) * FPS / 1000 + 1;
+    return start + (index * 1000 + FPS - 1) / FPS;
+}
+
 static void session(int fd) {
-    int opened = 0, direct = 0, loaded = 0, active = 0, wallpaper = 0;
+    int opened = 0, direct = 0, local = 0, loaded = 0, active = 0, wallpaper = 0;
     show_gauges = 0;
     fx.deposits = 0;
     uint64_t start = now_ms(), deadline = start + TIMEOUT_MS, next = deadline;
     for (;;) {
         uint64_t now = now_ms();
         if (now >= deadline) return;
-        if (active && now >= next) {
+        // With gauges Android clocks the whole overlay, including effects.
+        int autonomous = active && !show_gauges;
+        if (autonomous && now >= next) {
             if (!post_frame(&overlay, (now-start)/1000.0)) {
                 log_status("Screen: animation post failed\n");
                 return;
             }
-            next = now + FRAME_MS;
+            next = next_frame(start, now);
             now = now_ms();
             if (now >= deadline) return;
         }
-        uint64_t until = active && next < deadline ? next : deadline;
+        uint64_t until = autonomous && next < deadline ? next : deadline;
         struct pollfd f = {fd, POLLIN, 0};
         int ready = poll(&f, 1, until > now ? (int)(until-now) : 0);
         if (ready < 0) return;
@@ -802,14 +820,15 @@ static void session(int fd) {
             box = request.bounds;
             if (box.w < 1 || box.w > MAX_W || box.h < 1 || box.h > MAX_H ||
                     box.x < 0 || box.x > MAX_W-box.w || box.y < 0 || box.y > MAX_H-box.h) return;
-            if (!select_display() || !(direct ? open_masks(request.mode)
-                    : create_plane(&overlay, box, z+1, 3, -1, 0))) {
+            local = direct && request.mode >= LOCAL_FIRST;
+            if (!select_display() || (direct && !open_masks(request.mode)) ||
+                    ((!direct || local) && !create_plane(&overlay, box, local ? MASK_PLANES : z+1, 3, -1, 0))) {
                 log_status("Screen: window setup failed\n");
                 return;
             }
             opened = 1;
             reply = READY;
-        } else if (!direct && h.type == BASE) {
+        } else if (h.type == BASE && (!direct || (local && !h.length))) {
             unsigned bytes = box.w*box.h*4;
             if (!h.length && !h.crc) {
                 memset(source, 0, bytes);
@@ -846,15 +865,14 @@ static void session(int fd) {
             log_status("effects applied\n");
             active = fx.density || fx.lights || fx.fog;
             for (int i = 0; i < KIND_COUNT; ++i) active |= fx.particles[i].density != 0;
-            next = now_ms() + FRAME_MS;
+            next = next_frame(start, now_ms());
             loaded = 2;
-        } else if (h.type == GAUGES && loaded == 2 && !wallpaper && display == 2 &&
-                   box.w == MAX_W && box.h == MAX_H) {
+        } else if ((h.type == GAUGES || h.type == GAUGE_DELTA) && !direct && loaded == 2 && !wallpaper &&
+                   display == 2 && box.w == MAX_W && box.h == MAX_H) {
             if (h.length > sizeof gauges || !receive(fd, gauges, h.length, deadline) ||
-                    h.crc != crc(gauges, h.length) || (h.length && !valid_gauges(h.length))) return;
-            show_gauges = h.length != 0;
-            // Animated effects already post the overlay at FRAME_MS intervals.
-            if (!active && !post_frame(&overlay, (now_ms()-start)/1000.0)) return;
+                    h.crc != crc(gauges, h.length) || !apply_gauges(h.length, h.type == GAUGE_DELTA)) return;
+            if (!post_frame(&overlay, (now_ms()-start)/1000.0)) return;
+            if (!show_gauges) next = next_frame(start, now_ms());
         } else if (h.type == PING && !h.length && !h.crc) {
             reply = PONG;
         } else if (h.type == BYE) {
@@ -882,7 +900,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/11\n";
+        const char version[] = "atlasdim-background/12\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

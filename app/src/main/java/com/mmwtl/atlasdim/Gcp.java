@@ -53,13 +53,14 @@ final class Gcp {
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    // Расширение atlasdim-background/11, см. qnx/src/background.c.
+    // Расширение atlasdim-background/12, см. qnx/src/background.c.
     static final int T_OPEN = 0x40;
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
     static final int T_READY = 0x43;
     static final int T_DIRECT = 0x44;
     static final int T_GAUGES = 0x45;
+    static final int T_GAUGE_DELTA = 0x46;
 
     static byte[] bounds(SceneConfig.Layer layer, int mask) {
         ByteBuffer b = le(mask == 0 ? 16 : 20);
@@ -84,6 +85,7 @@ final class Gcp {
     /** Разобранный заголовок; IllegalArgumentException, если это не gcp/1. */
     static final class Header {
         final int type;
+        final int sequence;
         final int length;
 
         Header(byte[] h) {
@@ -92,6 +94,7 @@ final class Gcp {
                 throw new IllegalArgumentException("not a gcp/1 header");
             }
             type = b.getShort(4) & 0xffff;
+            sequence = b.getInt(8);
             length = b.getInt(12);
         }
     }

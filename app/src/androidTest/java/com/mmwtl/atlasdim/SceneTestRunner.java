@@ -764,7 +764,8 @@ public final class SceneTestRunner extends Instrumentation {
             overlay.prepareBackground();
             SceneConfig saved = SceneConfig.fromJson(overlay.toJson());
             saved.validate();
-            check(saved.rpmGauge && saved.effectsOnly && saved.androidMask == 0 && !saved.grid
+            int mask = Vehicle.cityray(vehicle) ? 0 : SceneConfig.LOCAL_GAUGES + ClusterGauge.MATRIX;
+            check(saved.rpmGauge && saved.effectsOnly && saved.androidMask == mask && !saved.grid
                     && saved.nativeBackground() && saved.anyEnabled() && saved.background.display == 2
                     && saved.background.z == (Vehicle.cityray(vehicle) ? 4 : 0)
                     && saved.gaugeStyle == ClusterGauge.MATRIX && saved.gaugeTheme == ClusterGauge.THEME_COBALT,
@@ -860,35 +861,45 @@ public final class SceneTestRunner extends Instrumentation {
     }
 
     void transparentGauges() throws Exception {
-        for (String vehicle : Vehicle.ALL) {
-            SceneConfig c = new SceneConfig(vehicle);
-            c.host = "127.0.0.1";
-            c.password = "";
-            c.clock.enabled = false;
-            c.rpmGauge = true;
-            c.prepareBackground();
-            try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
-                SceneSession session = new SceneSession(getTargetContext(), c, s -> { });
-                session.start();
-                try {
-                    await(() -> bg.gauges != null && bg.gauges.length > 0, 3000, "transparent gauges");
-                    check(bg.frame.length == 0 && bg.mask == 0 && bg.effects == 1, "no wallpaper or masks");
-                    byte[] first = bg.gauges;
-                    c.gaugeStyle = ClusterGauge.CHRONO;
-                    c.snow = 25;
-                    check(session.update(c), "update style with snow");
-                    await(() -> bg.effects == 2 && !Arrays.equals(first, bg.gauges), 3000, "gauge update");
-                    c.rpmGauge = false;
-                    check(session.update(c), "keep snow without gauges");
-                    await(() -> bg.gauges.length == 0, 3000, "clear gauges");
-                    check(bg.frames == 1 && bg.effects == 2, "no extra base or effects");
-                } finally {
-                    session.stop();
-                }
-                check(bg.closed.await(2, TimeUnit.SECONDS) && bg.bye, "close transparent overlay");
+        long frame = 0;
+        for (int i = 0; i < 60; i++) frame = SceneSession.nextFrameTime(frame, frame + 5_000_000);
+        check(Math.abs(frame - 1_000_000_000L) < 60, "60 Hz including render time");
+        check(SceneSession.nextFrameTime(0, 90_000_000) == 90_000_000, "no burst after stall");
+        SceneConfig c = new SceneConfig(Vehicle.CITYRAY);
+        c.host = "127.0.0.1";
+        c.password = "";
+        c.clock.enabled = false;
+        c.rpmGauge = true;
+        c.prepareBackground();
+        GaugeFrame packet = new GaugeFrame();
+        int full = packet.render(c, 2000, 60, 0, true, 1);
+        check(full > Gcp.HEADER_SIZE && new Gcp.Header(packet.data()).type == Gcp.T_GAUGES, "baseline");
+        check(packet.render(c, 2000, 60, 16, false, 2) == 0, "idle gauges");
+        int delta = packet.render(c, 2100, 60, 33, false, 2);
+        check(delta > Gcp.HEADER_SIZE && delta < full && new Gcp.Header(packet.data()).type == Gcp.T_GAUGE_DELTA,
+                "changed pixels only");
+        try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
+            SceneSession session = new SceneSession(getTargetContext(), c, s -> { });
+            session.start();
+            try {
+                await(() -> bg.gauges != null && bg.gauges.length > 0, 3000, "transparent gauges");
+                check(bg.frame.length == 0 && bg.mask == 0 && bg.effects == 1, "no wallpaper or masks");
+                byte[] first = bg.gauges;
+                c.gaugeStyle = ClusterGauge.CHRONO;
+                c.snow = 25;
+                check(session.update(c), "update style with snow");
+                await(() -> bg.effects == 2 && !Arrays.equals(first, bg.gauges), 3000, "gauge update");
+                await(() -> bg.gaugeTicks >= 3, 3000, "effects tick while gauges stand still");
+                c.rpmGauge = false;
+                check(session.update(c), "keep snow without gauges");
+                await(() -> bg.gauges.length == 0, 3000, "clear gauges");
+                check(bg.frames == 1 && bg.effects == 2, "no extra base or effects");
+            } finally {
+                session.stop();
             }
+            check(bg.closed.await(2, TimeUnit.SECONDS) && bg.bye, "close transparent overlay");
         }
-        pass("Transparent gauges, live style change and removal with effects on Atlas and Cityray");
+        pass("Transparent gauges, live style change and removal with effects on Cityray");
     }
 
     void directBackground() throws Exception {
@@ -921,6 +932,35 @@ public final class SceneTestRunner extends Instrumentation {
                 check(bg.closed.await(2, TimeUnit.SECONDS) && bg.frames == 0 && bg.effects == 0
                         && bg.bye, "direct link must never send pixels or effects, even on stop");
             }
+        }
+        SceneConfig gauges = new SceneConfig(Vehicle.G636);
+        gauges.host = "127.0.0.1";
+        gauges.password = "";
+        gauges.clock.enabled = false;
+        gauges.rpmGauge = true;
+        gauges.prepareBackground();
+        gauges.validate();
+        check(gauges.androidMask == SceneConfig.LOCAL_GAUGES && gauges.effectsOnly, "direct without wallpaper");
+        SceneConfig legacy = new SceneConfig(gauges);
+        legacy.androidMask = 0;
+        check(SceneConfig.fromJson(legacy.toJson()).androidMask == SceneConfig.LOCAL_GAUGES, "upgrade old gauge scene");
+        try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
+            SceneSession session = new SceneSession(getTargetContext(), gauges, s -> { });
+            session.start();
+            try {
+                await(() -> bg.pings >= 1, 3000, "direct gauges heartbeat");
+                check(bg.mask == SceneConfig.LOCAL_GAUGES, "gauges on Android display 4");
+                gauges.snow = 25;
+                check(session.update(gauges), "update effects without reconnect");
+                await(() -> bg.effects == 2, 2000, "direct gauges update");
+                gauges.effectsOnly = false;
+                gauges.androidMask = SceneConfig.SIXTEEN;
+                check(!session.update(gauges), "wallpaper needs full masks");
+            } finally {
+                session.stop();
+            }
+            check(bg.closed.await(2, TimeUnit.SECONDS) && bg.frames == 1 && bg.frame.length == 0 && bg.effects == 2
+                    && bg.gauges == null && bg.gaugeTicks == 0 && bg.bye, "Atlas gauges send no pixels");
         }
         c.androidMask = SceneConfig.SIXTEEN;
         c.background.z = 85;
@@ -1294,6 +1334,7 @@ public final class SceneTestRunner extends Instrumentation {
         volatile byte[] params;
         volatile int effects;
         volatile byte[] gauges;
+        volatile int gaugeTicks;
         volatile int pings;
         volatile int mask;
         volatile boolean bye;
@@ -1339,6 +1380,10 @@ public final class SceneTestRunner extends Instrumentation {
                             reply = 0x11;
                         } else if (header.type == Gcp.T_GAUGES) {
                             gauges = body;
+                            reply = 0x11;
+                        } else if (header.type == Gcp.T_GAUGE_DELTA) {
+                            check(gauges != null && gauges.length > 0, "delta without baseline");
+                            if (body.length == 0) gaugeTicks++;
                             reply = 0x11;
                         } else if (header.type == Gcp.T_BYE) {
                             bye = true;

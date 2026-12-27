@@ -132,7 +132,7 @@ def direct_masks(exe):
                 elif mode != 3:
                     send(s, 5, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
-        for mode in (0, 9):
+        for mode in (0, 15):
             with connect() as s:
                 send(s, 0x44, bounds + struct.pack('<i', mode), None)
             assert server.stdout.readline().strip() == 'CLOSE'
@@ -150,8 +150,27 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/11'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/12'
     direct_masks(exe)
+    server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
+                              text=True, env=dict(os.environ, TEST_LOCAL='1', UBSAN_OPTIONS='halt_on_error=1'))
+    try:
+        for style in range(6):
+            with connect() as s:
+                send(s, 0x44, bounds + struct.pack('<i', 9+style), READY)
+                send(s, BASE)
+                send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
+                assert server.stdout.readline().split()[1] == '0'
+                send(s, 3, reply=4)
+                try:
+                    send(s, 0x45 if style % 2 else BASE, b'1234', None)
+                except ConnectionResetError:  # Header rejected with unread payload.
+                    pass
+            assert server.stdout.readline().strip() == 'CLOSE'
+        print('PASS local gauge masks, all styles, clear centre, no opaque base', flush=True)
+    finally:
+        server.terminate()
+        server.wait()
     for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
         assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2
     server = subprocess.Popen([exe, '2', '3', '127', '0', '0', '1'],
@@ -166,8 +185,25 @@ with tempfile.TemporaryDirectory() as tmp:
             # One pixel in each strip. Clearing the gauges must leave no opaque base.
             row = struct.pack('<HHI', 20, 1, 0xff123456) + bytes(383 * 4)
             send(s, 0x45, row * 2)
-            assert int(server.stdout.readline().split()[1]) != 0
+            both = server.stdout.readline().strip()
+            assert int(both.split()[1]) != 0
+            # A tick reuses both strips. A delta can erase the left pixel without touching the right.
+            send(s, 0x46)
+            assert server.stdout.readline().strip() == both
+            erase = struct.pack('<HHI', 20, 1, 0) + bytes(383 * 4)
+            send(s, 0x46, erase + bytes(384 * 4))
+            right = server.stdout.readline().strip()
+            assert right != both and int(right.split()[1]) != 0
+            send(s, 0x45, bytes(384 * 4) + row)
+            assert server.stdout.readline().strip() == right
             send(s, 0x45)
+            assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
+            send(s, 0x46, row * 2, reply=None)  # No baseline after clear.
+            assert server.stdout.readline().strip() == 'CLOSE'
+        with connect() as s:
+            send(s, OPEN, bounds, READY)
+            send(s, BASE)
+            send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
             assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
             send(s, 0x45, struct.pack('<HH', 300, 1) + row[4:] + row, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
