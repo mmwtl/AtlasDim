@@ -53,7 +53,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Редактор композиции в оформлении Atlas: под заголовком закреплены вкладки «Фон / Эффекты /
+ * Редактор композиции в оформлении Atlas: под заголовком закреплены вкладки «Фон / Шкалы / Эффекты /
  * Информация / Система» и предпросмотр с перетаскиванием, внизу — кнопки применения. На приборку
  * композицию выводит {@link SceneService}; Activity можно закрыть.
  */
@@ -73,13 +73,14 @@ public final class MainActivity extends ScaledActivity {
     private static final int TAB_INFO = 1;
     private static final int TAB_SYSTEM = 2;
     private static final int TAB_EFFECTS = 3;
+    private static final int TAB_GAUGES = 4;
     private static final int KEEP_REPORTS = 20;
     private static final String KEY_UNRESTRICTED = "unrestricted";
     private static final String KEY_DIRECT_CAR = "directCar";
     private static final String KEY_SEPARATE_INFORMATION = "separateInformation";
     private static final String STATE_DIRTY = "dirty";
     private static final int[] TAB_LABELS = {R.string.tab_background, R.string.tab_info, R.string.tab_system,
-            R.string.background_effect};
+            R.string.background_effect, R.string.tab_gauges};
     private boolean ready;
     private boolean syncing;
     private boolean dirty;
@@ -88,6 +89,7 @@ public final class MainActivity extends ScaledActivity {
     private View stage;
     private ScenePreview preview;
     private TextView previewStatus;
+    private String previewError;
     private TextView status;
     private TextView pill;
     private EditText host;
@@ -114,6 +116,7 @@ public final class MainActivity extends ScaledActivity {
     private FontPicker clockFont;
     private Switch grid;
     private int androidMask;
+    private Button backgroundOutput;
     private Switch rpmGauge;
     private int gaugeStyle;
     private int gaugeTheme;
@@ -192,6 +195,7 @@ public final class MainActivity extends ScaledActivity {
         buildInfoTab(page(content));
         buildSystemTab(page(content));
         buildEffects(page(content), prefs);
+        buildGauges(page(content), prefs);
         root.addView(buildActions());
         setContentView(root);
         Ui.applySystemBarInsets(root);
@@ -307,14 +311,15 @@ public final class MainActivity extends ScaledActivity {
             TextView tab = Ui.segment(this, TAB_LABELS[i]);
             tab.setTextSize(15);
             tab.setOnClickListener(v -> showTab(index));
-            if (index == TAB_BACKGROUND && SceneConfig.singleLayer(Vehicle.current())) {
+            if (index == TAB_BACKGROUND && (SceneConfig.singleLayer(Vehicle.current())
+                    || Vehicle.cityray(Vehicle.detect()))) {
                 tab.setEnabled(false);
                 tab.setAlpha(0.45f);
             }
             tabs.add(tab);
         }
         // Сохраняем прежние номера вкладок в mainTab.
-        for (int index : new int[] {TAB_BACKGROUND, TAB_EFFECTS, TAB_INFO, TAB_SYSTEM}) {
+        for (int index : new int[] {TAB_BACKGROUND, TAB_GAUGES, TAB_EFFECTS, TAB_INFO, TAB_SYSTEM}) {
             Ui.addSegment(tabBar, tabs.get(index));
         }
         Ui.topMargin(tabBar, 12);
@@ -467,7 +472,7 @@ public final class MainActivity extends ScaledActivity {
     private void buildBackgroundTab(LinearLayout page) {
         SharedPreferences prefs = prefs();
         background = new LayerEditor(page, previewConfig.background);
-        if (SceneConfig.singleLayer(Vehicle.current())) {
+        if (!tabs.get(TAB_BACKGROUND).isEnabled()) {
             background.enabled.setChecked(false);
         }
         LinearLayout picture = card(page, R.string.background_picture_title);
@@ -503,63 +508,14 @@ public final class MainActivity extends ScaledActivity {
         shadeTop.setPadding(0, dp(10), dp(16), dp(4));
         shadeBottom = toggle(vertical, R.string.shade_bottom, prefs.getBoolean("shadeBottom", true));
         grid = toggle(picture, R.string.background_grid, prefs.getBoolean("grid", false));
-        if (!SceneConfig.singleLayer(Vehicle.current())) {
+        if (tabs.get(TAB_BACKGROUND).isEnabled()) {
             picture.addView(hint(R.string.background_hint));
-            if (Vehicle.cityray(Vehicle.detect())) return;
             LinearLayout output = card(page, R.string.android_output);
             String[] modes = getResources().getStringArray(R.array.background_outputs);
             androidMask = prefs.getInt("androidMask", 0);
             if (androidMask < 0 || androidMask >= modes.length) androidMask = 0;
             Button select = Ui.button(this, R.string.android_output);
-            rpmGauge = toggle(output, R.string.rpm_gauge, background.enabled.isChecked()
-                    && prefs.getBoolean("rpmGauge", false));
-            String[] styles = getResources().getStringArray(R.array.gauge_styles);
-            gaugeStyle = prefs.getInt("gaugeStyle", ClusterGauge.ARC);
-            if (gaugeStyle < 0 || gaugeStyle >= styles.length) gaugeStyle = ClusterGauge.ARC;
-            Button style = Ui.button(this, R.string.gauge_style);
-            style.setText(styles[gaugeStyle]);
-            style.setEnabled(rpmGauge.isChecked());
-            style.setOnClickListener(v -> sized(new AlertDialog.Builder(this,
-                    android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle(R.string.gauge_style)
-                    .setSingleChoiceItems(styles, gaugeStyle, (dialog, index) -> {
-                        gaugeStyle = index;
-                        style.setText(styles[index]);
-                        dialog.dismiss();
-                        refreshPreview();
-                    }).show()));
-            output.addView(style, margin(8));
-            String[] themes = getResources().getStringArray(R.array.gauge_themes);
-            gaugeTheme = prefs.getInt("gaugeTheme", ClusterGauge.THEME_BLUE);
-            if (gaugeTheme < 0 || gaugeTheme >= themes.length) gaugeTheme = ClusterGauge.THEME_BLUE;
-            Button theme = Ui.button(this, R.string.gauge_theme);
-            theme.setText(themes[gaugeTheme]);
-            theme.setEnabled(rpmGauge.isChecked());
-            theme.setOnClickListener(v -> sized(new AlertDialog.Builder(this,
-                    android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle(R.string.gauge_theme)
-                    .setSingleChoiceItems(themes, gaugeTheme, (dialog, index) -> {
-                        gaugeTheme = index;
-                        theme.setText(themes[index]);
-                        dialog.dismiss();
-                        refreshPreview();
-                    }).show()));
-            output.addView(theme, margin(8));
-            output.addView(hint(R.string.rpm_gauge_hint));
-            select.setEnabled(!rpmGauge.isChecked());
-            select.setText(modes[rpmGauge.isChecked() ? SceneConfig.SIXTEEN : androidMask]);
-            rpmGauge.setOnCheckedChangeListener((v, checked) -> {
-                if (checked) background.enabled.setChecked(true);
-                style.setEnabled(checked);
-                theme.setEnabled(checked);
-                select.setEnabled(!checked);
-                select.setText(modes[checked ? SceneConfig.SIXTEEN : androidMask]);
-                refreshPreview();
-            });
-            background.enabled.setOnCheckedChangeListener((v, checked) -> {
-                if (!checked) rpmGauge.setChecked(false);
-                refreshPreview();
-            });
+            backgroundOutput = select;
             select.setOnClickListener(v -> sized(new AlertDialog.Builder(this,
                     android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle(R.string.android_output)
@@ -572,6 +528,74 @@ public final class MainActivity extends ScaledActivity {
             output.addView(select, margin(8));
             output.addView(hint(R.string.android_hint));
         }
+    }
+
+    private void buildGauges(LinearLayout page, SharedPreferences prefs) {
+        LinearLayout box = card(page, 0);
+        rpmGauge = toggle(box, R.string.rpm_gauge, prefs.getBoolean("rpmGauge", false));
+        LinearLayout choices = column();
+        box.addView(choices);
+        String[] styles = getResources().getStringArray(R.array.gauge_styles);
+        String[] themes = getResources().getStringArray(R.array.gauge_themes);
+        gaugeStyle = prefs.getInt("gaugeStyle", ClusterGauge.ARC);
+        gaugeTheme = prefs.getInt("gaugeTheme", ClusterGauge.THEME_BLUE);
+        if (gaugeStyle < 0 || gaugeStyle >= styles.length) gaugeStyle = ClusterGauge.ARC;
+        if (gaugeTheme < 0 || gaugeTheme >= themes.length) gaugeTheme = ClusterGauge.THEME_BLUE;
+        choices.addView(label(R.string.gauge_style));
+        TextView[] forms = new TextView[styles.length];
+        TextView[] colors = new TextView[themes.length];
+        Runnable select = () -> {
+            for (int i = 0; i < forms.length; i++) Ui.setSegmentSelected(this, forms[i], i == gaugeStyle);
+            for (int i = 0; i < colors.length; i++) Ui.setSegmentSelected(this, colors[i], i == gaugeTheme);
+        };
+        LinearLayout row = null;
+        for (int i = 0; i < forms.length; i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                choices.addView(row, margin(8));
+            }
+            int index = i;
+            forms[i] = Ui.segment(this, styles[i]);
+            forms[i].setOnClickListener(v -> {
+                gaugeStyle = index;
+                select.run();
+                refreshPreview();
+            });
+            Ui.addSegment(row, forms[i]);
+        }
+        for (int i = 0; i < colors.length; i++) {
+            if (i == 0 || i == ClusterGauge.THEME_COBALT) {
+                choices.addView(label(i == 0 ? R.string.gauge_dark : R.string.gauge_light));
+                row = new LinearLayout(this);
+                choices.addView(row, margin(8));
+            }
+            int index = i;
+            colors[i] = Ui.segment(this, themes[i]);
+            colors[i].setCompoundDrawables(dot(ClusterGauge.SWATCHES[i]), null, null, null);
+            colors[i].setCompoundDrawablePadding(dp(4));
+            colors[i].setOnClickListener(v -> {
+                gaugeTheme = index;
+                select.run();
+                refreshPreview();
+            });
+            Ui.addSegment(row, colors[i]);
+        }
+        select.run();
+        box.addView(hint(backgroundOutput == null ? R.string.gauge_cityray : R.string.rpm_gauge_hint));
+        String[] modes = getResources().getStringArray(R.array.background_outputs);
+        Runnable update = () -> {
+            boolean on = rpmGauge.isChecked();
+            choices.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (backgroundOutput != null) {
+                boolean direct = on && background.enabled.isChecked();
+                backgroundOutput.setEnabled(!direct);
+                backgroundOutput.setText(modes[direct ? SceneConfig.SIXTEEN : androidMask]);
+            }
+            refreshPreview();
+        };
+        rpmGauge.setOnCheckedChangeListener((v, checked) -> update.run());
+        background.enabled.setOnCheckedChangeListener((v, checked) -> update.run());
+        update.run();
     }
 
     private void buildEffects(LinearLayout page, SharedPreferences prefs) {
@@ -1187,6 +1211,8 @@ public final class MainActivity extends ScaledActivity {
             Ui.setSegmentSelected(this, tabs.get(i), i == index);
             panels.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
+        preview.setEnabled(index != TAB_GAUGES);
+        updatePreviewStatus();
         stage.setVisibility(index == TAB_SYSTEM ? View.GONE : View.VISIBLE);
         if (index != TAB_SYSTEM) {
             preview.select(index == TAB_INFO ? selectedField : SceneConfig.Kind.BACKGROUND);
@@ -1242,10 +1268,10 @@ public final class MainActivity extends ScaledActivity {
         config.clockFont = clockFont.font;
         config.clockFontFile = clockFont.file;
         config.grid = grid.isChecked();
+        config.rpmGauge = rpmGauge.isChecked();
+        config.gaugeStyle = gaugeStyle;
+        config.gaugeTheme = gaugeTheme;
         if (config.background.enabled) {
-            config.rpmGauge = rpmGauge != null && rpmGauge.isChecked();
-            config.gaugeStyle = gaugeStyle;
-            config.gaugeTheme = gaugeTheme;
             config.androidMask = config.rpmGauge ? SceneConfig.SIXTEEN : androidMask;
         }
         config.fill = fill;
@@ -1274,7 +1300,7 @@ public final class MainActivity extends ScaledActivity {
         config.snowSize = snowSize.getProgress();
         config.snowSpeed = snowSpeed.getProgress();
         config.prepareBackground();
-        if (config.effectsOnly && !SceneConfig.singleLayer(config.vehicle)) {
+        if (config.effectsOnly && !config.rpmGauge && !SceneConfig.singleLayer(config.vehicle)) {
             background.readGeometry(config.background);
         }
         config.validate();
@@ -1288,22 +1314,30 @@ public final class MainActivity extends ScaledActivity {
         }
     }
 
+    private void updatePreviewStatus() {
+        if (previewError != null) {
+            previewStatus.setText(previewError);
+            previewStatus.setTextColor(Ui.ERROR);
+        } else {
+            previewStatus.setText(previewConfig.rpmGauge ? R.string.rpm_demo
+                    : tabs.get(TAB_GAUGES).isSelected() ? R.string.gauges_off : R.string.preview_hint);
+            previewStatus.setTextColor(Ui.TEXT_SECONDARY);
+        }
+    }
+
     private void refreshPreview() {
         if (!ready || syncing) {
             return;
         }
-        boolean valid = true;
         try {
             previewConfig = readConfig();
             saveConfig(); // Корректный черновик (позиция после перетаскивания) не теряется.
-            previewStatus.setText(previewConfig.rpmGauge ? R.string.rpm_demo : R.string.preview_hint);
-            previewStatus.setTextColor(Ui.TEXT_SECONDARY);
+            previewError = null;
         } catch (IllegalArgumentException e) {
-            valid = false;
-            previewStatus.setText(getString(R.string.preview_invalid, e.getMessage()));
-            previewStatus.setTextColor(Ui.ERROR);
+            previewError = getString(R.string.preview_invalid, e.getMessage());
         }
-        preview.update(previewConfig, valid);
+        updatePreviewStatus();
+        preview.update(previewConfig, previewError == null);
         paintInfoIndicators();
         paintFonts();
         if (SceneService.isActive(this) && !dirty) {
@@ -1435,7 +1469,7 @@ public final class MainActivity extends ScaledActivity {
                 .putInt("clockFont", clockFont.font)
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
-                .putBoolean("rpmGauge", rpmGauge != null && rpmGauge.isChecked())
+                .putBoolean("rpmGauge", rpmGauge.isChecked())
                 .putInt("gaugeStyle", gaugeStyle)
                 .putInt("gaugeTheme", gaugeTheme)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())

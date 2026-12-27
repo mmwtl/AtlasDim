@@ -47,18 +47,19 @@ final class Gcp {
         return b.array();
     }
 
-    private static void putHeader(ByteBuffer b, int type, int flags, int seq, int length, int checksum) {
+    static void putHeader(ByteBuffer b, int type, int flags, int seq, int length, int checksum) {
         b.putInt(MAGIC).putShort((short) type).putShort((short) flags)
                 .putInt(seq).putInt(length).putInt(checksum);
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    // Расширение atlasdim-background/10, см. qnx/src/background.c.
+    // Расширение atlasdim-background/11, см. qnx/src/background.c.
     static final int T_OPEN = 0x40;
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
     static final int T_READY = 0x43;
     static final int T_DIRECT = 0x44;
+    static final int T_GAUGES = 0x45;
 
     static byte[] bounds(SceneConfig.Layer layer, int mask) {
         ByteBuffer b = le(mask == 0 ? 16 : 20);

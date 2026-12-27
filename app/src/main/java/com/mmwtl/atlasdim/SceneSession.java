@@ -369,6 +369,8 @@ final class SceneSession {
         private volatile Socket socket;
         private OutputStream out;
         private Bitmap bitmap;
+        private GaugeFrame gauges;
+        private long lastGaugeSend;
         private byte[] rgba;
         private final boolean nativeBackground;
         private final int androidMask;
@@ -469,12 +471,23 @@ final class SceneSession {
             ticker = new Thread(() -> {
                 try {
                     while (running && !closed) {
+                        SceneConfig current = config;
                         if (androidMask != 0) {
                             send(Gcp.T_PING, 0, new byte[0]);
                         } else if (nativeBackground) {
-                            updateBackground(config);
+                            boolean changed = drawn != current;
+                            if (changed || !current.rpmGauge) updateBackground(current);
+                            if (current.rpmGauge) {
+                                updateGauges(current, changed);
+                                Thread.sleep(40);
+                                continue;
+                            }
+                            if (gauges != null) {
+                                send(Gcp.T_GAUGES, 0, new byte[0]);
+                                gauges = null;
+                            }
                         } else {
-                            tick(config);
+                            tick(current);
                         }
                         Thread.sleep(500);
                     }
@@ -489,6 +502,24 @@ final class SceneSession {
                 }
             }, "atlasdim-" + layer.id() + "-send");
             ticker.start();
+        }
+
+        private void updateGauges(SceneConfig current, boolean changed) throws IOException {
+            if (gauges == null) gauges = new GaugeFrame();
+            long now = android.os.SystemClock.elapsedRealtime();
+            int length = gauges.render(current, telemetry(current.host).rpm(now), CarSensors.speedKmh(now),
+                    now, changed, sequence + 1);
+            if (length > 0) {
+                out.write(gauges.data(), 0, length);
+                out.flush();
+                sequence++;
+                frames++;
+            } else if (now - lastGaugeSend >= 500) {
+                send(Gcp.T_PING, 0, new byte[0]);
+            } else {
+                return;
+            }
+            lastGaugeSend = now;
         }
 
         /** Один исходный фон на картинку, 144 байта на эффекты. Кадры рисует QNX. */

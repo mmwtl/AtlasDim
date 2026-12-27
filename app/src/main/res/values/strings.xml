@@ -187,22 +187,31 @@
     <string name="background_opacity">Непрозрачность</string>
     <string name="background_grid">Тестовая сетка 100 px</string>
     <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев на дисплее 2, z=4. Для информации выберите z от 5.</string>
-    <string name="rpm_gauge">Шкалы оборотов и скорости · Atlas G636</string>
+    <string name="tab_gauges">Шкалы</string>
+    <string name="rpm_gauge">Шкалы оборотов и скорости</string>
     <string name="gauge_style">Форма шкал</string>
     <string-array name="gauge_styles">
-        <item>1. Равномерные дуги</item>
-        <item>2. Дуги с расширением кверху</item>
-        <item>3. Вертикальные с расширением кверху</item>
+        <item>Дуги</item>
+        <item>Расширенные дуги</item>
+        <item>Вертикальные</item>
+        <item>Хронограф</item>
+        <item>Шевроны</item>
+        <item>Матрица</item>
     </string-array>
-    <string name="gauge_theme">Цветовая тема шкал</string>
+    <string name="gauge_dark">Для тёмного фона</string>
+    <string name="gauge_light">Для светлого фона</string>
     <string-array name="gauge_themes">
-        <item>1. Штатный голубой</item>
-        <item>2. Спорт · оранжево-красный</item>
-        <item>3. Эко · изумрудный</item>
-        <item>4. Титан · белый</item>
-        <item>5. Неон · фиолетовый</item>
+        <item>Голубой</item>
+        <item>Спорт</item>
+        <item>Эко</item>
+        <item>Титан</item>
+        <item>Неон</item>
+        <item>Кобальт</item>
+        <item>Кармин</item>
     </string-array>
-    <string name="rpm_gauge_hint">Нужен фон на весь экран. Шкалы включают прямой вывод Android в режиме 8. В редакторе показан пример разгона. Обороты приходят с QNX, скорость — от датчика приборки. Без данных соответствующий маркер гаснет.</string>
+    <string name="rpm_gauge_hint">Без обоев шкалы видны поверх штатного фона. С обоями нужен фон на весь экран dpy-2, режим 8 включится автоматически. При потере данных маркер гаснет.</string>
+    <string name="gauge_cityray">Шкалы и эффекты выводятся поверх штатной приборки Cityray на dpy-2, z=4. Обои отключены. При потере данных маркер гаснет.</string>
+    <string name="gauges_off">Включите шкалы, чтобы выбрать форму и цвет.</string>
     <string name="rpm_demo">Демонстрация шкал · штатные цифры на снимке не меняются</string>
     <string name="android_output">Вывод фона</string>
     <string name="android_permission">Разрешите Atlas Dim показывать окна поверх других приложений и снова нажмите «Показать / применить».</string>

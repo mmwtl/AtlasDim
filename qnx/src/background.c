@@ -37,7 +37,7 @@ struct sockaddr_in {
 
 enum { MAX_W = 1920, MAX_H = 532, PORT = 50211, FRAME_MS = 40, TIMEOUT_MS = 3500 };
 enum { MAGIC = 0x31504347, OPEN = 0x40, BASE = 0x41, EFFECTS = 0x42,
-       READY = 0x43, DIRECT = 0x44, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
+       READY = 0x43, DIRECT = 0x44, GAUGES = 0x45, ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
 typedef struct {
     uint32_t magic;
     uint16_t type, flags;
@@ -653,6 +653,38 @@ static void clear_rect(uint8_t *buffer, int stride, int rx, int ry, int rw, int 
         memset(buffer + y*stride + left*4, 0, bytes);
 }
 
+/* GaugeFrame.java: two strips, each row starts with uint16 offset, count, then straight ARGB. */
+enum { GAUGE_X = 500, GAUGE_Y = 60, GAUGE_W = 300, GAUGE_H = 384 };
+static uint32_t gauges[2 * GAUGE_H * (GAUGE_W + 1)];
+static int show_gauges;
+
+static int valid_gauges(unsigned bytes) {
+    if (bytes % 4) return 0;
+    unsigned words = bytes / 4, pos = 0;
+    for (int i = 0; i < 2 * GAUGE_H; ++i) {
+        if (pos >= words) return 0;
+        unsigned span = gauges[pos++], count = span >> 16;
+        if ((span & 65535) + count > GAUGE_W) return 0;
+        pos += count;
+    }
+    return pos == words;
+}
+
+static void draw_gauges(uint8_t *buffer, int stride) {
+    const uint32_t *src = gauges;
+    for (int side = 0; side < 2; ++side) {
+        int x = side ? MAX_W - GAUGE_X - GAUGE_W : GAUGE_X;
+        for (int y = GAUGE_Y; y < GAUGE_Y + GAUGE_H; ++y) {
+            unsigned span = *src++;
+            uint8_t *dst = buffer + y * stride + 4 * (x + (span & 65535));
+            for (unsigned n = span >> 16; n; --n, dst += 4) {
+                unsigned argb = *src++;
+                if (argb >> 24) blend(dst, argb & 0xffffff, argb >> 24);
+            }
+        }
+    }
+}
+
 static void render_effects(uint8_t *buffer, int stride, double seconds) {
     if (stride == box.w*4) memset(buffer, 0, stride*box.h);
     else for (int y = 0; y < box.h; ++y) memset(buffer + y*stride, 0, box.w*4);
@@ -691,6 +723,7 @@ static void render_effects(uint8_t *buffer, int stride, double seconds) {
     particles(buffer, stride, seconds, SPARKS);
     particles(buffer, stride, seconds, SAKURA);
     if (fx.deposits & DEPOSIT_MASK) deposits(buffer, stride, seconds);
+    if (show_gauges) draw_gauges(buffer, stride);
     if (fx.deposits & SCREEN_BOTTOM)
         clear_rect(buffer, stride, CITYRAY_PRND_X, CITYRAY_PRND_Y, CITYRAY_PRND_W, CITYRAY_PRND_H);
 }
@@ -737,6 +770,7 @@ static void log_status(const char *text) {
 
 static void session(int fd) {
     int opened = 0, direct = 0, loaded = 0, active = 0, wallpaper = 0;
+    show_gauges = 0;
     fx.deposits = 0;
     uint64_t start = now_ms(), deadline = start + TIMEOUT_MS, next = deadline;
     for (;;) {
@@ -781,6 +815,7 @@ static void session(int fd) {
                 memset(source, 0, bytes);
             } else if (h.length != bytes || !receive(fd, source, bytes, deadline)
                     || h.crc != crc(source, bytes)) return;
+            show_gauges = 0;
             wallpaper = h.length != 0;
             loaded = 1;
             active = 0;
@@ -812,6 +847,14 @@ static void session(int fd) {
             active = fx.density || fx.lights || fx.fog;
             for (int i = 0; i < KIND_COUNT; ++i) active |= fx.particles[i].density != 0;
             next = now_ms() + FRAME_MS;
+            loaded = 2;
+        } else if (h.type == GAUGES && loaded == 2 && !wallpaper && display == 2 &&
+                   box.w == MAX_W && box.h == MAX_H) {
+            if (h.length > sizeof gauges || !receive(fd, gauges, h.length, deadline) ||
+                    h.crc != crc(gauges, h.length) || (h.length && !valid_gauges(h.length))) return;
+            show_gauges = h.length != 0;
+            // Animated effects already post the overlay at FRAME_MS intervals.
+            if (!active && !post_frame(&overlay, (now_ms()-start)/1000.0)) return;
         } else if (h.type == PING && !h.length && !h.crc) {
             reply = PONG;
         } else if (h.type == BYE) {
@@ -839,7 +882,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/10\n";
+        const char version[] = "atlasdim-background/11\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

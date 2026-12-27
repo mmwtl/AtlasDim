@@ -37,10 +37,10 @@ final class SceneConfig {
     /** Имя импортированного файла для {@link ClusterFont#USER}. */
     String clockFontFile = "";
     String fuelFontFile = "";
-    /** Окно фона открыто только для эффектов, картинка и сетка отключены. */
+    /** Окно фона открыто только для эффектов или шкал, картинка и сетка отключены. */
     boolean effectsOnly;
     boolean grid = true;
-    // 0 — обычный вывод, 1…7 — режимы open_masks() в background_screen.h.
+    // 0 — обычный вывод, 1…8 — режимы open_masks() в background_screen.h.
     static final int SINGLE = 1, FOUR = 2, TUNED = 3, STRAIGHT = 4, PREMULTIPLIED = 5, SOURCE_CENTER = 6, EIGHT = 7,
             SIXTEEN = 8;
     int androidMask;
@@ -562,7 +562,11 @@ final class SceneConfig {
         }
         if (background.enabled) return;
         boolean shade = edgeShade > 0 && shadeWidth > 0 && (shadeLeft || shadeRight || shadeTop || shadeBottom);
-        if (hasAnimation() || shade) {
+        if (rpmGauge || hasAnimation() || shade) {
+            // Без обоев шкалы занимают прозрачное окно эффектов, без масок Android.
+            if (rpmGauge && !singleLayer(vehicle)) {
+                background.copyFrom(new Layer(Kind.BACKGROUND, vehicle));
+            }
             effectsOnly = true;
             background.enabled = true;
             grid = false;
@@ -589,15 +593,19 @@ final class SceneConfig {
     }
 
     boolean nativeBackground() {
-        return androidMask != 0 || animatedBackground();
+        return androidMask != 0 || rpmGauge || animatedBackground();
     }
 
     void validate() {
         boolean single = singleLayer(vehicle);
+        if (background.enabled && !single && Vehicle.cityray(Vehicle.detect())) {
+            throw new IllegalArgumentException("Для шкал и эффектов выберите профиль Cityray в разделе «Система»");
+        }
         int topZ = single ? background.z : background.z + 1;
-        if (rpmGauge && (androidMask != SIXTEEN || background.x != 0 || background.y != 0
+        if (rpmGauge && (!background.enabled || background.display != 2
+                || androidMask != (effectsOnly ? 0 : SIXTEEN) || background.x != 0 || background.y != 0
                 || background.w != WIDTH || background.h != HEIGHT)) {
-            throw new IllegalArgumentException("Для шкал разверните фон на весь экран и выберите режим 8");
+            throw new IllegalArgumentException("Для шкал разверните фон на весь экран dpy-2 или выключите обои");
         }
         if (androidMask != 0) {
             if (androidMask < SINGLE || androidMask > SIXTEEN || single || !background.enabled
@@ -612,9 +620,9 @@ final class SceneConfig {
             if (androidMask == SIXTEEN) topZ = background.z + 16;
             if (androidMask == SOURCE_CENTER) topZ = background.z + 2;
         }
-        if (single && background.enabled && (!effectsOnly || !animatedBackground()
+        if (single && background.enabled && (!effectsOnly || (!rpmGauge && !animatedBackground())
                 || background.display != 2 || background.z != CLUSTER_Z + 1 || grid || edgeShade != 0)) {
-            throw new IllegalArgumentException("Для Cityray доступны только эффекты на dpy-2, z=4");
+            throw new IllegalArgumentException("Для Cityray доступны только эффекты и шкалы на dpy-2, z=4");
         }
         if (nativeBackground()) {
             if (topZ > 100 || (background.display == 1 && topZ >= CLUSTER_Z)) {

@@ -161,7 +161,7 @@ final class ScenePreview extends View {
         if (referencePending) {
             canvas.drawBitmap(clusterReference, 0, 0, bitmapPaint);
         }
-        if (listener != null) {
+        if (listener != null && isEnabled()) {
             // Рамки поверх всего: окно, закрытое другим слоем, всё равно можно схватить.
             for (SceneConfig.Layer layer : config.layers()) {
                 if (layer.kind != selected) {
@@ -201,7 +201,7 @@ final class ScenePreview extends View {
     }
 
     private boolean editable(SceneConfig.Layer layer) {
-        return layer.enabled && !(layer.background && SceneConfig.singleLayer(config.vehicle));
+        return layer.enabled && !(layer.background && (SceneConfig.singleLayer(config.vehicle) || config.rpmGauge));
     }
 
     private void drawLayer(Canvas canvas, SceneConfig.Layer layer) {
@@ -214,8 +214,8 @@ final class ScenePreview extends View {
             double phase = now % 6000 * Math.PI / 3000;
             float demoRpm = tachometer.advance((float) (3700 - 2900 * Math.cos(phase)), now);
             float demoSpeed = speedometer.advance((float) (90 - 90 * Math.cos(phase)), now);
-            tachometer.draw(canvas, demoRpm, config.gaugeStyle, config.gaugeTheme);
-            speedometer.draw(canvas, demoSpeed, config.gaugeStyle, config.gaugeTheme);
+            tachometer.draw(canvas, demoRpm, config);
+            speedometer.draw(canvas, demoSpeed, config);
         }
     }
 
@@ -259,7 +259,7 @@ final class ScenePreview extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (listener == null) {
+        if (listener == null || !isEnabled()) {
             return false;
         }
         float s = scale();

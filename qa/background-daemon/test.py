@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/10'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/11'
     direct_masks(exe)
     for display, z in [('1', '2'), ('1', '3'), ('2', '100')]:
         assert subprocess.run([exe, display, z, '127', '0', '0', '1']).returncode == 2
@@ -163,6 +163,17 @@ with tempfile.TemporaryDirectory() as tmp:
             send(s, BASE)
             send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
             assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
+            # One pixel in each strip. Clearing the gauges must leave no opaque base.
+            row = struct.pack('<HHI', 20, 1, 0xff123456) + bytes(383 * 4)
+            send(s, 0x45, row * 2)
+            assert int(server.stdout.readline().split()[1]) != 0
+            send(s, 0x45)
+            assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
+            send(s, 0x45, struct.pack('<HH', 300, 1) + row[4:] + row, reply=None)
+            assert server.stdout.readline().strip() == 'CLOSE'
+        with connect() as s:
+            send(s, OPEN, bounds, READY)
+            send(s, BASE)
             send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 100, 100, bottom=True))
             post = server.stdout.readline().split()
             assert post[0] == 'POST' and int(post[1]) != 0

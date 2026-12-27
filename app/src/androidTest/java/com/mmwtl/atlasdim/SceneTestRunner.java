@@ -54,6 +54,7 @@ public final class SceneTestRunner extends Instrumentation {
                 return;
             }
             rpmGauge();
+            transparentGauges();
             directBackground();
             backgroundEffects();
             if (effectsOnly) {
@@ -753,7 +754,22 @@ public final class SceneTestRunner extends Instrumentation {
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
         city.background.enabled = city.rpmGauge = true;
         city.androidMask = SceneConfig.SIXTEEN;
-        invalid(city, "gauge on Cityray");
+        invalid(city, "direct gauge on Cityray");
+        for (String vehicle : Vehicle.ALL) {
+            SceneConfig overlay = new SceneConfig(vehicle);
+            overlay.clock.enabled = false;
+            overlay.rpmGauge = true;
+            overlay.gaugeStyle = ClusterGauge.MATRIX;
+            overlay.gaugeTheme = ClusterGauge.THEME_COBALT;
+            overlay.prepareBackground();
+            SceneConfig saved = SceneConfig.fromJson(overlay.toJson());
+            saved.validate();
+            check(saved.rpmGauge && saved.effectsOnly && saved.androidMask == 0 && !saved.grid
+                    && saved.nativeBackground() && saved.anyEnabled() && saved.background.display == 2
+                    && saved.background.z == (Vehicle.cityray(vehicle) ? 4 : 0)
+                    && saved.gaugeStyle == ClusterGauge.MATRIX && saved.gaugeTheme == ClusterGauge.THEME_COBALT,
+                    "gauges without wallpaper " + vehicle);
+        }
 
         String base = "3 4 - - 136";
         check(QnxTelemetry.Sample.parse(base, 0).rpm(0) < 0, "legacy telemetry");
@@ -805,6 +821,21 @@ public final class SceneTestRunner extends Instrumentation {
             check(image.getPixel(960, 90) == 0 && image.getPixel(1168, 96) == 0, "stock speed clear");
             check(canvas.getSaveCount() == 1, "gauge transforms restored");
         }
+        for (int style = ClusterGauge.CHRONO; style <= ClusterGauge.MATRIX; style++) {
+            for (int theme = 0; theme < ClusterGauge.THEME_COUNT; theme++) {
+                image.eraseColor(0);
+                gauge.draw(canvas, 3500, style, theme);
+                speed.draw(canvas, 120, style, theme);
+                int x = style == ClusterGauge.CHRONO ? 620 : style == ClusterGauge.MATRIX ? 608 : 635;
+                int y = style == ClusterGauge.CHRONO ? 233 : 240;
+                int before = image.getPixel(x, y);
+                check(before != 0 && image.getPixel(1919 - x, y) != 0 && image.getPixel(960, 90) == 0
+                        && image.getPixel(1168, 90) == 0 && canvas.getSaveCount() == 1, "gauge bounds " + style);
+                image.eraseColor(0);
+                gauge.draw(canvas, -1, style, theme);
+                check(before != image.getPixel(x, y), "marker disappears " + style + "/" + theme);
+            }
+        }
         // Peak-hold держит пик оборотов и плавно гаснет после паузы.
         ClusterGauge peakTest = new ClusterGauge(false);
         peakTest.advance(6000, 0);
@@ -826,6 +857,38 @@ public final class SceneTestRunner extends Instrumentation {
             }
         }
         pass("RPM and speed configuration, samples, timeout, smoothing and mirrored gauges");
+    }
+
+    void transparentGauges() throws Exception {
+        for (String vehicle : Vehicle.ALL) {
+            SceneConfig c = new SceneConfig(vehicle);
+            c.host = "127.0.0.1";
+            c.password = "";
+            c.clock.enabled = false;
+            c.rpmGauge = true;
+            c.prepareBackground();
+            try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
+                SceneSession session = new SceneSession(getTargetContext(), c, s -> { });
+                session.start();
+                try {
+                    await(() -> bg.gauges != null && bg.gauges.length > 0, 3000, "transparent gauges");
+                    check(bg.frame.length == 0 && bg.mask == 0 && bg.effects == 1, "no wallpaper or masks");
+                    byte[] first = bg.gauges;
+                    c.gaugeStyle = ClusterGauge.CHRONO;
+                    c.snow = 25;
+                    check(session.update(c), "update style with snow");
+                    await(() -> bg.effects == 2 && !Arrays.equals(first, bg.gauges), 3000, "gauge update");
+                    c.rpmGauge = false;
+                    check(session.update(c), "keep snow without gauges");
+                    await(() -> bg.gauges.length == 0, 3000, "clear gauges");
+                    check(bg.frames == 1 && bg.effects == 2, "no extra base or effects");
+                } finally {
+                    session.stop();
+                }
+                check(bg.closed.await(2, TimeUnit.SECONDS) && bg.bye, "close transparent overlay");
+            }
+        }
+        pass("Transparent gauges, live style change and removal with effects on Atlas and Cityray");
     }
 
     void directBackground() throws Exception {
@@ -1230,6 +1293,7 @@ public final class SceneTestRunner extends Instrumentation {
         volatile int frames;
         volatile byte[] params;
         volatile int effects;
+        volatile byte[] gauges;
         volatile int pings;
         volatile int mask;
         volatile boolean bye;
@@ -1272,6 +1336,9 @@ public final class SceneTestRunner extends Instrumentation {
                         } else if (header.type == Gcp.T_EFFECTS) {
                             params = body;
                             effects++;
+                            reply = 0x11;
+                        } else if (header.type == Gcp.T_GAUGES) {
+                            gauges = body;
                             reply = 0x11;
                         } else if (header.type == Gcp.T_BYE) {
                             bye = true;
