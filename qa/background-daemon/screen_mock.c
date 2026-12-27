@@ -86,6 +86,11 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
     unsigned hash = 0;
     for (int y = 0; y < height; ++y)
         for (int x = 0; x < width*4; ++x) hash = hash*31 + pixels[y][x];
+    if (overlay_only && width == 1920 && height == 532) {
+        for (int y = 440; y < 532; ++y)
+            for (int x = 1815; x < 1890; ++x)
+                for (int c = 0; c < 4; ++c) assert(pixels[y][4*x+c] == 0);
+    }
     unsigned white = 0;
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width/5; ++x) {

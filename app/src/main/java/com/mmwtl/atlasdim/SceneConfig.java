@@ -564,8 +564,8 @@ final class SceneConfig {
                 | (particles[ParticleKind.LEAVES.ordinal()].density > 0 ? 4 : 0)
                 | (particles[ParticleKind.SAKURA.ordinal()].density > 0 ? 8 : 0)
                 | (particles[ParticleKind.CYBER.ordinal()].density > 0 ? 16 : 0);
-        // Бит 5 выбирает нижний край экрана вместо контура панели Atlas.
-        return mask != 0 && Vehicle.cityray(vehicle) ? mask | 32 : mask;
+        // Бит 5 — режим Cityray: нижний край для осадков и прозрачный вырез под зону PRND.
+        return Vehicle.cityray(vehicle) ? mask | 32 : mask;
     }
 
     private boolean hasAnimation() {

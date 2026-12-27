@@ -50,9 +50,77 @@ static void check_deposits(unsigned edge) {
     }
 }
 
+static void check_cityray_prnd_cutout(void) {
+    init_glow();
+    init_fog();
+    fx = (Effects){
+        .density = 100, .size = 300, .speed = 100, .alpha = 255,
+        .lights = 100, .light_size = 300, .light_speed = 100,
+        .fog = 100, .fog_speed = 100, .cyber_color = 0, .cyber_length = 100
+    };
+    for (int i = 0; i < KIND_COUNT; ++i)
+        fx.particles[i] = (Particles){100, 300, 100};
+    for (int i = 0; i < DEPOSIT_COUNT; ++i) deposit_start[i] = 0;
+
+    /* Atlas mode draws normally across the bottom-right corner. */
+    box = (Bounds){0, 0, MAX_W, MAX_H};
+    fx.deposits = DEPOSIT_MASK;
+    deposit_count = 0;
+    render_effects(frame[0], sizeof frame[0], 600.0);
+    int atlas_prnd = 0;
+    for (int y = CITYRAY_PRND_Y; y < CITYRAY_PRND_Y + CITYRAY_PRND_H; ++y)
+        for (int x = CITYRAY_PRND_X; x < CITYRAY_PRND_X + CITYRAY_PRND_W; ++x)
+            atlas_prnd += frame[y][4*x+3] != 0;
+    assert(atlas_prnd > 0);
+
+    /* Cityray mode clears the PRND zone both with deposits and with fog/lights only. */
+    unsigned modes[] = {SCREEN_BOTTOM | DEPOSIT_MASK, SCREEN_BOTTOM};
+    for (unsigned m = 0; m < 2; ++m) {
+        fx.deposits = modes[m];
+        deposit_count = 0;
+        render_effects(frame[0], sizeof frame[0], 600.0);
+        int outside = 0;
+        for (int y = 0; y < MAX_H; ++y) {
+            for (int x = 0; x < MAX_W; ++x) {
+                int in_prnd = x >= CITYRAY_PRND_X && x < CITYRAY_PRND_X + CITYRAY_PRND_W
+                           && y >= CITYRAY_PRND_Y && y < CITYRAY_PRND_Y + CITYRAY_PRND_H;
+                if (in_prnd) {
+                    for (int c = 0; c < 4; ++c) assert(frame[y][4*x+c] == 0);
+                } else if (frame[y][4*x+3]) {
+                    ++outside;
+                }
+            }
+        }
+        assert(outside > 0);
+    }
+
+    /* Cropped window intersecting PRND keeps the exact cluster-space cutout. */
+    box = (Bounds){1800, 400, 120, 132};
+    fx.deposits = SCREEN_BOTTOM | 1;
+    deposit_count = 0;
+    static uint8_t crop[132][120*4];
+    render_effects(crop[0], sizeof crop[0], 600.0);
+    int crop_outside = 0;
+    for (int y = 0; y < box.h; ++y) {
+        for (int x = 0; x < box.w; ++x) {
+            int cx = box.x + x, cy = box.y + y;
+            int in_prnd = cx >= CITYRAY_PRND_X && cx < CITYRAY_PRND_X + CITYRAY_PRND_W
+                       && cy >= CITYRAY_PRND_Y && cy < CITYRAY_PRND_Y + CITYRAY_PRND_H;
+            uint8_t *p = crop[y] + x * 4;
+            if (in_prnd) {
+                for (int c = 0; c < 4; ++c) assert(p[c] == 0);
+            } else if (p[3]) {
+                ++crop_outside;
+            }
+        }
+    }
+    assert(crop_outside > 0);
+}
+
 int main(void) {
     check_deposits(0);
     check_deposits(SCREEN_BOTTOM);
-    puts("PASS native deposits: 31 combinations per model, Atlas contour, Cityray full width, ten-minute growth and cap");
+    check_cityray_prnd_cutout();
+    puts("PASS native deposits & Cityray PRND cutout");
     return 0;
 }

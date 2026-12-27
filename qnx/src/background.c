@@ -483,7 +483,12 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
 
 /* Full cluster coordinates. Deposits are exclusive to QNX, independent of the window crop. */
 enum { DEPOSIT_SECONDS = 10 * 60 };
-enum { DEPOSIT_COUNT = 5, SCREEN_BOTTOM = 1u << DEPOSIT_COUNT };
+enum { DEPOSIT_COUNT = 5, DEPOSIT_MASK = (1u << DEPOSIT_COUNT) - 1, SCREEN_BOTTOM = 1u << DEPOSIT_COUNT };
+/* Protected PRND gear-indicator zone on Cityray (1820, 445, 65x82) with 5 px margin. */
+enum {
+    CITYRAY_PRND_X = 1815, CITYRAY_PRND_Y = 440,
+    CITYRAY_PRND_W = 75, CITYRAY_PRND_H = 92
+};
 static double deposit_start[DEPOSIT_COUNT];
 static float rim(float x) {
     if (fx.deposits & SCREEN_BOTTOM) return MAX_H;
@@ -635,6 +640,19 @@ static void deposits(uint8_t *buffer, int stride, double now) {
     record_deposits = 0;
 }
 
+static void clear_rect(uint8_t *buffer, int stride, int rx, int ry, int rw, int rh) {
+    int left = rx - box.x, top = ry - box.y;
+    int right = left + rw, bottom = top + rh;
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > box.w) right = box.w;
+    if (bottom > box.h) bottom = box.h;
+    if (left >= right || top >= bottom) return;
+    unsigned bytes = (unsigned)(right - left) * 4;
+    for (int y = top; y < bottom; ++y)
+        memset(buffer + y*stride + left*4, 0, bytes);
+}
+
 static void render_effects(uint8_t *buffer, int stride, double seconds) {
     if (stride == box.w*4) memset(buffer, 0, stride*box.h);
     else for (int y = 0; y < box.h; ++y) memset(buffer + y*stride, 0, box.w*4);
@@ -672,7 +690,9 @@ static void render_effects(uint8_t *buffer, int stride, double seconds) {
     particles(buffer, stride, seconds, LEAVES);
     particles(buffer, stride, seconds, SPARKS);
     particles(buffer, stride, seconds, SAKURA);
-    if (fx.deposits) deposits(buffer, stride, seconds);
+    if (fx.deposits & DEPOSIT_MASK) deposits(buffer, stride, seconds);
+    if (fx.deposits & SCREEN_BOTTOM)
+        clear_rect(buffer, stride, CITYRAY_PRND_X, CITYRAY_PRND_Y, CITYRAY_PRND_W, CITYRAY_PRND_H);
 }
 
 static uint32_t table[256];

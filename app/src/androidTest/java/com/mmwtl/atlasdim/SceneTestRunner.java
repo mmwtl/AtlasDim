@@ -413,7 +413,8 @@ public final class SceneTestRunner extends Instrumentation {
         Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
         SceneConfig atlas = new SceneConfig(Vehicle.G636);
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
-        check(city.depositMask() == 0, "no deposits without precipitation");
+        check(atlas.depositMask() == 0, "no deposits without precipitation on Atlas");
+        check(city.depositMask() == 32, "Cityray flag active for PRND cutout without precipitation");
         for (int mask = 1; mask <= 31; mask++) {
             atlas.snow = city.snow = (mask & 1) != 0 ? 50 : 0;
             atlas.particles[0].density = city.particles[0].density = (mask & 2) != 0 ? 50 : 0;
