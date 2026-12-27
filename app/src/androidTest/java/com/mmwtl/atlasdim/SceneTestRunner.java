@@ -53,6 +53,7 @@ public final class SceneTestRunner extends Instrumentation {
                 finish(Activity.RESULT_OK, result);
                 return;
             }
+            rpmGauge();
             directBackground();
             backgroundEffects();
             if (effectsOnly) {
@@ -732,6 +733,46 @@ public final class SceneTestRunner extends Instrumentation {
             if ((pixel & 255) > 0) count++;
         }
         return count;
+    }
+
+    void rpmGauge() throws Exception {
+        SceneConfig c = new SceneConfig(Vehicle.G636);
+        check(!c.rpmGauge && !SceneConfig.fromJson("{}").rpmGauge, "gauge opt-in");
+        c.background.enabled = true;
+        c.rpmGauge = true;
+        invalid(c, "gauge requires Android");
+        c.androidMask = SceneConfig.SIXTEEN;
+        SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
+        copy.validate();
+        check(copy.rpmGauge, "gauge saved");
+        c.background.w--;
+        invalid(c, "clipped gauge");
+        SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
+        city.background.enabled = city.rpmGauge = true;
+        city.androidMask = SceneConfig.SIXTEEN;
+        invalid(city, "gauge on Cityray");
+
+        String base = "3 4 - - 136";
+        check(QnxTelemetry.Sample.parse(base, 0).rpm(0) < 0, "legacy telemetry");
+        for (String raw : new String[] {"-", "-2", "65535"}) {
+            check(QnxTelemetry.Sample.parse(base + " " + raw, 0).rpm(0) < 0, "invalid RPM " + raw);
+        }
+        check(QnxTelemetry.Sample.parse(base + " 0", 0).rpm(0) == 0, "engine stopped");
+        QnxTelemetry.Sample idle = QnxTelemetry.Sample.parse(base + " 1813", 100);
+        check(idle.rpm(100) == 906.5f && idle.rpm(451) < 0, "RPM scale and timeout");
+
+        RpmGauge gauge = new RpmGauge();
+        check(gauge.advance(800, 0) == 800, "first reading");
+        float rising = gauge.advance(3000, 16);
+        check(rising > 800 && rising < 3000 && gauge.advance(3000, 33) > rising, "interpolation");
+        check(gauge.advance(-1, 50) < 0 && gauge.advance(0, 66) == 0, "RPM lost and recovered");
+        Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        gauge.draw(canvas, -1);
+        int missing = image.getPixel(600, 400);
+        gauge.draw(canvas, 0);
+        check(image.getPixel(600, 400) != missing, "zero marker distinct from missing data");
+        pass("RPM configuration, samples, timeout, smoothing and marker");
     }
 
     void directBackground() throws Exception {

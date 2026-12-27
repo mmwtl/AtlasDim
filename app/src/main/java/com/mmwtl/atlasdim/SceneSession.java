@@ -127,13 +127,14 @@ final class SceneSession {
     }
 
     private void updateTelemetry(boolean managed) {
-        if (managed && config.telemetryEnabled()) {
-            if (telemetry == null) {
-                telemetry = new QnxTelemetry(context, config.host, config.password);
-            }
-        } else if (telemetry != null) {
+        SceneConfig current = config;
+        boolean needed = managed && (current.telemetryEnabled() || current.rpmGauge);
+        if (telemetry != null && (!needed || telemetry.rpmEnabled != current.rpmGauge)) {
             telemetry.close();
             telemetry = null;
+        }
+        if (needed && telemetry == null) {
+            telemetry = new QnxTelemetry(context, current.host, current.password, current.rpmGauge);
         }
     }
 

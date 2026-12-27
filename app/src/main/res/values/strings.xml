@@ -187,6 +187,9 @@
     <string name="background_opacity">Непрозрачность</string>
     <string name="background_grid">Тестовая сетка 100 px</string>
     <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев на дисплее 2, z=4. Для информации выберите z от 5.</string>
+    <string name="rpm_gauge">Шкала оборотов · Atlas G636</string>
+    <string name="rpm_gauge_hint">Нужен фон на весь экран. Шкала включает прямой вывод Android в режиме 8. В редакторе показан пример разгона. На приборке маркер появляется только при получении оборотов с QNX.</string>
+    <string name="rpm_demo">Демонстрация шкалы оборотов · штатные цифры на снимке не меняются</string>
     <string name="android_output">Вывод фона</string>
     <string name="android_permission">Разрешите Atlas Dim показывать окна поверх других приложений и снова нажмите «Показать / применить».</string>
     <string name="android_no_display">Нет дисплея Android 4 размером 1920 × 532. Выберите вывод через QNX.</string>

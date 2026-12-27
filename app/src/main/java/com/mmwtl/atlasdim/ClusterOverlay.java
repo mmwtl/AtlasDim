@@ -17,6 +17,7 @@ import android.view.WindowManager;
 /** Фон G636 под QNX dpy-2. Окно принадлежит сервису, все операции на главном потоке. */
 final class ClusterOverlay extends View {
     private static final int DISPLAY_ID = 4;
+    private final RpmGauge gauge = new RpmGauge();
     private final Paint marker = new Paint();
     private final WindowManager manager;
     private SceneConfig config;
@@ -57,10 +58,12 @@ final class ClusterOverlay extends View {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
+        params.preferredRefreshRate = 60f;
         params.setTitle("AtlasDim cluster background");
         manager.addView(this, params);
     }
@@ -98,6 +101,15 @@ final class ClusterOverlay extends View {
             canvas.drawText("Android 4 · маска " + config.androidMask, 16, 70, marker);
             canvas.restore();
         }
-        if (config.grid || config.animatedBackground()) postInvalidateOnAnimation();
+        boolean animate = config.grid || config.animatedBackground();
+        if (config.rpmGauge) {
+            long now = SystemClock.elapsedRealtime();
+            float rpm = SceneService.telemetry(config.host).rpm(now);
+            float shown = gauge.advance(rpm, now);
+            gauge.draw(canvas, shown);
+            animate |= shown != rpm;
+        }
+        if (animate) postInvalidateOnAnimation();
+        else if (config.rpmGauge) postInvalidateDelayed(50);
     }
 }

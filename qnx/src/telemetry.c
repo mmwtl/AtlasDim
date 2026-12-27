@@ -24,7 +24,9 @@
 #define MISSING INT_MIN
 #define VEHICLE_TOOL "_ZN5bosch8platform7vehicle11VehicleTool"
 
-static const int properties[] = {0x21401a01, 0x21403204, 0x11600301, 0x11600304};
+enum { RPM_INDEX = 4 };
+static const int properties[] = {0x21401a01, 0x21403204, 0x11600301, 0x11600304, 0x21401da3};
+static bool rpm_enabled;
 static int values[] = {MISSING, MISSING, MISSING, MISSING};
 
 static uint64_t now_ms(void)
@@ -59,7 +61,7 @@ static struct {
     uint64_t retry_at;
 } vehicle;
 
-static const struct vector subscription = {properties, properties + 4, properties + 4};
+static struct vector subscription = {properties, properties + RPM_INDEX, properties + RPM_INDEX};
 
 static void property_update(const void *value, int type)
 {
@@ -98,6 +100,9 @@ static int read_property(int index)
 {
     int property = properties[index];
     int type = vehicle.type(vehicle.client, property);
+    if (index == RPM_INDEX && type != 3) {
+        return MISSING; /* G636 engine speed is int32, 0.5 rpm/unit. */
+    }
     if (type != 3 && type != 5) { /* Bosch PropertyType: int32 = 3, float = 5. */
         return MISSING;
     }
@@ -124,7 +129,7 @@ static int read_property(int index)
 
 static void vehicle_sample(uint64_t now)
 {
-    static uint64_t temperature_at;
+    static uint64_t temperature_at, gear_at;
     if (!vehicle.instance) {
         return;
     }
@@ -139,8 +144,11 @@ static void vehicle_sample(uint64_t now)
         }
     }
     if (vehicle.client) {
-        values[0] = read_property(0);
-        values[1] = read_property(1);
+        if (now >= gear_at) {
+            values[0] = read_property(0);
+            values[1] = read_property(1);
+            gear_at = now + 500;
+        }
         if (now >= temperature_at) {
             values[2] = read_property(2);
             values[3] = read_property(3);
@@ -393,9 +401,11 @@ static bool sample(void)
     uint64_t now = now_ms();
     int battery = lcm_sample(now);
     vehicle_sample(now);
-    char fields[5][16];
-    for (int i = 0; i < 5; i++) {
-        int value = i == 4 ? battery : values[i];
+    int rpm = rpm_enabled && vehicle.subscribed ? read_property(RPM_INDEX) : MISSING;
+    int readings[] = {values[0], values[1], values[2], values[3], battery, rpm};
+    char fields[6][16];
+    for (int i = 0; i < (rpm_enabled ? 6 : 5); i++) {
+        int value = readings[i];
         if (value == MISSING) {
             strcpy(fields[i], "-");
         } else {
@@ -403,13 +413,18 @@ static bool sample(void)
         }
     }
     char line[128];
-    int length = snprintf(line, sizeof(line), "ATLASDIM_TLM1 %s %s %s %s %s\n",
-            fields[0], fields[1], fields[2], fields[3], fields[4]);
+    int length = snprintf(line, sizeof(line), "ATLASDIM_TLM1 %s %s %s %s %s%s%s\n",
+            fields[0], fields[1], fields[2], fields[3], fields[4],
+            rpm_enabled ? " " : "", rpm_enabled ? fields[5] : "");
     return write(1, line, (size_t)length) == length;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    rpm_enabled = argc == 2 && strlen(argv[1]) == 5 && !memcmp(argv[1], "--rpm", 5);
+    if (rpm_enabled) {
+        subscription.end = subscription.capacity = properties + RPM_INDEX + 1;
+    }
     /* Bound time in vendor calls even if the terminal goes away during a call. */
     alarm(12);
     vehicle_open();

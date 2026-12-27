@@ -135,8 +135,8 @@ final class QnxShell implements Closeable {
         return r;
     }
 
-    void startTelemetry() throws IOException {
-        writeLine("exec " + DimDaemon.TELEMETRY_PATH);
+    void startTelemetry(boolean rpm) throws IOException {
+        writeLine("exec " + DimDaemon.TELEMETRY_PATH + (rpm ? " --rpm" : ""));
         if (!readUntil(8000, "ATLASDIM_TELEMETRY_READY\n")
                 .contains("ATLASDIM_TELEMETRY_READY\n")) {
             throw new IOException("процесс телеметрии QNX не запустился");

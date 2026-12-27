@@ -44,6 +44,7 @@ final class SceneConfig {
     static final int SINGLE = 1, FOUR = 2, TUNED = 3, STRAIGHT = 4, PREMULTIPLIED = 5, SOURCE_CENTER = 6, EIGHT = 7,
             SIXTEEN = 8;
     int androidMask;
+    boolean rpmGauge;
     int color = 0xff10243a;
     int alpha = 255;
     int edgeShade;
@@ -395,6 +396,7 @@ final class SceneConfig {
         effectsOnly = other.effectsOnly;
         grid = other.grid;
         androidMask = other.androidMask;
+        rpmGauge = other.rpmGauge;
         color = other.color;
         alpha = other.alpha;
         edgeShade = other.edgeShade;
@@ -589,6 +591,10 @@ final class SceneConfig {
     void validate() {
         boolean single = singleLayer(vehicle);
         int topZ = single ? background.z : background.z + 1;
+        if (rpmGauge && (androidMask != SIXTEEN || background.x != 0 || background.y != 0
+                || background.w != WIDTH || background.h != HEIGHT)) {
+            throw new IllegalArgumentException("Для шкалы оборотов разверните фон на весь экран и выберите режим 8");
+        }
         if (androidMask != 0) {
             if (androidMask < SINGLE || androidMask > SIXTEEN || single || !background.enabled
                     || effectsOnly || background.display != 2) {
@@ -704,7 +710,8 @@ final class SceneConfig {
                     .put("fog", fog).put("fogSpeed", fogSpeed)
                     .put("fireflies", fireflies).put("fireflySize", fireflySize).put("fireflySpeed", fireflySpeed)
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
-                    .put("androidMask", androidMask).put("effectsOnly", effectsOnly)
+                    .put("androidMask", androidMask).put("rpmGauge", rpmGauge)
+                    .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
                     .put("fuelLiters", fuelLiters).put("fuelFree", fuelFree)
                     .put("fuelPlate", fuelPlate).put("fuelMultiplier", fuelMultiplier)
@@ -758,6 +765,7 @@ final class SceneConfig {
         config.fuelFontFile = json.optString("fuelFontFile", config.fuelFontFile);
         config.effectsOnly = json.optBoolean("effectsOnly", false);
         config.androidMask = json.optInt("androidMask", 0);
+        config.rpmGauge = json.optBoolean("rpmGauge", false);
         config.grid = json.optBoolean("grid", config.grid);
         config.color = json.optInt("color", config.color);
         config.edgeShade = json.optInt("edgeShade", config.edgeShade);

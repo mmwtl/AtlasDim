@@ -7,16 +7,18 @@ import android.util.Log;
 import java.io.IOException;
 import java.util.Locale;
 
-/** Собственный процесс чтения на QNX живёт, пока открыто окно «Авто». */
+/** Собственный процесс чтения на QNX живёт, пока нужны данные автомобиля. */
 final class QnxTelemetry implements AutoCloseable {
     private static final String TAG = "AtlasDim";
     private static final long STALE_MS = 2500;
+    final boolean rpmEnabled;
     private final Thread worker;
     private volatile QnxShell shell;
     private volatile boolean closed;
     private volatile Sample latest;
 
-    QnxTelemetry(Context context, String host, String password) {
+    QnxTelemetry(Context context, String host, String password, boolean rpmEnabled) {
+        this.rpmEnabled = rpmEnabled;
         worker = new Thread(() -> run(context, host, password), "atlasdim-qnx-telemetry");
         worker.start();
     }
@@ -29,10 +31,12 @@ final class QnxTelemetry implements AutoCloseable {
                     return;
                 }
                 DimDaemon.installTelemetry(context, qnx);
-                qnx.startTelemetry();
+                qnx.startTelemetry(rpmEnabled);
                 while (!closed) {
-                    latest = Sample.parse(qnx.readTelemetry(), SystemClock.elapsedRealtime());
-                    Thread.sleep(500);
+                    long requested = SystemClock.elapsedRealtime();
+                    String line = qnx.readTelemetry();
+                    latest = Sample.parse(line, rpmEnabled ? requested : SystemClock.elapsedRealtime());
+                    Thread.sleep(rpmEnabled ? 50 : 500);
                 }
             } catch (IOException e) {
                 if (!closed) {
@@ -70,27 +74,29 @@ final class QnxTelemetry implements AutoCloseable {
 
     static final class Sample {
         private static final String SELECTOR = "PRND";
-        static final Sample EMPTY = new Sample(-1, -1, null, null, null, 0);
+        static final Sample EMPTY = new Sample(-1, -1, null, null, null, null, 0);
         private final int selector;
         private final int gear;
         private final Integer coolant;
         private final Integer oil;
         private final Integer battery;
+        private final Integer rawRpm;
         private final long when;
 
         private Sample(int selector, int gear, Integer coolant, Integer oil, Integer battery,
-                long when) {
+                Integer rawRpm, long when) {
             this.selector = selector;
             this.gear = gear;
             this.coolant = coolant;
             this.oil = oil;
             this.battery = battery;
+            this.rawRpm = rawRpm;
             this.when = when;
         }
 
         static Sample parse(String line, long when) throws IOException {
             String[] fields = line.split(" ", -1);
-            if (fields.length != 5) {
+            if (fields.length != 5 && fields.length != 6) {
                 throw new IOException("неверный ответ телеметрии QNX");
             }
             try {
@@ -98,7 +104,8 @@ final class QnxTelemetry implements AutoCloseable {
                 Integer gear = value(fields[1], 1, 8);
                 return new Sample(selector == null ? -1 : selector, gear == null ? -1 : gear,
                         value(fields[2], -40, 250), value(fields[3], -40, 250),
-                        value(fields[4], 30, 300), when);
+                        value(fields[4], 30, 300),
+                        fields.length == 6 ? value(fields[5], 0, 16000) : null, when);
             } catch (NumberFormatException e) {
                 throw new IOException("неверное число в телеметрии QNX", e);
             }
@@ -110,6 +117,10 @@ final class QnxTelemetry implements AutoCloseable {
             }
             int number = Integer.parseInt(field);
             return number >= min && number <= max ? number : null;
+        }
+
+        float rpm(long now) {
+            return rawRpm == null || now - when > 350 ? -1 : rawRpm * 0.5f;
         }
 
         String value(SceneConfig.Layer layer) {

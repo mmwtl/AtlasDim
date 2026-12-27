@@ -26,6 +26,7 @@ final class ScenePreview extends View {
     private static final int SNAP = 4;
     private static final int EDGE = 16;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RpmGauge gauge = new RpmGauge();
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private Bitmap clusterReference;
     private Bitmap clusterBackground;
@@ -175,8 +176,11 @@ final class ScenePreview extends View {
         }
         canvas.restore();
         if (isShown()) {
-            postInvalidateDelayed(config.animatedBackground()
-                    ? 1000 / SceneRenderer.PREVIEW_FPS : 1000);
+            if (config.rpmGauge) {
+                postInvalidateOnAnimation();
+            } else {
+                postInvalidateDelayed(config.animatedBackground() ? 1000 / SceneRenderer.PREVIEW_FPS : 1000);
+            }
         }
     }
 
@@ -204,6 +208,10 @@ final class ScenePreview extends View {
             return;
         }
         SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.previewText(config, layer), 0, 0);
+        if (layer.background && config.rpmGauge) {
+            double phase = getDrawingTime() % 6000 * Math.PI / 3000;
+            gauge.draw(canvas, (float) (3700 - 2900 * Math.cos(phase)));
+        }
     }
 
     private void drawFrame(Canvas canvas, SceneConfig.Layer layer, boolean selected) {

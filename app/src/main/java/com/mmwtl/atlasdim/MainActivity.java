@@ -114,6 +114,7 @@ public final class MainActivity extends ScaledActivity {
     private FontPicker clockFont;
     private Switch grid;
     private int androidMask;
+    private Switch rpmGauge;
     private SeekBar alpha;
     private Switch shadeEnabled;
     private SeekBar edgeShade;
@@ -508,7 +509,21 @@ public final class MainActivity extends ScaledActivity {
             androidMask = prefs.getInt("androidMask", 0);
             if (androidMask < 0 || androidMask >= modes.length) androidMask = 0;
             Button select = Ui.button(this, R.string.android_output);
-            select.setText(modes[androidMask]);
+            rpmGauge = toggle(output, R.string.rpm_gauge, background.enabled.isChecked()
+                    && prefs.getBoolean("rpmGauge", false));
+            output.addView(hint(R.string.rpm_gauge_hint));
+            select.setEnabled(!rpmGauge.isChecked());
+            select.setText(modes[rpmGauge.isChecked() ? SceneConfig.SIXTEEN : androidMask]);
+            rpmGauge.setOnCheckedChangeListener((v, checked) -> {
+                if (checked) background.enabled.setChecked(true);
+                select.setEnabled(!checked);
+                select.setText(modes[checked ? SceneConfig.SIXTEEN : androidMask]);
+                refreshPreview();
+            });
+            background.enabled.setOnCheckedChangeListener((v, checked) -> {
+                if (!checked) rpmGauge.setChecked(false);
+                refreshPreview();
+            });
             select.setOnClickListener(v -> sized(new AlertDialog.Builder(this,
                     android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle(R.string.android_output)
@@ -1191,7 +1206,10 @@ public final class MainActivity extends ScaledActivity {
         config.clockFont = clockFont.font;
         config.clockFontFile = clockFont.file;
         config.grid = grid.isChecked();
-        if (config.background.enabled) config.androidMask = androidMask;
+        if (config.background.enabled) {
+            config.rpmGauge = rpmGauge != null && rpmGauge.isChecked();
+            config.androidMask = config.rpmGauge ? SceneConfig.SIXTEEN : androidMask;
+        }
         config.fill = fill;
         config.alpha = alpha.getProgress();
         config.edgeShade = shadeEnabled.isChecked() ? edgeShade.getProgress() : 0;
@@ -1240,7 +1258,7 @@ public final class MainActivity extends ScaledActivity {
         try {
             previewConfig = readConfig();
             saveConfig(); // Корректный черновик (позиция после перетаскивания) не теряется.
-            previewStatus.setText(R.string.preview_hint);
+            previewStatus.setText(previewConfig.rpmGauge ? R.string.rpm_demo : R.string.preview_hint);
             previewStatus.setTextColor(Ui.TEXT_SECONDARY);
         } catch (IllegalArgumentException e) {
             valid = false;
@@ -1379,6 +1397,7 @@ public final class MainActivity extends ScaledActivity {
                 .putInt("clockFont", clockFont.font)
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
+                .putBoolean("rpmGauge", rpmGauge != null && rpmGauge.isChecked())
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
                 .putInt("cyberColor", cyberColor).putInt("cyberLength", cyberLength.getProgress())
                 .putBoolean("fogEnabled", fogEnabled.isChecked())
