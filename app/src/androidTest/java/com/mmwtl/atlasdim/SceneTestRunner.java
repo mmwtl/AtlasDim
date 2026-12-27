@@ -786,21 +786,30 @@ public final class SceneTestRunner extends Instrumentation {
             gauge.draw(canvas, 3500, style);
             speed.draw(canvas, 120, style);
             // Маркеры на половине шкалы зеркальны. Градиенты и частота рисок различаются.
-            int left = image.getPixel(594, 223);
-            int right = image.getPixel(1325, 223);
+            int left = image.getPixel(550, 223);
+            int right = image.getPixel(1369, 223);
             check(left == 0 && right == 0, "clear outside gauges");
-            int marker = style == ClusterGauge.VERTICAL ? 640 : 634;
-            check((image.getPixel(marker, 239) & 255) > 200 && (image.getPixel(1919 - marker, 239) & 255) > 200,
-                    "mirrored markers");
+            int marker = style == ClusterGauge.VERTICAL ? 610 : 634;
+            int markerY = style == ClusterGauge.VERTICAL ? 240 : 239;
+            check((image.getPixel(marker, markerY) & 255) > 200
+                    && (image.getPixel(1919 - marker, markerY) & 255) > 200, "mirrored markers");
             if (style == ClusterGauge.VERTICAL) {
-                // Внешний край строго вертикален, расширение идёт к центру, тёмной подложки нет.
-                check(image.getPixel(605, 100) == 0 && image.getPixel(1919 - 605, 100) == 0, "no backing");
-                check(image.getPixel(610, 395) != 0 && image.getPixel(610, 85) != 0
-                        && image.getPixel(640, 85) != 0, "vertical outer edge widening inward");
+                // Внешний край строго вертикален, расширение идёт к центру (8…60 px), подложки нет.
+                check(image.getPixel(578, 100) == 0 && image.getPixel(1919 - 578, 100) == 0, "no backing");
+                check(image.getPixel(586, 395) != 0 && image.getPixel(586, 87) != 0
+                        && image.getPixel(618, 386) == 0 && image.getPixel(640, 87) != 0,
+                        "vertical outer edge widening inward");
             }
             check(image.getPixel(960, 90) == 0 && image.getPixel(1168, 96) == 0, "stock speed clear");
             check(canvas.getSaveCount() == 1, "gauge transforms restored");
         }
+        // Peak-hold держит пик оборотов и плавно гаснет после паузы.
+        ClusterGauge peakTest = new ClusterGauge(false);
+        peakTest.advance(6000, 0);
+        peakTest.advance(3000, 100);
+        check(peakTest.animating(), "peak hold active after RPM drop");
+        for (long t = 200; t <= 2500; t += 100) peakTest.advance(3000, t);
+        check(!peakTest.animating(), "peak hold settles");
         pass("RPM and speed configuration, samples, timeout, smoothing and mirrored gauges");
     }
 

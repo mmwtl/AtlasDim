@@ -52,6 +52,7 @@ final class ClusterOverlay extends View {
     private ClusterOverlay(Context context) {
         super(context);
         Backgrounds.init(context);
+        ClusterFont.init(context);
         manager = context.getSystemService(WindowManager.class);
     }
 
@@ -111,7 +112,7 @@ final class ClusterOverlay extends View {
             float shownSpeed = speedometer.advance(speed, now);
             tachometer.draw(canvas, shownRpm, config.gaugeStyle);
             speedometer.draw(canvas, shownSpeed, config.gaugeStyle);
-            animate |= shownRpm != rpm || shownSpeed != speed;
+            animate |= shownRpm != rpm || shownSpeed != speed || tachometer.animating();
         }
         if (animate) postInvalidateOnAnimation();
         else if (config.rpmGauge) postInvalidateDelayed(50);

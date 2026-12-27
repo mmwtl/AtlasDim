@@ -210,9 +210,12 @@ final class ScenePreview extends View {
         }
         SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.previewText(config, layer), 0, 0);
         if (layer.background && config.rpmGauge) {
-            double phase = getDrawingTime() % 6000 * Math.PI / 3000;
-            tachometer.draw(canvas, (float) (3700 - 2900 * Math.cos(phase)), config.gaugeStyle);
-            speedometer.draw(canvas, (float) (90 - 90 * Math.cos(phase)), config.gaugeStyle);
+            long now = getDrawingTime();
+            double phase = now % 6000 * Math.PI / 3000;
+            float demoRpm = tachometer.advance((float) (3700 - 2900 * Math.cos(phase)), now);
+            float demoSpeed = speedometer.advance((float) (90 - 90 * Math.cos(phase)), now);
+            tachometer.draw(canvas, demoRpm, config.gaugeStyle);
+            speedometer.draw(canvas, demoSpeed, config.gaugeStyle);
         }
     }
 
