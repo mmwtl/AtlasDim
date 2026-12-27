@@ -115,7 +115,7 @@ public final class MainActivity extends ScaledActivity {
     private Switch grid;
     private int androidMask;
     private Switch rpmGauge;
-    private Switch taperedGauges;
+    private int gaugeStyle;
     private SeekBar alpha;
     private Switch shadeEnabled;
     private SeekBar edgeShade;
@@ -512,14 +512,28 @@ public final class MainActivity extends ScaledActivity {
             Button select = Ui.button(this, R.string.android_output);
             rpmGauge = toggle(output, R.string.rpm_gauge, background.enabled.isChecked()
                     && prefs.getBoolean("rpmGauge", false));
-            taperedGauges = toggle(output, R.string.tapered_gauges, prefs.getBoolean("taperedGauges", false));
-            taperedGauges.setEnabled(rpmGauge.isChecked());
+            String[] styles = getResources().getStringArray(R.array.gauge_styles);
+            gaugeStyle = prefs.getInt("gaugeStyle", ClusterGauge.ARC);
+            if (gaugeStyle < 0 || gaugeStyle >= styles.length) gaugeStyle = ClusterGauge.ARC;
+            Button style = Ui.button(this, R.string.gauge_style);
+            style.setText(styles[gaugeStyle]);
+            style.setEnabled(rpmGauge.isChecked());
+            style.setOnClickListener(v -> sized(new AlertDialog.Builder(this,
+                    android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(R.string.gauge_style)
+                    .setSingleChoiceItems(styles, gaugeStyle, (dialog, index) -> {
+                        gaugeStyle = index;
+                        style.setText(styles[index]);
+                        dialog.dismiss();
+                        refreshPreview();
+                    }).show()));
+            output.addView(style, margin(8));
             output.addView(hint(R.string.rpm_gauge_hint));
             select.setEnabled(!rpmGauge.isChecked());
             select.setText(modes[rpmGauge.isChecked() ? SceneConfig.SIXTEEN : androidMask]);
             rpmGauge.setOnCheckedChangeListener((v, checked) -> {
                 if (checked) background.enabled.setChecked(true);
-                taperedGauges.setEnabled(checked);
+                style.setEnabled(checked);
                 select.setEnabled(!checked);
                 select.setText(modes[checked ? SceneConfig.SIXTEEN : androidMask]);
                 refreshPreview();
@@ -1212,7 +1226,7 @@ public final class MainActivity extends ScaledActivity {
         config.grid = grid.isChecked();
         if (config.background.enabled) {
             config.rpmGauge = rpmGauge != null && rpmGauge.isChecked();
-            config.taperedGauges = config.rpmGauge && taperedGauges.isChecked();
+            config.gaugeStyle = gaugeStyle;
             config.androidMask = config.rpmGauge ? SceneConfig.SIXTEEN : androidMask;
         }
         config.fill = fill;
@@ -1403,7 +1417,7 @@ public final class MainActivity extends ScaledActivity {
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
                 .putBoolean("rpmGauge", rpmGauge != null && rpmGauge.isChecked())
-                .putBoolean("taperedGauges", taperedGauges != null && taperedGauges.isChecked())
+                .putInt("gaugeStyle", gaugeStyle)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
                 .putInt("cyberColor", cyberColor).putInt("cyberLength", cyberLength.getProgress())
                 .putBoolean("fogEnabled", fogEnabled.isChecked())

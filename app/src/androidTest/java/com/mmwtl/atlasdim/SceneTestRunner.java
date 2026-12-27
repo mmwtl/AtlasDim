@@ -740,12 +740,12 @@ public final class SceneTestRunner extends Instrumentation {
         check(!c.rpmGauge && !SceneConfig.fromJson("{}").rpmGauge, "gauge opt-in");
         c.background.enabled = true;
         c.rpmGauge = true;
-        c.taperedGauges = true;
+        c.gaugeStyle = ClusterGauge.VERTICAL;
         invalid(c, "gauge requires Android");
         c.androidMask = SceneConfig.SIXTEEN;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
         copy.validate();
-        check(copy.rpmGauge && copy.taperedGauges, "gauges saved");
+        check(copy.rpmGauge && copy.gaugeStyle == ClusterGauge.VERTICAL, "gauges saved");
         c.background.w--;
         invalid(c, "clipped gauge");
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
@@ -769,9 +769,9 @@ public final class SceneTestRunner extends Instrumentation {
         check(gauge.advance(-1, 50) < 0 && gauge.advance(0, 66) == 0, "RPM lost and recovered");
         Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
-        gauge.draw(canvas, -1, false);
+        gauge.draw(canvas, -1, ClusterGauge.ARC);
         int missing = image.getPixel(600, 400);
-        gauge.draw(canvas, 0, false);
+        gauge.draw(canvas, 0, ClusterGauge.ARC);
         check(image.getPixel(600, 400) != missing, "zero marker distinct from missing data");
         CarSensors.put(CarSensors.SPEED_IPK, 25);
         long now = android.os.SystemClock.elapsedRealtime();
@@ -781,15 +781,16 @@ public final class SceneTestRunner extends Instrumentation {
         CarSensors.put(CarSensors.SPEED_IPK, 0);
         check(CarSensors.speedKmh(now) == 0, "stationary");
         ClusterGauge speed = new ClusterGauge(true);
-        for (boolean tapered : new boolean[] {false, true}) {
+        for (int style = ClusterGauge.ARC; style <= ClusterGauge.VERTICAL; style++) {
             image.eraseColor(0);
-            gauge.draw(canvas, 3500, tapered);
-            speed.draw(canvas, 120, tapered);
+            gauge.draw(canvas, 3500, style);
+            speed.draw(canvas, 120, style);
             // Маркеры на половине шкалы зеркальны. Градиенты и частота рисок различаются.
             int left = image.getPixel(594, 223);
             int right = image.getPixel(1325, 223);
             check(left == 0 && right == 0, "clear outside gauges");
-            check((image.getPixel(634, 239) & 255) > 200 && (image.getPixel(1285, 239) & 255) > 200,
+            int marker = style == ClusterGauge.VERTICAL ? 640 : 634;
+            check((image.getPixel(marker, 239) & 255) > 200 && (image.getPixel(1919 - marker, 239) & 255) > 200,
                     "mirrored markers");
             check(image.getPixel(960, 90) == 0 && image.getPixel(1168, 96) == 0, "stock speed clear");
             check(canvas.getSaveCount() == 1, "gauge transforms restored");

@@ -1,6 +1,7 @@
 package com.mmwtl.atlasdim;
 
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -8,14 +9,18 @@ import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 
-/** Зеркальные дуги между карточками и дорогой штатной приборки Atlas 1920×532. */
+/** Зеркальные шкалы между карточками и дорогой штатной приборки Atlas 1920×532. */
 final class ClusterGauge {
+    static final int ARC = 0, TAPERED = 1, VERTICAL = 2;
+    private static final int HEIGHT = 320;
     private static final float SWEEP = 47.5f;
     private static final String[] RPM = {"0", "1", "2", "3", "4", "5", "6", "7"};
     private static final String[] SPEED = {"0", "30", "60", "90", "120", "150", "180", "210", "240"};
     private final boolean speed;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final SweepGradient band;
+    private final LinearGradient verticalBand;
+    private final Path verticalTrack = new Path();
     private final RadialGradient glow = new RadialGradient(-400, 0, 42,
             0xb0bfffff, 0x00a0eaff, Shader.TileMode.CLAMP);
     private final Path needle = new Path();
@@ -31,6 +36,20 @@ final class ClusterGauge {
                 : new SweepGradient(0, 0,
                 new int[] {0xff377aff, 0xff20dcff, 0xff92faff, 0xffffb14d, 0xffff394e},
                 new float[] {0.5f, 0.552f, 0.598f, 0.61f, 0.615f});
+        verticalBand = new LinearGradient(0, 0, 0, -HEIGHT,
+                speed ? new int[] {0xff377aff, 0xff20dcff, 0xff92faff}
+                        : new int[] {0xff377aff, 0xff20dcff, 0xff92faff, 0xffffb14d, 0xffff394e},
+                speed ? null : new float[] {0, 0.4f, 0.74f, 0.83f, 0.87f}, Shader.TileMode.CLAMP);
+        verticalTrack.moveTo(-390, 0);
+        verticalTrack.lineTo(-399, 0);
+        verticalTrack.lineTo(-424, -HEIGHT);
+        verticalTrack.lineTo(-390, -HEIGHT);
+        verticalTrack.close();
+        verticalTrack.moveTo(-403, 0);
+        verticalTrack.lineTo(-406, 0);
+        verticalTrack.lineTo(-431, -HEIGHT);
+        verticalTrack.lineTo(-428, -HEIGHT);
+        verticalTrack.close();
         paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         paint.setTextAlign(Paint.Align.CENTER);
         needle.moveTo(-424, -4);
@@ -77,23 +96,46 @@ final class ClusterGauge {
         return shown;
     }
 
-    void draw(Canvas canvas, float value, boolean tapered) {
+    void draw(Canvas canvas, float value, int style) {
+        boolean vertical = style == VERTICAL;
+        boolean tapered = vertical || style == TAPERED;
         float level = Math.min(1, value / (speed ? 240 : 7000));
         canvas.save();
-        canvas.translate(speed ? 920 : 1000, 400);
+        canvas.translate(960 + (speed ? -1 : 1) * (vertical ? 80 : 40), 400);
         if (speed) canvas.scale(-1, 1);
-        paint.setStyle(Paint.Style.STROKE);
-        arc(canvas, 375, -0.043f, 1.067f, 111, 0xb803101c);
         canvas.save();
-        canvas.clipPath(tapered ? taperedBand : straightBand);
-        int width = 64;
-        arc(canvas, 400, 0, 1, width, 0xe225394c);
-        if (!speed) arc(canvas, 400, 6f / 7, 1f / 7, width, 0xff632131);
-        if (!speed) arc(canvas, 427, 6f / 7, 1f / 7, tapered ? 7 : 24, 0xffff4153);
-        if (level > 0) {
-            paint.setShader(band);
-            arc(canvas, 400, 0, level, width, 0xffffffff);
-            paint.setShader(null);
+        if (vertical) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xb803101c);
+            canvas.drawRoundRect(-439, -HEIGHT - 15, -314, 15, 9, 9, paint);
+            canvas.clipPath(verticalTrack);
+            paint.setColor(0xe225394c);
+            canvas.drawRect(-432, -HEIGHT, -390, 0, paint);
+            if (!speed) {
+                paint.setColor(0xff632131);
+                canvas.drawRect(-432, -HEIGHT, -390, -HEIGHT * 6f / 7, paint);
+                paint.setColor(0xffff4153);
+                canvas.drawRect(-432, -HEIGHT, -425, -HEIGHT * 6f / 7, paint);
+            }
+            if (level > 0) {
+                paint.setShader(verticalBand);
+                canvas.drawRect(-432, -HEIGHT * level, -390, 0, paint);
+                paint.setShader(null);
+            }
+            paint.setStyle(Paint.Style.STROKE);
+        } else {
+            paint.setStyle(Paint.Style.STROKE);
+            arc(canvas, 375, -0.043f, 1.067f, 111, 0xb803101c);
+            canvas.clipPath(tapered ? taperedBand : straightBand);
+            int width = 64;
+            arc(canvas, 400, 0, 1, width, 0xe225394c);
+            if (!speed) arc(canvas, 400, 6f / 7, 1f / 7, width, 0xff632131);
+            if (!speed) arc(canvas, 427, 6f / 7, 1f / 7, tapered ? 7 : 24, 0xffff4153);
+            if (level > 0) {
+                paint.setShader(band);
+                arc(canvas, 400, 0, level, width, 0xffffffff);
+                paint.setShader(null);
+            }
         }
         String[] labels = speed ? SPEED : RPM;
         int perLabel = speed ? 6 : 10;
@@ -101,7 +143,8 @@ final class ClusterGauge {
         paint.setColor(0x99030f1b);
         paint.setStrokeWidth(1.5f);
         for (int i = 1; i < ticks; i++) {
-            canvas.rotate(SWEEP / ticks);
+            if (vertical) canvas.translate(0, -HEIGHT / (float) ticks);
+            else canvas.rotate(SWEEP / ticks);
             canvas.drawLine(tapered ? -399 - 25f * i / ticks : -411, 0, -389, 0, paint);
         }
         canvas.restore();
@@ -115,7 +158,7 @@ final class ClusterGauge {
             if (major) {
                 canvas.save();
                 canvas.translate(speed ? -338 : -346, 0);
-                canvas.rotate(-i * SWEEP / ticks);
+                if (!vertical) canvas.rotate(-i * SWEEP / ticks);
                 if (speed) canvas.scale(-1, 1);
                 paint.setStyle(Paint.Style.FILL);
                 paint.setTextSize(speed ? 21 : 25);
@@ -124,7 +167,8 @@ final class ClusterGauge {
                 paint.setStyle(Paint.Style.STROKE);
                 canvas.restore();
             }
-            canvas.rotate(SWEEP / ticks);
+            if (vertical) canvas.translate(0, -HEIGHT / (float) ticks);
+            else canvas.rotate(SWEEP / ticks);
         }
         canvas.restore();
         paint.setStyle(Paint.Style.FILL);
@@ -138,7 +182,8 @@ final class ClusterGauge {
         canvas.drawText(speed ? "км/ч" : "×1000 RPM", 0, 0, paint);
         canvas.restore();
         if (level >= 0) {
-            canvas.rotate(level * SWEEP);
+            if (vertical) canvas.translate(0, -level * HEIGHT);
+            else canvas.rotate(level * SWEEP);
             paint.setShader(glow);
             canvas.drawCircle(-400, 0, 42, paint);
             paint.setShader(null);

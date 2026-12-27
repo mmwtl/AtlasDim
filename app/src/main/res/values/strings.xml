@@ -188,7 +188,12 @@
     <string name="background_grid">Тестовая сетка 100 px</string>
     <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев на дисплее 2, z=4. Для информации выберите z от 5.</string>
     <string name="rpm_gauge">Шкалы оборотов и скорости · Atlas G636</string>
-    <string name="tapered_gauges">Расширять шкалы кверху</string>
+    <string name="gauge_style">Форма шкал</string>
+    <string-array name="gauge_styles">
+        <item>1. Равномерные дуги</item>
+        <item>2. Дуги с расширением кверху</item>
+        <item>3. Вертикальные с расширением кверху</item>
+    </string-array>
     <string name="rpm_gauge_hint">Нужен фон на весь экран. Шкалы включают прямой вывод Android в режиме 8. В редакторе показан пример разгона. Обороты приходят с QNX, скорость — от датчика приборки. Без данных соответствующий маркер гаснет.</string>
     <string name="rpm_demo">Демонстрация шкал · штатные цифры на снимке не меняются</string>
     <string name="android_output">Вывод фона</string>
