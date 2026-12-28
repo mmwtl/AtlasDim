@@ -73,7 +73,8 @@ final class GaugeFrame {
     // Только полный кадр задаёт области для последующих изменений строк.
     private void strip(Rect rect, GaugeLayout layout, boolean speed) {
         int x = layout.center(speed), y = layout.y;
-        int w = 150 * layout.percent / 100, h = 192 * layout.percent / 100;
+        int w = 150 * layout.percent / 100;
+        int h = (layout.horizontal ? 68 : 192) * layout.percent / 100;
         rect.set(Math.max(0, x - w), Math.max(0, y - h),
                 Math.min(SceneConfig.WIDTH, x + w), Math.min(SceneConfig.HEIGHT, y + h));
         rows.put(rect.left).put(rect.top).put(rect.width()).put(rect.height());

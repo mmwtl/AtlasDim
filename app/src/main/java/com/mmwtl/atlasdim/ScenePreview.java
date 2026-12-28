@@ -337,16 +337,17 @@ final class ScenePreview extends View {
             float dx = x - downX, dy = y - downY;
             if (resizing) {
                 // Проекция жеста на диагональ. Пропорции шкалы сохраняются.
-                int delta = Math.round((dx * .6f + dy * .8f) / (4.4f * g.density));
+                float w = g.widthStep(), h = g.heightStep();
+                int delta = Math.round((dx * w + dy * h) / (2 * (w * w + h * h)));
                 delta = Math.max(50, Math.min(150, start[2] + delta)) - start[2];
-                int shift = Math.round(1.32f * g.density * delta);
+                int shift = Math.round(w * delta);
                 g.set(start[0] + (speedSelected ? -shift : shift),
-                        start[1] + Math.round(1.76f * g.density * delta), start[2] + delta);
+                        start[1] + Math.round(h * delta), start[2] + delta);
             } else {
                 g.set(start[0] + Math.round(speedSelected ? -dx : dx), start[1] + Math.round(dy), start[2]);
             }
         }
-        if (linkedGauges) (speedSelected ? config.rpmLayout : config.speedLayout).copyFrom(g);
+        if (linkedGauges) (speedSelected ? config.rpmLayout : config.speedLayout).set(g.x, g.y, g.percent);
         if (done) {
             draggingGauge = false;
             getParent().requestDisallowInterceptTouchEvent(false);

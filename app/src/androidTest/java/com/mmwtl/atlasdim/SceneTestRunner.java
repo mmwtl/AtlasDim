@@ -913,6 +913,9 @@ public final class SceneTestRunner extends Instrumentation {
             overlay.gaugeStyle = ClusterGauge.MATRIX;
             overlay.gaugeTheme = ClusterGauge.THEME_COBALT;
             overlay.prepareBackground();
+            overlay.rpmLayout.horizontal = true;
+            overlay.rpmLayout.hideMarks = true;
+            overlay.speedLayout.flipped = true;
             overlay.rpmLayout.set(420, 200, 75);
             overlay.speedLayout.set(740, 266, 150);
             SceneConfig saved = SceneConfig.fromJson(new SceneConfig(overlay).toJson());
@@ -975,6 +978,41 @@ public final class SceneTestRunner extends Instrumentation {
                 check(scale.position(i, true) > scale.position(i - 1, true), "increasing scale");
             }
         }
+        SceneConfig turned = new SceneConfig(copy);
+        turned.urbanScale = false;
+        turned.gaugeTheme = ClusterGauge.THEME_BLUE;
+        turned.rpmLayout.horizontal = turned.speedLayout.horizontal = true;
+        turned.speedLayout.flipped = true;
+        turned.rpmLayout.reset(false);
+        turned.speedLayout.reset(true);
+        turned.effectsOnly = true;
+        turned.androidMask = SceneConfig.LOCAL_GAUGES;
+        byte[] bounds = Gcp.backgroundBounds(turned);
+        check(bounds.length == 52 && intAt(bounds, 32) == 1 && intAt(bounds, 48) == 3, "mask orientations");
+        for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
+            turned.gaugeStyle = style;
+            image.eraseColor(0);
+            gauge.draw(canvas, 3500, turned);
+            speed.draw(canvas, 120, turned);
+            int offset = switch (style) {
+                case ClusterGauge.CHRONO -> 31;
+                case ClusterGauge.CHEVRON -> 6;
+                case ClusterGauge.MATRIX -> 20;
+                case ClusterGauge.VERTICAL -> 23;
+                default -> 17;
+            };
+            check((image.getPixel(696, 382 - offset) & 255) > 160
+                    && (image.getPixel(1395, 45 + offset) & 255) > 160
+                    && canvas.getSaveCount() == 1, "horizontal midpoint and reverse bend " + style);
+        }
+        turned.rpmLayout.horizontal = false;
+        turned.rpmLayout.flipped = true;
+        turned.rpmLayout.reset(false);
+        turned.gaugeStyle = ClusterGauge.VERTICAL;
+        image.eraseColor(0);
+        gauge.draw(canvas, 3500, turned);
+        check((image.getPixel(741, 240) & 255) > 180 && image.getPixel(610, 240) == 0,
+                "reflected vertical marker");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             copy.gaugeStyle = style;
             image.eraseColor(0);
@@ -1131,6 +1169,13 @@ public final class SceneTestRunner extends Instrumentation {
                 && intAt(packet.data(), start + 16) == 955 && intAt(packet.data(), start + 20) == 0
                 && intAt(packet.data(), start + 24) == 450 && intAt(packet.data(), start + 28) == 532,
                 "Cityray variable strip bounds");
+        SceneConfig mixed = new SceneConfig(c);
+        mixed.speedLayout.horizontal = true;
+        mixed.speedLayout.flipped = true;
+        mixed.speedLayout.set(740, 100, 150);
+        packet.render(mixed, 2100, 60, 60, true, 4, -1);
+        check(intAt(packet.data(), start + 24) == 450 && intAt(packet.data(), start + 28) == 202,
+                "Cityray horizontal strip at maximum scale");
         try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
             SceneSession session = new SceneSession(getTargetContext(), c, s -> { });
             session.start();
@@ -1209,7 +1254,7 @@ public final class SceneTestRunner extends Instrumentation {
                 gauges.speedLayout.set(700, 290, 90);
                 check(!session.update(gauges), "moving speedometer needs new local masks");
                 byte[] request = Gcp.backgroundBounds(gauges);
-                check(intAt(request, 32) == 700 && intAt(request, 36) == 290 && intAt(request, 40) == 90,
+                check(intAt(request, 36) == 700 && intAt(request, 40) == 290 && intAt(request, 44) == 90,
                         "Atlas mask placement");
                 gauges.effectsOnly = false;
                 gauges.androidMask = SceneConfig.SIXTEEN;
@@ -1624,7 +1669,7 @@ public final class SceneTestRunner extends Instrumentation {
                         check(Gcp.crc(body, 0, body.length) == intAt(head, 16), "wire CRC");
                         int reply;
                         if (header.type == Gcp.T_DIRECT) {
-                            int length = intAt(body, 16) >= SceneConfig.LOCAL_GAUGES ? 44 : 20;
+                            int length = intAt(body, 16) >= SceneConfig.LOCAL_GAUGES ? 52 : 20;
                             check(body.length == length && intAt(body, 0) == 0 && intAt(body, 4) == 0
                                     && intAt(body, 8) == 1920 && intAt(body, 12) == 532, "mask bounds");
                             mask = intAt(body, 16);

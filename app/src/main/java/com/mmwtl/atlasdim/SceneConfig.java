@@ -746,7 +746,11 @@ final class SceneConfig {
                     .put("androidMask", androidMask).put("rpmGauge", rpmGauge)
                     .put("urbanScale", urbanScale)
                     .put("gaugeTrail", gaugeTrail).put("gaugeWelcome", gaugeWelcome)
+                    .put("rpmHideMarks", rpmLayout.hideMarks)
+                    .put("rpmHorizontal", rpmLayout.horizontal).put("rpmFlipped", rpmLayout.flipped)
                     .put("rpmX", rpmLayout.x).put("rpmY", rpmLayout.y).put("rpmSize", rpmLayout.percent)
+                    .put("speedHideMarks", speedLayout.hideMarks)
+                    .put("speedHorizontal", speedLayout.horizontal).put("speedFlipped", speedLayout.flipped)
                     .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
@@ -804,8 +808,14 @@ final class SceneConfig {
         config.effectsOnly = json.optBoolean("effectsOnly", false);
         config.androidMask = json.optInt("androidMask", 0);
         config.rpmGauge = json.optBoolean("rpmGauge", false);
+        config.rpmLayout.horizontal = json.optBoolean("rpmHorizontal");
+        config.rpmLayout.hideMarks = json.optBoolean("rpmHideMarks");
+        config.rpmLayout.flipped = json.optBoolean("rpmFlipped");
         config.rpmLayout.set(json.optInt("rpmX", config.rpmLayout.homeX),
                 json.optInt("rpmY", config.rpmLayout.homeY), json.optInt("rpmSize", 100));
+        config.speedLayout.horizontal = json.optBoolean("speedHorizontal");
+        config.speedLayout.hideMarks = json.optBoolean("speedHideMarks");
+        config.speedLayout.flipped = json.optBoolean("speedFlipped");
         config.speedLayout.set(json.optInt("speedX", config.speedLayout.homeX),
                 json.optInt("speedY", config.speedLayout.homeY), json.optInt("speedSize", 100));
         config.gaugeTrail = json.optBoolean("gaugeTrail", false);

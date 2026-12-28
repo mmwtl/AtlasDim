@@ -201,7 +201,10 @@
     <string name="gauge_replay">Посмотреть</string>
     <string name="gauge_welcome_hint">На стоянке свет пройдёт по обеим шкалам и вернётся. Маркеры продолжат показывать обороты и скорость.</string>
     <string name="gauge_position">Положение и размер</string>
-    <string name="gauge_link">Связать шкалы</string>
+    <string name="gauge_link">Связать положение и размер при одинаковой ориентации</string>
+    <string name="gauge_landscape">Горизонтально</string>
+    <string name="gauge_marks">Цифры и риски</string>
+    <string name="gauge_flip">Отразить изгиб и подписи</string>
     <string name="gauge_drag">Перетащите шкалу в предпросмотре. Для изменения размера потяните за круг в углу рамки.</string>
     <string name="gauge_left">Обороты</string>
     <string name="gauge_right">Скорость</string>
@@ -219,7 +222,7 @@
     <string-array name="gauge_styles">
         <item>Дуги</item>
         <item>Расширенные дуги</item>
-        <item>Вертикальные</item>
+        <item>Прямые</item>
         <item>Хронограф</item>
         <item>Шевроны</item>
         <item>Матрица</item>

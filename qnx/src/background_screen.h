@@ -86,20 +86,30 @@ static int select_display(void) {
 /* Static coverage of ClusterGauge on G636. Keep the centre and the cards untouched.
  * The 16 SOURCE_OVER passes amplify small alpha values, so soften the edge quadratically. */
 enum { LOCAL_FIRST = 9, LOCAL_LAST = 14, SCALE = 4 };
-typedef struct { int32_t x, y, percent; } GaugePlacement;
+typedef struct { int32_t x, y, percent, orientation; } GaugePlacement;
 static GaugePlacement placements[2];
 static Bounds gauge_area;
 static float smaller(float a, float b) { return a < b ? a : b; }
 static int gauge_alpha(int style, float x, float y, int alpha) {
     x = gauge_area.x + SCALE*x + SCALE/2;
     y = gauge_area.y + SCALE*y + SCALE/2;
-    GaugePlacement p = placements[x > MAX_W/2];
-    if (x > MAX_W/2) x = MAX_W-x;
-    // Inverse of GaugeLayout.transform(), including the mirrored speedometer.
-    x = 676 + (x-p.x)*100/p.percent;
-    y = 254 + (y-p.y)*100/p.percent;
+    int speed = x > MAX_W/2;
+    GaugePlacement p = placements[speed];
+    float u = (x - (speed ? MAX_W-p.x : p.x))*100/p.percent;
+    float v = (y-p.y)*100/p.percent;
+    int column = style == 2 || style == 4 || style == 5;
+    // Invert GaugeLayout.transform and ClusterGauge's chord rotation (23.75 degrees).
+    if (p.orientation & 1) {
+        float a = (p.orientation & 2 ? -v : v)/.60f - 371;
+        float b = -u/.9f;
+        x = column ? 1016+a : 1000 + .91531148f*a - .40274669f*b;
+        y = column ? 240+b : 400 + .40274669f*a + .91531148f*b;
+    } else {
+        x = 676 + (speed ? -u : u) * (p.orientation & 2 ? -1 : 1);
+        y = 254 + v;
+    }
     float edge = smaller(442-y, y-54);
-    if (style == 2 || style == 4 || style == 5) {
+    if (column) {
         float t = smaller(1, (400-y)/320.f);
         float shift = style == 4 ? 44*t : 0;
         float right = style == 2 ? 675+52*t : 710+shift;
@@ -153,10 +163,10 @@ static int open_masks(int mode, const GaugePlacement *places) {
         gauge_area = (Bounds){548, 48, 824, 400};
         for (int i = 0; i < 2; ++i) {
             GaugePlacement p = places[i];
-            if (p.percent < 50 || p.percent > 150 || p.x < 0 || p.x > MAX_W/2 ||
+            if ((p.orientation & ~3) || p.percent < 50 || p.percent > 150 || p.x < 0 || p.x > MAX_W/2 ||
                     p.y < 0 || p.y > MAX_H) return 0;
             placements[i] = p;
-            if (p.x != 676 || p.y != 254 || p.percent != 100) gauge_area = box;
+            if (p.x != 676 || p.y != 254 || p.percent != 100 || p.orientation) gauge_area = box;
         }
         // No opaque backing. The stock wallpaper remains outside the two gauge contours.
         Bounds buffer = {0, 0, gauge_area.w/SCALE, gauge_area.h/SCALE};

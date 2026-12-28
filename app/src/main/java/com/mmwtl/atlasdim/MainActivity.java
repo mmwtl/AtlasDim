@@ -658,42 +658,73 @@ public final class MainActivity extends ScaledActivity {
     private final class GaugeEditor {
         final GaugeLayout rpm = new GaugeLayout(Vehicle.cityray(Vehicle.current()));
         final GaugeLayout speed = new GaugeLayout(Vehicle.cityray(Vehicle.current()));
-        final Switch linked;
+        final Switch linked, landscape, flip, marks;
+        boolean syncing;
         final TextView left, right;
-        final LinearLayout sides;
         final SeekBar size, horizontal, vertical;
         private TextView horizontalLabel;
         final TextView[] values = new TextView[3];
         boolean speedSelected;
 
         GaugeEditor(LinearLayout parent, SharedPreferences prefs) {
+            rpm.horizontal = prefs.getBoolean("rpmHorizontal", false);
+            rpm.hideMarks = prefs.getBoolean("rpmHideMarks", false);
+            rpm.flipped = prefs.getBoolean("rpmFlipped", false);
             rpm.set(prefs.getInt("rpmX", rpm.homeX), prefs.getInt("rpmY", rpm.homeY), prefs.getInt("rpmSize", 100));
+            speed.horizontal = prefs.getBoolean("speedHorizontal", false);
+            speed.hideMarks = prefs.getBoolean("speedHideMarks", false);
+            speed.flipped = prefs.getBoolean("speedFlipped", false);
             speed.set(prefs.getInt("speedX", speed.homeX), prefs.getInt("speedY", speed.homeY),
                     prefs.getInt("speedSize", 100));
             parent.addView(label(R.string.gauge_position));
-            linked = toggle(parent, R.string.gauge_link, prefs.getBoolean("gaugeLinked", true));
+            linked = toggle(parent, R.string.gauge_link,
+                    rpm.horizontal == speed.horizontal && prefs.getBoolean("gaugeLinked", true));
             parent.addView(hint(R.string.gauge_drag));
-            sides = new LinearLayout(MainActivity.this);
+            LinearLayout sides = new LinearLayout(MainActivity.this);
             parent.addView(sides, margin(8));
             left = Ui.segment(MainActivity.this, R.string.gauge_left);
             right = Ui.segment(MainActivity.this, R.string.gauge_right);
             Ui.addSegment(sides, left);
             Ui.addSegment(sides, right);
+            landscape = toggle(parent, R.string.gauge_landscape, false);
+            flip = toggle(parent, R.string.gauge_flip, false);
+            marks = toggle(parent, R.string.gauge_marks, true);
+            marks.setOnCheckedChangeListener((v, checked) -> {
+                if (syncing) return;
+                current().hideMarks = !checked;
+                refreshPreview();
+            });
+            landscape.setOnCheckedChangeListener((v, checked) -> {
+                if (syncing) return;
+                GaugeLayout g = current();
+                int percent = g.percent;
+                g.horizontal = checked;
+                g.reset(speedSelected);
+                g.set(g.x, g.y, percent);
+                if (linked.isChecked()) linked.setChecked(false);
+                else change(speedSelected, g, true);
+            });
+            flip.setOnCheckedChangeListener((v, checked) -> {
+                if (syncing) return;
+                current().flipped = checked;
+                refreshPreview();
+            });
             size = slider(parent, 0, R.string.gauge_size);
             horizontal = slider(parent, 1, R.string.gauge_horizontal);
             vertical = slider(parent, 2, R.string.gauge_vertical);
             Button reset = Ui.button(MainActivity.this, R.string.gauge_reset);
             parent.addView(reset, margin(6));
             reset.setOnClickListener(v -> {
-                rpm.reset();
-                speed.reset();
+                rpm.reset(false);
+                speed.reset(true);
+                if (linked.isChecked()) speed.set(rpm.x, rpm.y, rpm.percent);
                 sync();
                 refreshPreview();
             });
             left.setOnClickListener(v -> select(false));
             right.setOnClickListener(v -> select(true));
             linked.setOnCheckedChangeListener((v, checked) -> change(speedSelected, current(), true));
-            if (linked.isChecked()) speed.copyFrom(rpm);
+            if (linked.isChecked()) speed.set(rpm.x, rpm.y, rpm.percent);
             sync();
         }
 
@@ -738,14 +769,19 @@ public final class MainActivity extends ScaledActivity {
         void change(boolean isSpeed, GaugeLayout layout, boolean done) {
             speedSelected = isSpeed;
             current().copyFrom(layout);
-            if (linked.isChecked()) (isSpeed ? rpm : speed).copyFrom(layout);
+            if (linked.isChecked()) (isSpeed ? rpm : speed).set(layout.x, layout.y, layout.percent);
             sync();
             if (done) refreshPreview();
         }
 
         private void sync() {
             boolean pair = linked.isChecked();
-            sides.setVisibility(pair ? View.GONE : View.VISIBLE);
+            linked.setEnabled(rpm.horizontal == speed.horizontal);
+            syncing = true;
+            landscape.setChecked(current().horizontal);
+            flip.setChecked(current().flipped);
+            marks.setChecked(!current().hideMarks);
+            syncing = false;
             Ui.setSegmentSelected(MainActivity.this, left, !speedSelected);
             Ui.setSegmentSelected(MainActivity.this, right, speedSelected);
             preview.gaugeSelection(pair, speedSelected);
@@ -774,7 +810,11 @@ public final class MainActivity extends ScaledActivity {
 
         void save(SharedPreferences.Editor edit) {
             edit.putBoolean("gaugeLinked", linked.isChecked())
+                    .putBoolean("rpmHideMarks", rpm.hideMarks)
+                    .putBoolean("rpmHorizontal", rpm.horizontal).putBoolean("rpmFlipped", rpm.flipped)
                     .putInt("rpmX", rpm.x).putInt("rpmY", rpm.y).putInt("rpmSize", rpm.percent)
+                    .putBoolean("speedHideMarks", speed.hideMarks)
+                    .putBoolean("speedHorizontal", speed.horizontal).putBoolean("speedFlipped", speed.flipped)
                     .putInt("speedX", speed.x).putInt("speedY", speed.y).putInt("speedSize", speed.percent);
         }
     }

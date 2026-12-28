@@ -339,14 +339,15 @@ final class ClusterGauge {
 
     void draw(Canvas canvas, float value, SceneConfig config, float sweep) {
         canvas.save();
-        (speed ? config.speedLayout : config.rpmLayout).transform(canvas, speed);
+        GaugeLayout layout = speed ? config.speedLayout : config.rpmLayout;
+        layout.transform(canvas, speed);
         draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle),
-                config.urbanScale, config.gaugeTrail, sweep);
+                config.urbanScale, config.gaugeTrail, sweep, layout);
         canvas.restore();
     }
 
     void draw(Canvas canvas, float value, int style, int theme) {
-        draw(canvas, value, style, theme, false, false, false, -1);
+        draw(canvas, value, style, theme, false, false, false, -1, null);
     }
 
     // Одинаковое преобразование для показания, удержанного пика и всех рисок.
@@ -362,7 +363,9 @@ final class ClusterGauge {
     }
 
     private void draw(Canvas canvas, float value, int style, int theme, boolean city, boolean urban,
-            boolean showTrail, float sweep) {
+            boolean showTrail, float sweep, GaugeLayout layout) {
+        boolean horizontal = layout != null && layout.horizontal;
+        boolean flipped = layout != null && layout.flipped;
         Palette pal = palettes[theme >= 0 && theme < palettes.length ? theme : THEME_BLUE];
         boolean day = theme == THEME_COBALT || theme == THEME_CARMINE;
         boolean chrono = style == CHRONO;
@@ -379,14 +382,20 @@ final class ClusterGauge {
         if (digits == null) digits = fallbackTypeface;
 
         canvas.save();
-        if (city) {
-            // Отступ от верхних индикаторов, штатных полос и значка дистанции слева.
-            canvas.translate(speed ? 1382 : 538, 416);
-            canvas.scale(0.9f, 0.9f);
-            canvas.translate(speed ? -1320 : -600, -400);
+        if (horizontal) {
+            // Центрируем хорду дуги или прямую колонку. Обе шкалы растут вправо.
+            canvas.translate(371, vertical ? HEIGHT / 2f : 0);
+            if (!vertical) canvas.rotate(-SWEEP / 2);
+        } else {
+            if (city) {
+                // Отступ от верхних индикаторов, штатных полос и значка дистанции слева.
+                canvas.translate(speed ? 1382 : 538, 416);
+                canvas.scale(0.9f, 0.9f);
+                canvas.translate(speed ? -1320 : -600, -400);
+            }
+            canvas.translate(960 + (speed ? -1 : 1) * (vertical ? 56 : 40), 400);
+            if (speed) canvas.scale(-1, 1);
         }
-        canvas.translate(960 + (speed ? -1 : 1) * (vertical ? 56 : 40), 400);
-        if (speed) canvas.scale(-1, 1);
 
         // 1. Мягкая подсветка за активной кромкой шкалы.
         if (level > 0.02f) {
@@ -429,9 +438,10 @@ final class ClusterGauge {
         // 3. Чистые риски (основные + половинные) и реактивная подсветка цифр.
         String[] labels = speed ? (urban ? URBAN_SPEED : SPEED) : RPM;
         int divisions = chrono ? 5 : 2;
+        boolean marks = layout == null || !layout.hideMarks;
         int steps = (labels.length - 1) * divisions;
         paint.setTypeface(digits);
-        for (int i = 0; i <= steps; i++) {
+        for (int i = 0; marks && i <= steps; i++) {
             float tick = i / (float) divisions;
             float reading = !speed ? tick * 1000 : !urban ? tick * 30
                     : tick <= 4 ? tick * 20 : 80 + (tick - 4) * 40;
@@ -475,9 +485,13 @@ final class ClusterGauge {
                 canvas.save();
                 canvas.translate(innerEdge + (speed ? 42f : 34f), 0);
                 if (!vertical) canvas.rotate(-frac * SWEEP);
-                if (speed) canvas.scale(-1, 1);
+                if (horizontal) {
+                    if (!vertical) canvas.rotate(SWEEP / 2);
+                    canvas.rotate(-90);
+                    canvas.scale(1, (flipped ? -1 : 1) * GaugeLayout.HORIZONTAL_X / GaugeLayout.HORIZONTAL_Y);
+                } else if (speed != flipped) canvas.scale(-1, 1);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setTextSize((speed ? 20f : 24f) + proximity * 2.5f);
+                paint.setTextSize(horizontal ? (speed ? 15f : 18f) : (speed ? 20f : 24f) + proximity * 2.5f);
                 if (day) {
                     paint.setColor(red ? 0xffa50020 : proximity > 0.2f ? pal.accent
                             : passed ? pal.digitPassed : pal.digitIdle);
@@ -489,26 +503,28 @@ final class ClusterGauge {
                     if (red) paint.setColor(passed ? 0xffff6874 : 0xb8ff5463);
                     else paint.setColor(passed ? pal.digitPassed : pal.digitIdle);
                 }
-                drawLabel(canvas, labels[i / divisions], 7.5f, day);
+                drawLabel(canvas, labels[i / divisions], horizontal ? 5f : 7.5f, day);
                 canvas.restore();
             }
             canvas.restore();
         }
         paint.setStrokeCap(Paint.Cap.BUTT);
 
-        // 4. Компактная подпись единиц аккуратно под нулём.
-        paint.setTypeface(fallbackTypeface);
-        paint.setStyle(Paint.Style.FILL);
-        if (!day) paint.setShadowLayer(3, 0, 1, 0xd0000916);
-        paint.setTextSize(13f);
-        paint.setColor(pal.unit);
-        paint.setLetterSpacing(0.08f);
-        canvas.save();
-        canvas.translate(vertical ? columnRight(style, 0) + 26 : -368, 22);
-        if (speed) canvas.scale(-1, 1);
-        drawLabel(canvas, speed ? "KM/H" : "×1000 RPM", 0, day);
-        canvas.restore();
-        paint.setLetterSpacing(0f);
+        if (marks && !horizontal) {
+            // 4. Компактная подпись единиц аккуратно под нулём.
+            paint.setTypeface(fallbackTypeface);
+            paint.setStyle(Paint.Style.FILL);
+            if (!day) paint.setShadowLayer(3, 0, 1, 0xd0000916);
+            paint.setTextSize(13f);
+            paint.setColor(pal.unit);
+            paint.setLetterSpacing(0.08f);
+            canvas.save();
+            canvas.translate(vertical ? columnRight(style, 0) + 26 : -368, 22);
+            if (speed != flipped) canvas.scale(-1, 1);
+            drawLabel(canvas, speed ? "KM/H" : "×1000 RPM", 0, day);
+            canvas.restore();
+            paint.setLetterSpacing(0f);
+        }
         paint.clearShadowLayer();
 
         // 5. Лазерная кромка и вытянутый световой ореол на текущем уровне.

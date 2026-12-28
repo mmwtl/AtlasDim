@@ -912,7 +912,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/13\n";
+        const char version[] = "atlasdim-background/14\n";
         write(1, version, sizeof version - 1);
         return 0;
     }
