@@ -194,12 +194,18 @@ static int post_frame(Plane *plane, double seconds) {
 
 /* Wire IDs match SceneConfig. No OVERLAY usage or explicit hardware pipeline.
  * SOURCE is confined to the middle half, with the control visible around it. */
-static int open_masks(int mode, const GaugePlacement *places, unsigned layers, const uint8_t *bits) {
+static int open_masks(int mode, const GaugePlacement *places, int layers, const uint8_t *bits) {
     enum { SINGLE = 1, FOUR, TUNED, STRAIGHT, PREMULTIPLIED, SOURCE_CENTER, EIGHT, SIXTEEN };
     static const int tuned[] = {255, 120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24};
     if (mode >= LOCAL_FIRST && mode <= LOCAL_LAST) {
         if (display != 2 || (z != 0 && z != 3) || box.w != MAX_W || box.h != MAX_H) return 0;
-        if (layers >= MASK_PLANES || (!layers && bits)) return 0;
+        if (layers <= -MASK_PLANES || layers >= MASK_PLANES || (!layers && bits)) return 0;
+        int first = z + 1;
+        if (layers < 0) {
+            if (z != 3) return 0;
+            first = z + layers; // Cityray: last mask immediately below the stock window.
+            layers = -layers;
+        }
         contour = bits;
         gauge_area = z == 3 ? box : (Bounds){548, 48, 824, 400};
         for (int i = 0; i < 2; ++i) {
@@ -213,8 +219,8 @@ static int open_masks(int mode, const GaugePlacement *places, unsigned layers, c
         if (contour && !contour_bounds()) return 1;
         int divisor = contour ? 1 : SCALE;
         Bounds buffer = {0, 0, gauge_area.w/divisor, gauge_area.h/divisor};
-        for (unsigned i = 1; i <= layers; ++i) {
-            if (!create_plane(&masks[i], gauge_area, z+i, 3, -1, contour ? 0 : SCALE) ||
+        for (int i = 1; i <= layers; ++i) {
+            if (!create_plane(&masks[i], gauge_area, first+i-1, 3, -1, contour ? 0 : SCALE) ||
                     !post_plane(&masks[i], buffer, tuned[i], mode-LOCAL_FIRST, 0)) return 0;
         }
         return 1;

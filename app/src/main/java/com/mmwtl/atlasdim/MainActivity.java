@@ -119,7 +119,7 @@ public final class MainActivity extends ScaledActivity {
     private Switch grid;
     private int androidMask;
     private Button backgroundOutput;
-    private Switch rpmGauge, preciseMask;
+    private Switch rpmGauge, preciseMask, masksBelow;
     private SeekBar maskCount;
     private Switch urbanScale, gaugeTrail, gaugeWelcome;
     private GaugeEditor gaugeEditor;
@@ -603,6 +603,10 @@ public final class MainActivity extends ScaledActivity {
         maskCount = backgroundSlider(choices, R.string.gauge_mask_count, 0, SceneConfig.GAUGE_MASKS,
                 prefs.getInt("maskCount", SceneConfig.GAUGE_MASKS));
         preciseMask = toggle(choices, R.string.gauge_mask_precise, prefs.getBoolean("preciseMask", false));
+        if (SceneConfig.singleLayer(Vehicle.current())) {
+            masksBelow = toggle(choices, R.string.gauge_masks_below, prefs.getBoolean("masksBelow", false));
+            choices.addView(hint(R.string.gauge_masks_below_hint));
+        }
         choices.addView(hint(R.string.gauge_mask_hint));
         gaugeEditor = new GaugeEditor(choices, prefs);
         choices.addView(label(R.string.gauge_style));
@@ -1506,6 +1510,7 @@ public final class MainActivity extends ScaledActivity {
         config.gaugeStyle = gaugeStyle;
         config.maskCount = maskCount.getProgress();
         config.preciseMask = preciseMask.isChecked();
+        config.masksBelow = masksBelow != null && masksBelow.isChecked();
         config.gaugeTheme = gaugeTheme;
         if (config.background.enabled) {
             config.androidMask = config.rpmGauge ? SceneConfig.SIXTEEN : androidMask;
@@ -1673,6 +1678,7 @@ public final class MainActivity extends ScaledActivity {
         edit.putString("password", password.getText().toString());
         edit.putBoolean(SceneService.KEY_BOOT, boot.isChecked());
         edit.putBoolean(KEY_UNRESTRICTED, unrestricted.isChecked());
+        if (masksBelow != null) edit.putBoolean("masksBelow", masksBelow.isChecked());
         edit.putBoolean(KEY_DIRECT_CAR, !useGib.isChecked());
         informationPlacement.save(edit);
         gaugeEditor.save(edit);

@@ -103,20 +103,22 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
     assert(opened && win->shown && b == pixels && n == 1 && !rect[0] && !rect[1] && rect[2] == width &&
            rect[3] == height && !flags);
     if (local && overlay_only && win->z == 20 && (opened == 1 || exact)) {
-        printf("LAYERS %d\n", opened-1);
+        printf("LAYERS %d %d\n", opened-1, windows[0].z);
         fflush(stdout);
         return 0;
     }
+    if (local && overlay_only && win->z == 20 && opened > 1)
+        assert(windows[0].z == 4 || windows[opened-2].z == 2);
     if (local && opened <= 16) {
         if (overlay_only && width == 16) {
-            assert(height == 8 && win->x == 400 && win->y == 200 && win->z == 3 + opened);
+            assert(height == 8 && win->x == 400 && win->y == 200 && win->z == windows[0].z + opened - 1);
             for (int y = 0; y < 8; ++y) for (int x = 0; x < 16; ++x)
                 assert(!!pixels[y][4*x+3] == ((!x && !y) || (x == 15 && y == 7)));
             exact = 1;
             return 0;
         }
         if (overlay_only) {
-            assert(win->z == 3 + opened && win->transparency == 3 && width == 480 && height == 133);
+            assert(win->z == windows[0].z + opened - 1 && win->transparency == 3 && width == 480 && height == 133);
             assert(pixels[70][145*4+3] && pixels[121][444*4+3]);
             for (int y = 110; y < 133; ++y)
                 for (int x = 453; x <= 472; ++x) assert(!pixels[y][4*x+3]);

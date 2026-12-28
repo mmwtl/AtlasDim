@@ -1170,15 +1170,16 @@ public final class SceneTestRunner extends Instrumentation {
         byte[] empty = Gcp.backgroundBounds(c);
         check(empty.length == 56 && intAt(empty, 52) == 0, "zero masks skip contour");
         c.maskCount = 4;
+        c.masksBelow = true;
         c.speedLayout.horizontal = true;
         c.speedLayout.set(153, 485, 100);
         c = SceneConfig.fromJson(c.toJson());
-        check(c.preciseMask && c.maskCount == 4, "mask controls restored");
+        check(c.masksBelow && c.preciseMask && c.maskCount == 4, "mask controls restored");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             c.gaugeStyle = style;
             c.prepareBackground();
             byte[] bits = Gcp.backgroundBounds(c);
-            check(bits.length == 56 + 1920 * 532 / 8 && intAt(bits, 52) == 4, "contour packet");
+            check(bits.length == 56 + 1920 * 532 / 8 && intAt(bits, 52) == -4, "contour packet");
             int ink = 0;
             for (int i = 56; i < bits.length; i++) ink += Integer.bitCount(bits[i] & 255);
             check(ink > 500 && ink < 60000, "sparse contour " + style);
@@ -1197,6 +1198,9 @@ public final class SceneTestRunner extends Instrumentation {
                 check(bg.mask == SceneConfig.LOCAL_GAUGES && bg.frame.length == 0 && bg.effects == 1
                         && intAt(bg.params, 132) == 32, "Cityray transparent overlay with PRND protection");
                 SceneConfig changed = new SceneConfig(c);
+                changed.masksBelow = false;
+                check(!session.update(changed), "reopen masks on layer change");
+                changed.masksBelow = true;
                 changed.maskCount = 0;
                 check(!session.update(changed), "reopen masks on count change");
                 changed.maskCount = c.maskCount;

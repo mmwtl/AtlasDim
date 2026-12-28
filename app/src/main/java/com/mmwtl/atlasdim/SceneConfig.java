@@ -47,7 +47,7 @@ final class SceneConfig {
     static final int LOCAL_GAUGES = 9;
     static final int GAUGE_MASKS = 16;
     int maskCount = GAUGE_MASKS;
-    boolean preciseMask;
+    boolean preciseMask, masksBelow;
     int androidMask;
     boolean rpmGauge;
     boolean urbanScale;
@@ -419,6 +419,7 @@ final class SceneConfig {
         gaugeStyle = other.gaugeStyle;
         maskCount = other.maskCount;
         preciseMask = other.preciseMask;
+        masksBelow = other.masksBelow;
         gaugeTheme = other.gaugeTheme;
         color = other.color;
         alpha = other.alpha;
@@ -774,6 +775,7 @@ final class SceneConfig {
                     .put("speedHorizontal", speedLayout.horizontal).put("speedFlipped", speedLayout.flipped)
                     .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
                     .put("maskCount", maskCount).put("preciseMask", preciseMask)
+                    .put("masksBelow", masksBelow)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
@@ -845,6 +847,7 @@ final class SceneConfig {
         config.urbanScale = json.optBoolean("urbanScale", false);
         config.maskCount = json.optInt("maskCount", GAUGE_MASKS);
         config.preciseMask = json.optBoolean("preciseMask");
+        config.masksBelow = singleLayer(config.vehicle) && json.optBoolean("masksBelow");
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // В прежних сценах без обоев шкалы могли передаваться по TCP.
         if (config.rpmGauge && config.effectsOnly && config.androidMask == 0) {

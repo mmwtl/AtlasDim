@@ -773,7 +773,7 @@ static void session(int fd) {
                 Bounds bounds;
                 int32_t mode;
                 GaugePlacement places[2];
-                uint32_t count;
+                int32_t count;
                 uint8_t bits[MAX_W * MAX_H / 8];
             } request;
             unsigned local_size = sizeof request - sizeof request.bits;
@@ -859,7 +859,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/16\n";
+        const char version[] = "atlasdim-background/17\n";
         write(1, version, sizeof version - 1);
         return 0;
     }
