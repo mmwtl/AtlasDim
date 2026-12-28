@@ -17,6 +17,8 @@ enum DriveMode {
     ECONOMY("Экономия", 15), NORMAL("Обычный", 17), EAWD("eAWD", 18), ECO_PLUS("Эко+", 20);
 
     static final int PROPERTY = 0x22010100;
+    /** Глобальная зона ECarX AdaptAPI и GInputBridge (как AREA_GLOBAL в AtlasLauncher TelemetryHub). */
+    static final int AREA = Integer.MIN_VALUE;
     private static final DriveMode[] PA = {ECO, COMFORT, SPORT, INDIVIDUAL, OFFROAD, SMART, SPORT_PLUS,
             ELECTRIC, HYBRID, POWER, SNOW, SAND, MUD, ROCK};
     final String label;

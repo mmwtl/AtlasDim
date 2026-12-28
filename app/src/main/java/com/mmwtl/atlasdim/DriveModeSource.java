@@ -31,6 +31,7 @@ final class DriveModeSource {
     private boolean registered;
     private volatile boolean stopped;
     private int polls;
+    private boolean gotSupported;
 
     DriveModeSource(Context context, boolean direct) {
         this.context = context.getApplicationContext();
@@ -62,10 +63,13 @@ final class DriveModeSource {
                 if (car != null) functions = Class.forName(API + "ICar").getMethod("getICarFunction").invoke(car);
                 get = Class.forName(API + "base.ICarFunction").getMethod("getFunctionValue", int.class, int.class);
                 polls = 0;
+                gotSupported = false;
             }
             if (functions != null) {
-                int value = (int) get.invoke(functions, DriveMode.PROPERTY, 0);
-                int[] supported = polls++ % 30 == 0 ? supported() : null;
+                int value = (int) get.invoke(functions, DriveMode.PROPERTY, DriveMode.AREA);
+                int[] supported = polls % (gotSupported ? 30 : 5) == 0 ? supported() : null;
+                if (supported != null && supported.length > 0) gotSupported = true;
+                polls++;
                 main.post(() -> report(DriveMode.decode(value), supported));
             }
         } catch (ClassNotFoundException | NoSuchMethodException | LinkageError e) {
@@ -84,7 +88,7 @@ final class DriveModeSource {
     private int[] supported() {
         try {
             return (int[]) get.getDeclaringClass().getMethod("getSupportedFunctionValue", int.class, int.class)
-                    .invoke(functions, DriveMode.PROPERTY, 0);
+                    .invoke(functions, DriveMode.PROPERTY, DriveMode.AREA);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return null;
         }
@@ -118,7 +122,7 @@ final class DriveModeSource {
 
     private void send(String action) {
         context.sendBroadcast(new Intent(action).setPackage(CarSensors.PACKAGE)
-                .putExtra("id", DriveMode.PROPERTY).putExtra("area", 0));
+                .putExtra("id", DriveMode.PROPERTY).putExtra("area", DriveMode.AREA));
     }
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -127,8 +131,11 @@ final class DriveModeSource {
             int value;
             try {
                 android.os.Bundle extras = intent.getExtras();
-                if (extras == null || Integer.parseInt(String.valueOf(extras.get("id"))) != DriveMode.PROPERTY
-                        || extras.containsKey("area") && Integer.parseInt(String.valueOf(extras.get("area"))) != 0) return;
+                if (extras == null || Integer.parseInt(String.valueOf(extras.get("id"))) != DriveMode.PROPERTY) return;
+                if (extras.containsKey("area")) {
+                    int area = Integer.parseInt(String.valueOf(extras.get("area")));
+                    if (area != DriveMode.AREA && area != 0) return;
+                }
                 value = Integer.parseInt(String.valueOf(extras.get("value")));
             } catch (RuntimeException ignored) {
                 return;

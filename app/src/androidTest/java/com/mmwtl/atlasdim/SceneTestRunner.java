@@ -807,7 +807,8 @@ public final class SceneTestRunner extends Instrumentation {
                 "custom city restored");
         check("new-host".equals(draft.getString("host", "")) && "2".equals(draft.getString("fuel.offset", ""))
                 && "active-scene".equals(draft.getString(SceneService.KEY_SCENE, "")), "shared settings unchanged");
-        check(DriveMode.decode(2) == DriveMode.COMFORT && DriveMode.decode(570491139) == DriveMode.SPORT
+        check(DriveMode.AREA == Integer.MIN_VALUE
+                && DriveMode.decode(2) == DriveMode.COMFORT && DriveMode.decode(570491139) == DriveMode.SPORT
                 && DriveMode.decode(570491145) == DriveMode.SNOW && DriveMode.decode(570491152) == DriveMode.ECO
                 && DriveMode.decode(255) == null && DriveMode.decode(-1) == null, "drive mode codes");
         check(!DriveProfiles.enabled(draft) && DriveMode.COMFORT.assigned(draft) == AppearanceProfile.CITY
