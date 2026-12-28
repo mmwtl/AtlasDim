@@ -38,12 +38,24 @@ final class SettingsBackup {
         this.settings = settings;
     }
 
+    private static boolean included(String key, boolean profile) {
+        if (LOCAL.contains(key) || key.startsWith(AppearanceProfile.PREFIX)) return false;
+        if (!profile) return true;
+        return !key.equals("host") && !key.equals(SceneService.KEY_BOOT) && !key.equals("directCar")
+                && !key.equals(ScaledActivity.KEY_UI_SCALE_TENTHS) && !key.equals("autostart_was_enabled")
+                && !key.equals("fuel.multiplier") && !key.equals("fuel.offset");
+    }
+
     static String export(SharedPreferences prefs, String appVersion) {
+        return snapshot(prefs, appVersion, false);
+    }
+
+    static String snapshot(SharedPreferences prefs, String appVersion, boolean profile) {
         try {
             JSONObject settings = new JSONObject();
             for (Map.Entry<String, ?> entry : new TreeMap<>(prefs.getAll()).entrySet()) {
                 Object value = entry.getValue();
-                if (!LOCAL.contains(entry.getKey()) && (value instanceof Boolean
+                if (included(entry.getKey(), profile) && (value instanceof Boolean
                         || value instanceof Integer || value instanceof String)) {
                     settings.put(entry.getKey(), value);
                 }
@@ -82,8 +94,13 @@ final class SettingsBackup {
     /** Заменяет переносимые настройки; локальные ключи файла и неизвестные типы пропускаются. */
     void apply(SharedPreferences prefs) {
         SharedPreferences.Editor edit = prefs.edit();
+        restore(prefs, edit, false);
+        edit.commit();
+    }
+
+    void restore(SharedPreferences prefs, SharedPreferences.Editor edit, boolean profile) {
         for (String key : prefs.getAll().keySet()) {
-            if (!LOCAL.contains(key)) {
+            if (included(key, profile)) {
                 edit.remove(key);
             }
         }
@@ -91,7 +108,7 @@ final class SettingsBackup {
         while (keys.hasNext()) {
             String key = keys.next();
             Object value = settings.opt(key);
-            if (LOCAL.contains(key) || !layoutKept() && placement(key)) {
+            if (!included(key, profile) || !layoutKept() && placement(key)) {
                 continue;
             }
             if (value instanceof Boolean) {
@@ -102,7 +119,6 @@ final class SettingsBackup {
                 edit.putString(key, (String) value);
             }
         }
-        edit.commit();
     }
 
     private static boolean placement(String key) {

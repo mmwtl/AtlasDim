@@ -53,6 +53,7 @@ public final class SceneTestRunner extends Instrumentation {
                 finish(Activity.RESULT_OK, result);
                 return;
             }
+            profiles();
             rpmGauge();
             transparentGauges();
             directBackground();
@@ -779,6 +780,33 @@ public final class SceneTestRunner extends Instrumentation {
             if ((pixel & 255) > 0) count++;
         }
         return count;
+    }
+
+    void profiles() {
+        android.content.SharedPreferences draft = getTargetContext().getSharedPreferences("profile-test", 0);
+        draft.edit().clear().putString("fill", "my-wallpaper").putInt("rpmSize", 83)
+                .putString("clock.x", "155").putString("host", "test-host")
+                .putString("password", "test-only").putString(SceneService.KEY_SCENE, "active-scene").apply();
+        check(AppearanceProfile.current(draft) == AppearanceProfile.PERSONAL, "existing draft is personal");
+        check(AppearanceProfile.CITY.select(draft) && draft.getBoolean("urbanScale", false)
+                && draft.getInt("rpmSize", 0) == 83, "city starts with existing layout");
+        draft.edit().putString("clock.x", "234").putInt("rpmSize", 72).putBoolean("snowEnabled", true)
+                .putString("host", "new-host").putString("fuel.offset", "2").apply();
+        check(AppearanceProfile.SPORT.select(draft) && !draft.getBoolean("snowEnabled", true),
+                "sport has independent effects");
+        String exported = SettingsBackup.export(draft, "test");
+        check(!exported.contains(AppearanceProfile.PREFIX) && !exported.contains("test-only"),
+                "only selected profile is exported");
+        SettingsBackup.parse(exported).apply(draft);
+        check(AppearanceProfile.PERSONAL.select(draft) && "my-wallpaper".equals(draft.getString("fill", ""))
+                && "155".equals(draft.getString("clock.x", "")) && draft.getInt("rpmSize", 0) == 83,
+                "personal draft restored");
+        check(AppearanceProfile.CITY.select(draft) && draft.getBoolean("snowEnabled", false)
+                && "234".equals(draft.getString("clock.x", "")) && draft.getInt("rpmSize", 0) == 72,
+                "custom city restored");
+        check("new-host".equals(draft.getString("host", "")) && "2".equals(draft.getString("fuel.offset", ""))
+                && "active-scene".equals(draft.getString(SceneService.KEY_SCENE, "")), "shared settings unchanged");
+        pass("Independent appearance profiles, export and applied scene isolation");
     }
 
     void rpmGauge() throws Exception {

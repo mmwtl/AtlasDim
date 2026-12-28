@@ -291,6 +291,12 @@ public final class MainActivity extends ScaledActivity {
                 Ui.TEXT_SECONDARY);
         versionView.setPadding(dp(8), dp(6), 0, 0);
         titleRow.addView(versionView, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView profile = Ui.segment(this, getString(AppearanceProfile.current(prefs()).title) + "  ▾");
+        profile.setContentDescription(getString(R.string.profile_title) + " · " + profile.getText());
+        profile.setOnClickListener(v -> chooseProfile());
+        LinearLayout.LayoutParams profileParams = new LinearLayout.LayoutParams(-2, -2);
+        profileParams.rightMargin = dp(10);
+        titleRow.addView(profile, profileParams);
         pill = Ui.text(this, "", 13, Ui.TEXT);
         pill.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         pill.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -331,6 +337,31 @@ public final class MainActivity extends ScaledActivity {
     }
 
     /** Предпросмотр: окна выбираются и двигаются пальцем, угол — размер. */
+    private void chooseProfile() {
+        AppearanceProfile[] profiles = AppearanceProfile.values();
+        AppearanceProfile current = AppearanceProfile.current(prefs());
+        String[] labels = new String[profiles.length];
+        for (int i = 0; i < profiles.length; i++) labels[i] = getString(profiles[i].title);
+        sized(new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle(R.string.profile_title)
+                .setSingleChoiceItems(labels, current.ordinal(), (dialog, index) -> {
+                    dialog.dismiss();
+                    if (profiles[index] == current) return;
+                    if (previewError != null) {
+                        Toast.makeText(this, previewError, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    saveConfig();
+                    if (!profiles[index].select(prefs())) {
+                        Toast.makeText(this, R.string.profile_error, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    dirty = SceneService.isActive(this);
+                    Toast.makeText(this, R.string.profile_hint, Toast.LENGTH_SHORT).show();
+                    recreate();
+                }).show());
+    }
+
     private View buildStage() {
         LinearLayout box = column();
         Ui.topMargin(box, 12);
