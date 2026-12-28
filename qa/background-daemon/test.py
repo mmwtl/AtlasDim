@@ -176,6 +176,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 send(s, 0x44, bounds + struct.pack('<9i', 9+style, 696, 382, 100, 1, 525, 45, 100, 3), READY)
                 send(s, 5, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
+            with connect() as s:
+                # RPM across the centre, speed to its left.
+                send(s, 0x44, bounds + struct.pack('<9i', 9+style, 1000, 120, 100, 1, 1400, 300, 100, 1), READY)
+                send(s, 5, reply=None)
+            assert server.stdout.readline().strip() == 'CLOSE'
         print('PASS local gauge masks, all styles, clear centre, no opaque base', flush=True)
     finally:
         server.terminate()

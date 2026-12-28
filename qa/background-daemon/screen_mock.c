@@ -105,6 +105,11 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
         assert(win->z == opened && win->transparency == 3);
         if (width == 480) {
             assert(height == 133 && win->width == 1920 && win->height == 532);
+            if (pixels[30][250*4+3]) {
+                assert(pixels[30][230*4+3] && pixels[30][270*4+3]);
+                assert(pixels[75][130*4+3] && !pixels[75][350*4+3]);
+                return 0;
+            }
             if (pixels[95][174*4+3]) {
                 assert(pixels[11][348*4+3] && pixels[95][150*4+3] && pixels[11][373*4+3]);
                 assert(!pixels[60][174*4+3] && !pixels[55][348*4+3]);

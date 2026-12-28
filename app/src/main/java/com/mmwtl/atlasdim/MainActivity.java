@@ -678,7 +678,7 @@ public final class MainActivity extends ScaledActivity {
                     prefs.getInt("speedSize", 100));
             parent.addView(label(R.string.gauge_position));
             linked = toggle(parent, R.string.gauge_link,
-                    rpm.horizontal == speed.horizontal && prefs.getBoolean("gaugeLinked", true));
+                    rpm.horizontal == speed.horizontal && prefs.getBoolean("gaugeLinked", false));
             parent.addView(hint(R.string.gauge_drag));
             LinearLayout sides = new LinearLayout(MainActivity.this);
             parent.addView(sides, margin(8));
@@ -747,8 +747,12 @@ public final class MainActivity extends ScaledActivity {
                     GaugeLayout g = current();
                     int x = g.x;
                     if (bar == horizontal) {
-                        x = linked.isChecked() ? (SceneConfig.WIDTH - value) / 2
-                                : speedSelected ? SceneConfig.WIDTH - value : value;
+                        if (linked.isChecked()) {
+                            int direction = g.x > SceneConfig.WIDTH / 2 ? 1 : -1;
+                            x = (SceneConfig.WIDTH + direction * value) / 2;
+                        } else {
+                            x = speedSelected ? SceneConfig.WIDTH - value : value;
+                        }
                     }
                     g.set(x, bar == vertical ? value : g.y, bar == size ? value : g.percent);
                     change(speedSelected, g, true);
@@ -793,9 +797,8 @@ public final class MainActivity extends ScaledActivity {
             int title = pair ? R.string.gauge_distance : R.string.gauge_horizontal;
             horizontalLabel.setText(title);
             horizontal.setContentDescription(getString(title));
-            if (pair) range(horizontal, width - 2 * max, width - 2 * min, width - 2 * g.x);
-            else if (speedSelected) range(horizontal, width - max, width - min, width - g.x);
-            else range(horizontal, min, max, g.x);
+            if (pair) range(horizontal, 0, width - 2 * min, Math.abs(width - 2 * g.x));
+            else range(horizontal, min, max, g.center(speedSelected));
             values[0].setText(getString(R.string.gauge_percent, g.percent));
             values[1].setText(getString(R.string.gauge_pixels, horizontal.getProgress()));
             values[2].setText(getString(R.string.gauge_pixels, g.y));

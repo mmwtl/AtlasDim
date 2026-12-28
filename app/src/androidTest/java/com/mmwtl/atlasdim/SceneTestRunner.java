@@ -925,9 +925,14 @@ public final class SceneTestRunner extends Instrumentation {
             moved.set(-500, 999, 200);
             check(moved.percent == 150 && moved.x == moved.halfWidth() && moved.y == moved.maxY()
                     && saved.rpmLayout.x == 420, "placement clamped without altering copy");
-            moved.set(999, -500, 10);
+            moved.set(SceneConfig.WIDTH + 1, -500, 10);
             check(moved.percent == 50 && moved.x == moved.maxX() && moved.y == moved.halfHeight(),
                     "minimum size within screen");
+            overlay.rpmLayout.set(1500, 200, 100);
+            overlay.speedLayout.set(1500, 266, 100);
+            SceneConfig swapped = SceneConfig.fromJson(overlay.toJson());
+            check(swapped.rpmLayout.center(false) == 1500 && swapped.speedLayout.center(true) == 420,
+                    "gauges swap sides across restart");
             saved.validate();
             int mask = Vehicle.cityray(vehicle) ? 0 : SceneConfig.LOCAL_GAUGES + ClusterGauge.MATRIX;
             check(saved.rpmGauge && saved.effectsOnly && saved.androidMask == mask && !saved.grid

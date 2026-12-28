@@ -169,8 +169,8 @@ final class ScenePreview extends View {
             canvas.drawBitmap(clusterReference, 0, 0, bitmapPaint);
         }
         if (editingGauges && config.rpmGauge) {
-            gaugeFrame(canvas, config.rpmLayout, false);
-            gaugeFrame(canvas, config.speedLayout, true);
+            gaugeFrame(canvas, !speedSelected);
+            gaugeFrame(canvas, speedSelected);
         } else if (!editingGauges && listener != null && isEnabled()) {
             // Рамки поверх всего: окно, закрытое другим слоем, всё равно можно схватить.
             for (SceneConfig.Layer layer : config.layers()) {
@@ -292,14 +292,14 @@ final class ScenePreview extends View {
         invalidate();
     }
 
-    private float gaugeHandleX(GaugeLayout layout, boolean speed, float px) {
+    private float gaugeHandleX(GaugeLayout layout, float px) {
         if (!layout.horizontal) return gaugeRect.right - 7 * px;
-        // Не перекрываем последнюю подпись. Захват остаётся на своей половине экрана.
-        float limit = speed ? SceneConfig.WIDTH : SceneConfig.WIDTH / 2f;
-        return Math.min(gaugeRect.right + 8 * px, limit - 8 * px);
+        // Не перекрываем последнюю подпись.
+        return Math.min(gaugeRect.right + 8 * px, SceneConfig.WIDTH - 8 * px);
     }
 
-    private void gaugeFrame(Canvas canvas, GaugeLayout layout, boolean speed) {
+    private void gaugeFrame(Canvas canvas, boolean speed) {
+        GaugeLayout layout = speed ? config.speedLayout : config.rpmLayout;
         layout.bounds(gaugeRect, speed);
         float px = 1 / scale();
         boolean active = linkedGauges || speedSelected == speed;
@@ -308,23 +308,34 @@ final class ScenePreview extends View {
         paint.setColor(active ? 0xff8adcef : 0x99ffffff);
         canvas.drawRoundRect(gaugeRect, 8 * px, 8 * px, paint);
         paint.setStyle(Paint.Style.FILL);
-        float handleX = gaugeHandleX(layout, speed, px);
+        float handleX = gaugeHandleX(layout, px);
         canvas.drawCircle(handleX, gaugeRect.bottom - 7 * px, 8 * px, paint);
         paint.setColor(Ui.BACKGROUND);
         canvas.drawCircle(handleX, gaugeRect.bottom - 7 * px, 3 * px, paint);
     }
 
+    // Прямое попадание в рамку или маркер важнее допуска для пальца.
+    private int gaugeHit(boolean speed, float x, float y, float px) {
+        GaugeLayout g = speed ? config.speedLayout : config.rpmLayout;
+        g.bounds(gaugeRect, speed);
+        float dx = Math.abs(x - gaugeHandleX(g, px));
+        float dy = Math.abs(y - gaugeRect.bottom + 7 * px);
+        if (gaugeRect.contains(x, y) || (dx <= 8 * px && dy <= 8 * px)) return 2;
+        gaugeRect.inset(-20 * px, -20 * px);
+        return gaugeRect.contains(x, y) || (dx <= 20 * px && dy <= 20 * px) ? 1 : 0;
+    }
+
     private boolean gaugeTouch(int action, float x, float y, float s) {
         if (!config.rpmGauge) return false;
         if (action == MotionEvent.ACTION_DOWN) {
-            speedSelected = x >= SceneConfig.WIDTH / 2f;
+            int rpm = gaugeHit(false, x, y, 1 / s);
+            int speed = gaugeHit(true, x, y, 1 / s);
+            if (rpm == 0 && speed == 0) return false;
+            if (rpm != speed) speedSelected = speed > rpm;
             GaugeLayout g = speedSelected ? config.speedLayout : config.rpmLayout;
             g.bounds(gaugeRect, speedSelected);
-            float slop = 20 / s;
-            resizing = Math.abs(x - gaugeHandleX(g, speedSelected, 1 / s)) <= slop
-                    && Math.abs(y - gaugeRect.bottom + 7 / s) <= slop;
-            gaugeRect.inset(-slop, -slop);
-            if (!resizing && !gaugeRect.contains(x, y)) return false;
+            resizing = Math.abs(x - gaugeHandleX(g, 1 / s)) <= 20 / s
+                    && Math.abs(y - gaugeRect.bottom + 7 / s) <= 20 / s;
             draggingGauge = true;
             downX = x;
             downY = y;

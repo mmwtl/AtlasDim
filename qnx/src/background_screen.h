@@ -83,17 +83,14 @@ static int select_display(void) {
     return selected != NULL;
 }
 
-/* Static coverage of ClusterGauge on G636. Keep the centre and the cards untouched.
+/* Static coverage of ClusterGauge on G636. Both gauges may cover the same pixel.
  * The 16 SOURCE_OVER passes amplify small alpha values, so soften the edge quadratically. */
 enum { LOCAL_FIRST = 9, LOCAL_LAST = 14, SCALE = 4 };
 typedef struct { int32_t x, y, percent, orientation; } GaugePlacement;
 static GaugePlacement placements[2];
 static Bounds gauge_area;
 static float smaller(float a, float b) { return a < b ? a : b; }
-static int gauge_alpha(int style, float x, float y, int alpha) {
-    x = gauge_area.x + SCALE*x + SCALE/2;
-    y = gauge_area.y + SCALE*y + SCALE/2;
-    int speed = x > MAX_W/2;
+static int gauge_coverage(int style, float x, float y, int alpha, int speed) {
     GaugePlacement p = placements[speed];
     float u = (x - (speed ? MAX_W-p.x : p.x))*100/p.percent;
     float v = (y-p.y)*100/p.percent;
@@ -123,6 +120,14 @@ static int gauge_alpha(int style, float x, float y, int alpha) {
     if (edge <= 0) return 0;
     if (edge >= 20) return alpha;
     return (int)(alpha*edge*edge/400 + 0.5f);
+}
+
+static int gauge_alpha(int style, float x, float y, int alpha) {
+    x = gauge_area.x + SCALE*x + SCALE/2;
+    y = gauge_area.y + SCALE*y + SCALE/2;
+    int rpm = gauge_coverage(style, x, y, alpha, 0);
+    int speed = gauge_coverage(style, x, y, alpha, 1);
+    return rpm > speed ? rpm : speed;
 }
 
 static int post_plane(Plane *plane, Bounds area, int mask_alpha, int style, double seconds) {
@@ -163,7 +168,7 @@ static int open_masks(int mode, const GaugePlacement *places) {
         gauge_area = (Bounds){548, 48, 824, 400};
         for (int i = 0; i < 2; ++i) {
             GaugePlacement p = places[i];
-            if ((p.orientation & ~3) || p.percent < 50 || p.percent > 150 || p.x < 0 || p.x > MAX_W/2 ||
+            if ((p.orientation & ~3) || p.percent < 50 || p.percent > 150 || p.x < 0 || p.x > MAX_W ||
                     p.y < 0 || p.y > MAX_H) return 0;
             placements[i] = p;
             if (p.x != 676 || p.y != 254 || p.percent != 100 || p.orientation) gauge_area = box;

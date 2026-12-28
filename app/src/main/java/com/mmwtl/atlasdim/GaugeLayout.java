@@ -27,7 +27,7 @@ final class GaugeLayout {
     float heightStep() { return (horizontal ? .45f : 1.76f) * density; }
     int halfWidth() { return Math.round(widthStep() * percent); }
     int halfHeight() { return Math.round(heightStep() * percent); }
-    int maxX() { return SceneConfig.WIDTH / 2 - halfWidth(); }
+    int maxX() { return SceneConfig.WIDTH - halfWidth(); }
     int maxY() { return SceneConfig.HEIGHT - halfHeight(); }
     int center(boolean speed) { return speed ? SceneConfig.WIDTH - x : x; }
 
