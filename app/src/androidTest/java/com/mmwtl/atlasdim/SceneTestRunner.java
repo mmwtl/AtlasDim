@@ -829,9 +829,17 @@ public final class SceneTestRunner extends Instrumentation {
         applied.host = "active-host";
         applied.password = "active-password";
         applied.directCar = false;
+        if (!Vehicle.cityray(Vehicle.current())) {
+            applied.background.enabled = true;
+            applied.background.display = 2;
+            applied.background.z = 1;
+            applied.androidMask = SceneConfig.ANDROID_BACKGROUND;
+        }
         SceneConfig night = AppearanceProfile.NIGHT.resolve(draft, applied);
         check(night.rpmGauge && night.gaugeStyle == ClusterGauge.CHRONO
-                && night.effectsOnly == Vehicle.cityray(Vehicle.current()), "fresh preset for active model");
+                && night.effectsOnly == Vehicle.cityray(Vehicle.current())
+                && (Vehicle.cityray(Vehicle.current()) || night.background.z == 1),
+                "fresh preset keeps active background z");
         SceneConfig old = AppearanceProfile.PERSONAL.resolve(draft, applied);
         check(old.clock.x == 155 && old.rpmLayout.percent == 83 && old.fill.equals("my-wallpaper"),
                 "read profile from previous release");

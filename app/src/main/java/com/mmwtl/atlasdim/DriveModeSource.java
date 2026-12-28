@@ -9,7 +9,9 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 
 /** Только чтение. Контракт ICarFunction и GInputBridge из AtlasLauncher TelemetryHub. */
@@ -28,6 +30,8 @@ final class DriveModeSource {
     private Handler worker;
     private Object functions;
     private Method get;
+    private Method unregisterWatcher;
+    private Object watcher;
     private boolean registered;
     private volatile boolean stopped;
     private int polls;
@@ -52,7 +56,15 @@ final class DriveModeSource {
     void stop() {
         stopped = true;
         main.removeCallbacksAndMessages(null);
-        if (thread != null) thread.quit();
+        if (worker != null) {
+            worker.removeCallbacksAndMessages(null);
+            worker.post(() -> {
+                unwatch();
+                if (thread != null) thread.quitSafely();
+            });
+        } else if (thread != null) {
+            thread.quit();
+        }
         if (registered) context.unregisterReceiver(receiver);
     }
 
@@ -64,6 +76,7 @@ final class DriveModeSource {
                 get = Class.forName(API + "base.ICarFunction").getMethod("getFunctionValue", int.class, int.class);
                 polls = 0;
                 gotSupported = false;
+                watch();
             }
             if (functions != null) {
                 int value = (int) get.invoke(functions, DriveMode.PROPERTY, DriveMode.AREA);
@@ -80,9 +93,64 @@ final class DriveModeSource {
                 main.post(this::bridge);
                 return;
             }
+            unwatch();
             functions = null;
         }
         if (!stopped) worker.postDelayed(this::read, 1000);
+    }
+
+    private void watch() {
+        if (functions == null || watcher != null) return;
+        try {
+            Class<?> api = get.getDeclaringClass();
+            Class<?> type = Class.forName(API + "base.ICarFunction$IFunctionValueWatcher");
+            Method register = api.getMethod("registerFunctionValueWatcher", int.class, type);
+            unregisterWatcher = api.getMethod("unregisterFunctionValueWatcher", type);
+            InvocationHandler handler = (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "equals": return proxy == args[0];
+                    case "hashCode": return System.identityHashCode(proxy);
+                    case "toString": return "AtlasDim DriveModeWatcher";
+                    case "onFunctionValueChanged":
+                        if (args != null && args.length >= 3
+                                && ((Integer) args[0]) == DriveMode.PROPERTY) {
+                            int zone = (Integer) args[1];
+                            if (zone == DriveMode.AREA || zone == 0) {
+                                int value = (Integer) args[2];
+                                main.post(() -> report(DriveMode.decode(value), null));
+                            }
+                        }
+                        return null;
+                    case "onSupportedFunctionValueChanged":
+                        if (args != null && args.length >= 2
+                                && ((Integer) args[0]) == DriveMode.PROPERTY
+                                && args[1] instanceof int[] && ((int[]) args[1]).length > 0) {
+                            gotSupported = true;
+                            int[] values = (int[]) args[1];
+                            main.post(() -> report(DriveProfiles.current(), values));
+                        }
+                        return null;
+                    default:
+                        return null;
+                }
+            };
+            Object proxy = Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, handler);
+            if (Boolean.TRUE.equals(register.invoke(functions, DriveMode.PROPERTY, proxy))) {
+                watcher = proxy;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // При отсутствии подписки остаётся опрос раз в секунду.
+        }
+    }
+
+    private void unwatch() {
+        if (functions != null && watcher != null && unregisterWatcher != null) {
+            try {
+                unregisterWatcher.invoke(functions, watcher);
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            }
+        }
+        watcher = null;
     }
 
     private int[] supported() {

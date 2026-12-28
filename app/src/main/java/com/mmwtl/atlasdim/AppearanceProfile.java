@@ -94,6 +94,21 @@ enum AppearanceProfile {
         next.unrestricted = applied.unrestricted;
         next.fuelMultiplier = applied.fuelMultiplier;
         next.fuelOffset = applied.fuelOffset;
+        int savedZ = next.background.z;
+        if (!SceneConfig.singleLayer(next.vehicle)
+                && applied.androidMask == SceneConfig.ANDROID_BACKGROUND
+                && next.androidMask == SceneConfig.ANDROID_BACKGROUND
+                && applied.background.display == 2 && next.background.display == 2
+                && applied.background.x == next.background.x && applied.background.y == next.background.y
+                && applied.background.w == next.background.w && applied.background.h == next.background.h) {
+            next.background.z = applied.background.z;
+            try {
+                next.validate();
+                return next.anyEnabled() ? next : null;
+            } catch (IllegalArgumentException ignored) {
+                next.background.z = savedZ;
+            }
+        }
         next.validate();
         return next.anyEnabled() ? next : null;
     }
@@ -114,6 +129,9 @@ enum AppearanceProfile {
         c.androidMask = 0;
         if (!Vehicle.cityray(c.vehicle) && !Vehicle.cityray(Vehicle.detect())) {
             c.background.enabled = true;
+            if (base.androidMask == SceneConfig.ANDROID_BACKGROUND && base.background.display == 2) {
+                c.background.z = base.background.z;
+            }
             c.fill = Backgrounds.ASSET + wallpaper + ".webp";
             c.androidMask = SceneConfig.ANDROID_BACKGROUND;
         }
@@ -145,9 +163,11 @@ enum AppearanceProfile {
             }
             if (this == NIGHT) edit.putBoolean("starsEnabled", true).putInt("stars", 12);
             if (!c.effectsOnly) {
+                String z = "2".equals(prefs.getString("background.display", "2"))
+                        ? prefs.getString("background.z", "0") : "0";
                 edit.putString("fill", c.fill)
                         .putBoolean("background.enabled", true).putString("background.display", "2")
-                        .putString("background.z", "0").putString("background.x", "0")
+                        .putString("background.z", z).putString("background.x", "0")
                         .putString("background.y", "0").putString("background.w", "1920")
                         .putString("background.h", "532");
             }
