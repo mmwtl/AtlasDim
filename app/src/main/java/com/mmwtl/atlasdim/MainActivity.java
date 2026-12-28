@@ -176,13 +176,32 @@ public final class MainActivity extends ScaledActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Vehicle.init(this); // До первой композиции: от модели зависят раскладка и шрифты.
-        previewConfig = new SceneConfig();
         Backgrounds.init(this);
         ClusterFont.init(this);
         UserFonts.init(this);
         SharedPreferences prefs = prefs();
         SettingsBackup.migrateTelemetry(prefs);
         SettingsBackup.migrateInformation(prefs);
+        boolean initialDirty = savedInstanceState != null
+                && savedInstanceState.getBoolean(STATE_DIRTY, false)
+                && SceneService.isActive(this);
+        buildUi(initialDirty);
+        Log.i("AtlasDim", "AtlasDim v" + version() + " started");
+    }
+
+    private void buildUi(boolean dirtyState) {
+        ready = false;
+        syncing = false;
+        profileDialog = null;
+        editors.clear();
+        infoPanels.clear();
+        infoSelectors.clear();
+        tabs.clear();
+        panels.clear();
+        background = null;
+        backgroundOutput = null;
+        previewConfig = new SceneConfig();
+        SharedPreferences prefs = prefs();
         fill = prefs.getString("fill", Backgrounds.ASSET + "c02-neon-horizon.webp");
 
         LinearLayout root = column();
@@ -223,11 +242,19 @@ public final class MainActivity extends ScaledActivity {
                 : legacyTab == 4 ? TAB_SYSTEM : TAB_INFO));
         refreshPreview();
         if (previewError == null) AppearanceProfile.current(prefs).initialize(prefs, previewConfig);
-        dirty = savedInstanceState != null && savedInstanceState.getBoolean(STATE_DIRTY, false)
-                && SceneService.isActive(this);
+        dirty = dirtyState;
         setPill(getString(dirty ? R.string.pill_dirty : R.string.pill_idle),
                 dirty ? PENDING : Ui.TEXT_SECONDARY);
-        Log.i("AtlasDim", "AtlasDim v" + version() + " started");
+    }
+
+    private void paintAutostart() {
+        if (AutostartService.isActive(this)) {
+            autostart.setText(R.string.autostart_on);
+        } else if (AutostartService.enabled(this) || AutostartService.wasEnabled(this)) {
+            autostart.setText(R.string.autostart_lost);
+        } else {
+            autostart.setText(R.string.autostart_hint);
+        }
     }
 
     @Override
@@ -242,13 +269,7 @@ public final class MainActivity extends ScaledActivity {
         // Окна живут в сервисе; Activity только показывает его состояние.
         SceneService.setListener(this::onSceneState);
         // Пользователь мог только что вернуться из спецвозможностей или сервисного режима.
-        if (AutostartService.isActive(this)) {
-            autostart.setText(R.string.autostart_on);
-        } else if (AutostartService.enabled(this) || AutostartService.wasEnabled(this)) {
-            autostart.setText(R.string.autostart_lost);
-        } else {
-            autostart.setText(R.string.autostart_hint);
-        }
+        paintAutostart();
         if (SceneService.isActive(this) && !SceneService.isRunning()
                 && SceneService.prefs(this).getBoolean(SceneService.KEY_BOOT, true)) {
             SceneService.start(this);
@@ -370,9 +391,11 @@ public final class MainActivity extends ScaledActivity {
     }
 
     void profileChanged() {
-        dirty = SceneService.isActive(this);
+        buildUi(SceneService.isActive(this));
+        SceneService.setListener(this::onSceneState);
+        paintAutostart();
+        paintSensorSource();
         Toast.makeText(this, R.string.profile_hint, Toast.LENGTH_SHORT).show();
-        recreate();
     }
 
     private void chooseProfile() {
