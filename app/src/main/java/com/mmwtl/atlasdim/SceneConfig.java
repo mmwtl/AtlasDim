@@ -644,7 +644,7 @@ final class SceneConfig {
                     || background.z != (single ? CLUSTER_Z + 1 : 0) || grid) {
                 throw new IllegalArgumentException("Для локальных масок нужны шкалы без обоев на штатной позиции dpy-2");
             }
-            if (maskShape < MASK_WIDE || maskShape > (single ? MASK_SLIM : MASK_EXACT)) {
+            if (maskShape < MASK_WIDE || maskShape > MASK_EXACT) {
                 throw new IllegalArgumentException("Недоступная форма подложки");
             }
             topZ += GAUGE_MASKS;
@@ -838,9 +838,7 @@ final class SceneConfig {
         config.urbanScale = json.optBoolean("urbanScale", false);
         // В старых профилях 2 означало точный контур на обеих моделях.
         int oldShape = json.optInt("maskShape", json.optBoolean("preciseMask") ? 2 : config.maskShape);
-        config.maskShape = json.optInt("maskStyle",
-                oldShape == 2 && !singleLayer(config.vehicle) ? MASK_EXACT : oldShape);
-        if (singleLayer(config.vehicle) && config.maskShape == MASK_EXACT) config.maskShape = MASK_SLIM;
+        config.maskShape = json.optInt("maskStyle", oldShape == 2 ? MASK_EXACT : oldShape);
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // В прежних сценах без обоев шкалы могли передаваться по TCP.
         if (config.rpmGauge && config.effectsOnly && config.androidMask == 0) {

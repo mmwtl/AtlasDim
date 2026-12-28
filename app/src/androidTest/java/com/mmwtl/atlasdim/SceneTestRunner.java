@@ -912,9 +912,12 @@ public final class SceneTestRunner extends Instrumentation {
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
         check(copy.maskShape == SceneConfig.MASK_EXACT && city.maskShape == SceneConfig.MASK_SLIM,
                 "Atlas clean and Cityray slim defaults");
-        check(SceneConfig.fromJson(new org.json.JSONObject(city.toJson())
-                .put("maskStyle", SceneConfig.MASK_EXACT).toString()).maskShape == SceneConfig.MASK_SLIM,
-                "Cityray cannot select clean");
+        SceneConfig cityClean = SceneConfig.fromJson(new org.json.JSONObject(city.toJson())
+                .put("maskStyle", SceneConfig.MASK_EXACT).toString());
+        cityClean.rpmGauge = true;
+        cityClean.prepareBackground();
+        cityClean.validate();
+        check(cityClean.maskShape == SceneConfig.MASK_EXACT, "Cityray can select clean");
         city.background.enabled = city.rpmGauge = true;
         city.androidMask = SceneConfig.ANDROID_BACKGROUND;
         invalid(city, "direct gauge on Cityray");

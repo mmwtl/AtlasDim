@@ -633,7 +633,7 @@ public final class MainActivity extends ScaledActivity {
         String[] shapes = getResources().getStringArray(R.array.gauge_mask_shapes);
         int defaultShape = SceneConfig.defaultMaskShape(Vehicle.current());
         maskShape = prefs.getInt(city ? "cityMaskShape" : "atlasMaskShape", defaultShape);
-        if (maskShape < SceneConfig.MASK_WIDE || maskShape > defaultShape) maskShape = defaultShape;
+        if (maskShape < SceneConfig.MASK_WIDE || maskShape > SceneConfig.MASK_EXACT) maskShape = defaultShape;
         choices.addView(label(R.string.gauge_mask_shape));
         LinearLayout shapeRow = new LinearLayout(this);
         choices.addView(shapeRow, margin(8));
@@ -642,10 +642,6 @@ public final class MainActivity extends ScaledActivity {
             int index = SceneConfig.MASK_EXACT - i;
             TextView segment = Ui.segment(this, shapes[i]);
             Ui.setSegmentSelected(this, segment, index == maskShape);
-            if (city && index == SceneConfig.MASK_EXACT) {
-                segment.setEnabled(false);
-                segment.setAlpha(.38f);
-            }
             segment.setOnClickListener(v -> {
                 maskShape = index;
                 for (int j = 0; j < shapeRow.getChildCount(); j++) {
@@ -656,7 +652,7 @@ public final class MainActivity extends ScaledActivity {
             Ui.addSegment(shapeRow, segment);
         }
         choices.addView(hint(R.string.gauge_band_hint));
-        if (!city) choices.addView(hint(R.string.gauge_mask_precise));
+        choices.addView(hint(R.string.gauge_mask_precise));
         urbanScale = toggle(choices, R.string.urban_scale, prefs.getBoolean("urbanScale", false));
         choices.addView(hint(R.string.urban_scale_hint));
         Button replay = Ui.button(this, R.string.gauge_replay);
