@@ -203,15 +203,16 @@
     <string name="gauge_mask_count">Количество масок QNX без обоев</string>
     <string name="gauge_masks_below">Маски под штатной приборкой</string>
     <string name="gauge_masks_below_hint">Выключено — над приборкой. Для проверки под приборкой установите прозрачный фон в штатном приложении. Если шкалы пропадут, выключите этот режим и примените снова.</string>
-    <string name="city_mask_shape">Подложка шкал</string>
-    <string-array name="city_mask_shapes">
+    <string name="gauge_mask_shape">Подложка шкал</string>
+    <string-array name="gauge_mask_shapes">
         <item>Широкая</item>
         <item>Компактная</item>
+        <item>Узкая</item>
         <item>Точная</item>
     </string-array>
-    <string name="city_mask_hint">Компактная подложка оставляет сплошную полосу для маркера и небольшой запас вокруг цифр и рисок.</string>
-    <string name="gauge_mask_precise">Точный контур шкал</string>
-    <string name="gauge_mask_hint">0 — без масок, шкалы могут исчезнуть. 16 — исходное количество. Точный контур оставляет просветы между делениями. Результат виден на приборке после применения.</string>
+    <string name="gauge_band_hint">Компактная и узкая подложки сохраняют сплошную полосу под маркером. У узкой меньше отступы вокруг цифр и рисок.</string>
+    <string name="gauge_mask_precise">Точная подложка повторяет контур цифр и делений. С включёнными обоями форма подложки не применяется.</string>
+    <string name="gauge_mask_hint">0 — без масок, шкалы могут исчезнуть. 16 — исходное количество. Результат виден на приборке после применения.</string>
     <string name="gauge_position">Положение и размер</string>
     <string name="gauge_link">Связать положение и размер при одинаковой ориентации</string>
     <string name="gauge_landscape">Горизонтально</string>

@@ -119,8 +119,8 @@ public final class MainActivity extends ScaledActivity {
     private Switch grid;
     private int androidMask;
     private Button backgroundOutput;
-    private Switch rpmGauge, preciseMask, masksBelow;
-    private int cityMaskShape;
+    private Switch rpmGauge, masksBelow;
+    private int maskShape;
     private SeekBar maskCount;
     private Switch urbanScale, gaugeTrail, gaugeWelcome;
     private GaugeEditor gaugeEditor;
@@ -603,31 +603,33 @@ public final class MainActivity extends ScaledActivity {
         });
         maskCount = backgroundSlider(choices, R.string.gauge_mask_count, 0, SceneConfig.GAUGE_MASKS,
                 prefs.getInt("maskCount", SceneConfig.GAUGE_MASKS));
-        boolean exact = prefs.getBoolean("preciseMask", false);
-        if (SceneConfig.singleLayer(Vehicle.current())) {
-            String[] shapes = getResources().getStringArray(R.array.city_mask_shapes);
-            cityMaskShape = prefs.getInt("cityMaskShape", exact ? SceneConfig.MASK_EXACT : SceneConfig.MASK_WIDE);
-            choices.addView(label(R.string.city_mask_shape));
-            LinearLayout shapeRow = new LinearLayout(this);
-            choices.addView(shapeRow, margin(8));
-            for (int i = 0; i < shapes.length; i++) {
-                int index = i;
-                TextView segment = Ui.segment(this, shapes[i]);
-                Ui.setSegmentSelected(this, segment, index == cityMaskShape);
-                segment.setOnClickListener(v -> {
-                    cityMaskShape = index;
-                    for (int j = 0; j < shapes.length; j++) {
-                        Ui.setSegmentSelected(this, (TextView) shapeRow.getChildAt(j), j == index);
-                    }
-                    refreshPreview();
-                });
-                Ui.addSegment(shapeRow, segment);
-            }
-            choices.addView(hint(R.string.city_mask_hint));
+        boolean city = SceneConfig.singleLayer(Vehicle.current());
+        String[] shapes = getResources().getStringArray(R.array.gauge_mask_shapes);
+        int lastShape = city ? SceneConfig.MASK_SLIM : SceneConfig.MASK_EXACT;
+        maskShape = prefs.getInt(city ? "cityMaskShape" : "atlasMaskShape",
+                prefs.getBoolean("preciseMask", false) ? lastShape : SceneConfig.MASK_WIDE);
+        choices.addView(label(R.string.gauge_mask_shape));
+        LinearLayout shapeRow = new LinearLayout(this);
+        choices.addView(shapeRow, margin(8));
+        for (int i = 0; i <= lastShape; i++) {
+            int index = i;
+            TextView segment = Ui.segment(this, shapes[i]);
+            Ui.setSegmentSelected(this, segment, index == maskShape);
+            segment.setOnClickListener(v -> {
+                maskShape = index;
+                for (int j = 0; j < shapeRow.getChildCount(); j++) {
+                    Ui.setSegmentSelected(this, (TextView) shapeRow.getChildAt(j), j == index);
+                }
+                refreshPreview();
+            });
+            Ui.addSegment(shapeRow, segment);
+        }
+        choices.addView(hint(R.string.gauge_band_hint));
+        if (city) {
             masksBelow = toggle(choices, R.string.gauge_masks_below, prefs.getBoolean("masksBelow", false));
             choices.addView(hint(R.string.gauge_masks_below_hint));
         } else {
-            preciseMask = toggle(choices, R.string.gauge_mask_precise, exact);
+            choices.addView(hint(R.string.gauge_mask_precise));
         }
         choices.addView(hint(R.string.gauge_mask_hint));
         gaugeEditor = new GaugeEditor(choices, prefs);
@@ -1531,8 +1533,7 @@ public final class MainActivity extends ScaledActivity {
         config.speedLayout.copyFrom(gaugeEditor.speed);
         config.gaugeStyle = gaugeStyle;
         config.maskCount = maskCount.getProgress();
-        config.maskShape = preciseMask == null ? cityMaskShape
-                : preciseMask.isChecked() ? SceneConfig.MASK_EXACT : SceneConfig.MASK_WIDE;
+        config.maskShape = maskShape;
         config.masksBelow = masksBelow != null && masksBelow.isChecked();
         config.gaugeTheme = gaugeTheme;
         if (config.background.enabled) {
@@ -1702,9 +1703,9 @@ public final class MainActivity extends ScaledActivity {
         edit.putBoolean(SceneService.KEY_BOOT, boot.isChecked());
         edit.putBoolean(KEY_UNRESTRICTED, unrestricted.isChecked());
         if (masksBelow != null) {
-            edit.putBoolean("masksBelow", masksBelow.isChecked()).putInt("cityMaskShape", cityMaskShape);
+            edit.putBoolean("masksBelow", masksBelow.isChecked()).putInt("cityMaskShape", maskShape);
         } else {
-            edit.putBoolean("preciseMask", preciseMask.isChecked());
+            edit.putInt("atlasMaskShape", maskShape);
         }
         edit.putBoolean(KEY_DIRECT_CAR, !useGib.isChecked());
         informationPlacement.save(edit);

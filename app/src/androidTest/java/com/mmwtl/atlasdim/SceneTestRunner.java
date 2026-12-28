@@ -1165,7 +1165,23 @@ public final class SceneTestRunner extends Instrumentation {
         c.validate();
         check(c.androidMask == SceneConfig.LOCAL_GAUGES && c.window(SceneConfig.Kind.INFORMATION).z == 21,
                 "upgrade Cityray saved scene once");
-        c.maskShape = SceneConfig.MASK_EXACT;
+        SceneConfig atlas = new SceneConfig(Vehicle.G636);
+        atlas.maskShape = SceneConfig.MASK_SLIM;
+        String slim = atlas.toJson();
+        check(SceneConfig.fromJson(slim.replace("maskStyle", "maskShape")).maskShape == SceneConfig.MASK_EXACT,
+                "legacy Atlas contour");
+        atlas.rpmGauge = true;
+        atlas.background.enabled = false;
+        atlas.prepareBackground();
+        for (int shape = SceneConfig.MASK_WIDE; shape <= SceneConfig.MASK_EXACT; shape++) {
+            atlas.maskShape = shape;
+            SceneConfig restored = SceneConfig.fromJson(atlas.toJson());
+            restored.validate();
+            check(restored.maskShape == shape, "Atlas mask shape restored");
+            check((Gcp.backgroundBounds(restored).length > 56) == (shape != SceneConfig.MASK_WIDE),
+                    "Atlas mask packet");
+        }
+        c.maskShape = SceneConfig.MASK_SLIM;
         c.maskCount = 0;
         byte[] empty = Gcp.backgroundBounds(c);
         check(empty.length == 56 && intAt(empty, 52) == 0, "zero masks skip contour");
@@ -1174,7 +1190,7 @@ public final class SceneTestRunner extends Instrumentation {
         c.speedLayout.horizontal = true;
         c.speedLayout.set(153, 485, 100);
         c = SceneConfig.fromJson(c.toJson());
-        check(c.masksBelow && c.maskShape == SceneConfig.MASK_EXACT && c.maskCount == 4, "mask controls restored");
+        check(c.masksBelow && c.maskShape == SceneConfig.MASK_SLIM && c.maskCount == 4, "mask controls restored");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             c.gaugeStyle = style;
             c.prepareBackground();
@@ -1190,7 +1206,7 @@ public final class SceneTestRunner extends Instrumentation {
             byte[] band = Gcp.backgroundBounds(compact);
             int area = 0;
             for (int i = 56; i < band.length; i++) {
-                check((band[i] & bits[i]) == bits[i], "compact covers exact contour");
+                check((band[i] & bits[i]) == bits[i], "compact covers slim contour");
                 area += Integer.bitCount(band[i] & 255);
             }
             check(area > ink && area < 70000, "compact area " + style + ": " + area);

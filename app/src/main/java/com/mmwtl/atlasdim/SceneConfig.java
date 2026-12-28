@@ -47,7 +47,7 @@ final class SceneConfig {
     static final int LOCAL_GAUGES = 9;
     static final int GAUGE_MASKS = 16;
     int maskCount = GAUGE_MASKS;
-    static final int MASK_WIDE = 0, MASK_COMPACT = 1, MASK_EXACT = 2;
+    static final int MASK_WIDE = 0, MASK_COMPACT = 1, MASK_SLIM = 2, MASK_EXACT = 3;
     int maskShape;
     boolean masksBelow;
     int androidMask;
@@ -648,7 +648,7 @@ final class SceneConfig {
                     || background.z != (single ? CLUSTER_Z + 1 : 0) || grid) {
                 throw new IllegalArgumentException("Для локальных масок нужны шкалы без обоев на штатной позиции dpy-2");
             }
-            if (maskShape < MASK_WIDE || maskShape > MASK_EXACT || (maskShape == MASK_COMPACT && !single)) {
+            if (maskShape < MASK_WIDE || maskShape > (single ? MASK_SLIM : MASK_EXACT)) {
                 throw new IllegalArgumentException("Недоступная форма подложки");
             }
             if (maskCount < 0 || maskCount > GAUGE_MASKS) {
@@ -779,7 +779,7 @@ final class SceneConfig {
                     .put("speedHideMarks", speedLayout.hideMarks)
                     .put("speedHorizontal", speedLayout.horizontal).put("speedFlipped", speedLayout.flipped)
                     .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
-                    .put("maskCount", maskCount).put("maskShape", maskShape)
+                    .put("maskCount", maskCount).put("maskStyle", maskShape)
                     .put("masksBelow", masksBelow)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
@@ -851,7 +851,10 @@ final class SceneConfig {
         config.gaugeWelcome = json.optBoolean("gaugeWelcome", false);
         config.urbanScale = json.optBoolean("urbanScale", false);
         config.maskCount = json.optInt("maskCount", GAUGE_MASKS);
-        config.maskShape = json.optInt("maskShape", json.optBoolean("preciseMask") ? MASK_EXACT : MASK_WIDE);
+        // В старых профилях 2 означало точный контур на обеих моделях.
+        int oldShape = json.optInt("maskShape", json.optBoolean("preciseMask") ? 2 : MASK_WIDE);
+        config.maskShape = json.optInt("maskStyle",
+                oldShape == 2 && !singleLayer(config.vehicle) ? MASK_EXACT : oldShape);
         config.masksBelow = singleLayer(config.vehicle) && json.optBoolean("masksBelow");
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // В прежних сценах без обоев шкалы могли передаваться по TCP.

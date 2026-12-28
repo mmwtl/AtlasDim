@@ -350,7 +350,8 @@ final class ClusterGauge {
             for (int i = 0; i < 2; i++) {
                 ClusterGauge gauge = new ClusterGauge(i == 1);
                 gauge.contour = true;
-                gauge.compact = config.maskShape == SceneConfig.MASK_COMPACT;
+                gauge.slim = config.maskShape == SceneConfig.MASK_SLIM;
+                gauge.compact = gauge.slim || config.maskShape == SceneConfig.MASK_COMPACT;
                 gauge.draw(canvas, -1, config);
             }
             int[] row = new int[w];
@@ -369,7 +370,7 @@ final class ClusterGauge {
         }
     }
 
-    private boolean contour, compact;
+    private boolean contour, compact, slim;
 
     void draw(Canvas canvas, float value, SceneConfig config, float sweep) {
         canvas.save();
@@ -437,7 +438,7 @@ final class ClusterGauge {
         if (compact) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(18);
+            paint.setStrokeWidth(slim ? 7 : 18);
             paint.setColor(0xffffffff);
             for (int i = 0; i <= 80; i++) {
                 float t = i / 80f;
@@ -531,7 +532,7 @@ final class ClusterGauge {
             } else {
                 if (!contour) paint.setShadowLayer(4, 0, 1, 0xd0000916);
             }
-            paint.setStrokeWidth(compact ? width + 10 : width);
+            paint.setStrokeWidth(compact ? width + (slim ? 5 : 10) : width);
             int tickColor;
             if (red) tickColor = day ? 0xffaf0026 : passed ? 0xffff6672 : 0xb8ff4d5c;
             else if (proximity > 0.35f) tickColor = day ? pal.accent : 0xffffffff;
@@ -637,7 +638,7 @@ final class ClusterGauge {
         if (compact) {
             paint.setStyle(Paint.Style.FILL_AND_STROKE);
             paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeWidth(12);
+            paint.setStrokeWidth(slim ? 5 : 12);
         } else if (day) {
             int color = paint.getColor();
             paint.setStrokeJoin(Paint.Join.ROUND);
