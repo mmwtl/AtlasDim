@@ -326,5 +326,12 @@
     <string name="notification_channel">Приборка</string>
     <string name="notification_text">Окна на приборке</string>
     <string name="profiles_wide">Atlas Dim · Профили</string>
-    <string name="profiles_compact">Atlas Dim · Профили мини</string>
+    <string name="profiles_compact">Atlas Dim · Мини</string>
+    <string name="widget_open">Открыть Atlas Dim</string>
+    <string name="widget_auto">Авто</string>
+    <string name="widget_off">Приборка выключена. Нажмите на заголовок и выберите «Показать / применить».</string>
+    <string name="widget_prev">Предыдущий профиль</string>
+    <string name="widget_next">Следующий профиль</string>
+    <string name="widget_select">Выбрать профиль «%1$s»</string>
+    <string name="widget_selected">Выбран профиль «%1$s»</string>
 </resources>

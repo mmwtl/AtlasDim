@@ -4,4 +4,5 @@
     xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31"
     android:targetCellWidth="5" android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0"
+    android:previewImage="@drawable/profiles_wide_preview"
     android:initialLayout="@layout/profile_widget" android:widgetCategory="home_screen" />

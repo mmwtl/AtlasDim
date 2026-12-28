@@ -9,11 +9,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.View;
 import android.widget.RemoteViews;
+import android.widget.Toast;
 
 /** Два размера стандартного AppWidget. Цвета из AppWidgetOptions AtlasLauncher ThemeProvider. */
 public class ProfileWidget extends AppWidgetProvider {
@@ -64,6 +65,7 @@ public class ProfileWidget extends AppWidgetProvider {
         }
         Vehicle.init(context);
         if (!SceneService.isActive(context)) {
+            Toast.makeText(context, R.string.widget_off, Toast.LENGTH_SHORT).show();
             refresh(context);
             return;
         }
@@ -85,7 +87,8 @@ public class ProfileWidget extends AppWidgetProvider {
     }
 
     private static PendingIntent click(Context context, String command) {
-        if (command == null || !SceneService.isActive(context)) {
+        // Даже если лаунчер ещё показывает выключенный виджет, команды не открывают Activity.
+        if (command == null) {
             return PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     PendingIntent.FLAG_IMMUTABLE);
@@ -102,8 +105,10 @@ public class ProfileWidget extends AppWidgetProvider {
         int accent = options.getInt(THEME + "color_accent", 0xff9adbea);
         int surface = options.getInt(THEME + "color_surface", 0xff1a2028);
         int opacity = options.getInt(THEME + "effective_opacity", 96);
-        int width = Math.max(100, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, compact ? 200 : 420));
-        int height = Math.max(80, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 130));
+        int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        if (width <= 0) width = compact ? 200 : 420;
+        if (height <= 0) height = 130;
         int radius = options.getInt(THEME + "card_radius_dp", 20);
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.profile_widget);
         Bitmap panel = Bitmap.createBitmap(Math.min(800, width), Math.min(400, height), Bitmap.Config.ARGB_8888);
@@ -112,70 +117,74 @@ public class ProfileWidget extends AppWidgetProvider {
         paint.setAlpha(Math.max(0, Math.min(100, opacity)) * 255 / 100);
         new Canvas(panel).drawRoundRect(0, 0, panel.getWidth(), panel.getHeight(), radius, radius, paint);
         view.setImageViewBitmap(R.id.panel, panel);
-        String title = current == null ? "Atlas Dim" : (compact ? "" : "Atlas Dim · ") + current.label(context);
-        view.setTextViewText(R.id.active_profile, title);
-        view.setTextColor(R.id.active_profile, options.getInt(THEME + "color_text_primary", Ui.TEXT));
-        view.setOnClickPendingIntent(R.id.open_dim, click(context, null));
-        boolean auto = DriveProfiles.enabled(prefs), manual = auto && DriveProfiles.manual(prefs);
+        ProfileArt art = new ProfileArt(accent);
+        int primary = options.getInt(THEME + "color_text_primary", Ui.TEXT);
+        int secondary = options.getInt(THEME + "color_text_secondary", Ui.TEXT_SECONDARY);
+        int raised = options.getInt(THEME + "color_surface_raised", Ui.SURFACE_RAISED);
+        boolean auto = DriveProfiles.enabled(prefs);
+        boolean manual = auto && DriveProfiles.manual(prefs);
         DriveMode mode = DriveProfiles.current();
-        String hint = !active ? "Открыть Atlas Dim" : manual ? "До смены режима"
+        String appName = context.getString(R.string.app_name);
+        String hint = !active ? "Выключено" : manual ? "До смены режима"
                 : !auto ? "Вручную" : mode == null ? "Ждём режим" : mode.label;
-        view.setTextViewText(R.id.mode_hint, hint);
-        view.setTextColor(R.id.mode_hint, options.getInt(THEME + "color_text_secondary", Ui.TEXT_SECONDARY));
-        String resume = compact ? "↻ Авто" : "↻ Вернуть авто";
-        view.setTextViewText(R.id.automatic, manual ? resume : auto ? "✓ Авто" : "Авто");
-        view.setTextColor(R.id.automatic, auto && !manual ? accent
-                : options.getInt(THEME + "color_text_primary", Ui.TEXT));
+        String title = current == null ? appName : current.label(context);
+        if (compact) {
+            title = !active || title.equals(hint) ? appName : manual ? "Вручную" : hint;
+        } else if (title.equals(hint)) {
+            title = appName;
+        }
+        view.setImageViewBitmap(R.id.gauge, art.gauge(primary));
+        view.setViewVisibility(R.id.gauge, compact && width < 220 ? View.GONE : View.VISIBLE);
+        view.setTextViewText(R.id.active_profile, title);
+        view.setTextViewTextSize(R.id.active_profile, TypedValue.COMPLEX_UNIT_SP, compact ? 14 : 18);
+        view.setTextColor(R.id.active_profile, primary);
+        view.setTextViewText(R.id.mode_hint, !compact && (width >= 420 || title.length() < 13) ? "   ·   " + hint : "");
+        view.setTextColor(R.id.mode_hint, secondary);
+        view.setOnClickPendingIntent(R.id.open_dim, click(context, null));
+        boolean following = active && auto && !manual;
+        int content = following ? ProfileArt.contrast(accent) : primary;
+        view.setImageViewBitmap(R.id.auto_chip, art.automatic(following, raised, content));
+        view.setTextColor(R.id.auto_label, content);
+        String action = manual ? "Вернуть авто"
+                : auto ? "Отключить автопереключение" : "Включить автопереключение";
+        view.setContentDescription(R.id.automatic, active ? action : context.getString(R.string.widget_off));
         view.setOnClickPendingIntent(R.id.automatic, click(context, "auto"));
         view.removeAllViews(R.id.profile_buttons);
+        int h = Math.max(50, Math.min(180, height - 62));
         if (compact) {
-            int color = options.getInt(THEME + "color_surface_raised", Ui.SURFACE_RAISED);
-            int text = options.getInt(THEME + "color_text_primary", Ui.TEXT);
-            tile(context, view, "‹", "prev", null, false, color, text);
-            tile(context, view, "›", "next", null, false, color, text);
+            AppearanceProfile shown = current == null ? AppearanceProfile.current(prefs) : current;
+            int w = Math.max(135, Math.min(420, width - 18));
+            view.setViewVisibility(R.id.panorama, View.VISIBLE);
+            view.setImageViewBitmap(R.id.panorama, art.scene(shown, shown.image(prefs), w, h, active, true));
+            view.setViewVisibility(R.id.compact_title, View.VISIBLE);
+            view.setTextViewText(R.id.compact_title, shown.label(context));
+            view.setTextViewTextSize(R.id.compact_title, TypedValue.COMPLEX_UNIT_SP, w < 185 ? 17 : 20);
+            arrow(context, view, "prev", R.string.widget_prev);
+            arrow(context, view, "next", R.string.widget_next);
         } else {
+            int w = Math.max(48, Math.min(180, (width - 18) / AppearanceProfile.values().length - 6));
             for (AppearanceProfile profile : AppearanceProfile.values()) {
-                tile(context, view, profile.label(context), profile.name(), profile.image(prefs),
-                        profile == current, accent, Color.WHITE);
+                boolean selected = profile == current;
+                RemoteViews tile = new RemoteViews(context.getPackageName(), R.layout.profile_tile);
+                tile.setImageViewBitmap(R.id.wallpaper, art.scene(profile, profile.image(prefs), w, h, selected, false));
+                String label = profile.label(context);
+                tile.setTextViewText(R.id.name, label);
+                tile.setTextViewTextSize(R.id.name, TypedValue.COMPLEX_UNIT_SP, w < 70 ? 12 : w < 90 ? 14 : 16);
+                int pad = Ui.dp(context, w < 70 ? 6 : w < 90 ? 8 : 10);
+                tile.setViewPadding(R.id.name, pad, 0, pad / 2, pad);
+                tile.setContentDescription(R.id.tile, context.getString(selected
+                        ? R.string.widget_selected : R.string.widget_select, label));
+                tile.setOnClickPendingIntent(R.id.tile, click(context, profile.name()));
+                view.addView(R.id.profile_buttons, tile);
             }
         }
         return view;
     }
 
-    private static void tile(Context context, RemoteViews parent, String label, String action,
-            String fill, boolean selected, int color, int text) {
-        RemoteViews tile = new RemoteViews(context.getPackageName(), R.layout.profile_tile);
-        Bitmap bitmap = Bitmap.createBitmap(200, 124, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        paint.setColor(fill == null ? color : 0xff14253a);
-        canvas.drawRoundRect(0, 0, 200, 124, 19, 19, paint);
-        if (fill == null) {
-            tile.setTextViewTextSize(R.id.name, android.util.TypedValue.COMPLEX_UNIT_SP, 28);
-            tile.setContentDescription(R.id.tile, action.equals("prev") ? "Предыдущий профиль" : "Следующий профиль");
-        } else {
-            if (Backgrounds.isImage(fill)) {
-                Bitmap image = Backgrounds.thumbnail(fill, 200);
-                if (image != null) {
-                    paint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
-                    canvas.drawBitmap(image, Backgrounds.cover(image.getWidth(), image.getHeight(), 200, 124),
-                            new Rect(0, 0, 200, 124), paint);
-                    paint.setXfermode(null);
-                }
-            }
-            paint.setColor(0x60000000);
-            canvas.drawRoundRect(0, 0, 200, 124, 19, 19, paint);
-            if (selected) {
-                paint.setColor(color);
-                paint.setStrokeWidth(6);
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawRoundRect(3, 3, 197, 121, 17, 17, paint);
-            }
-        }
-        tile.setImageViewBitmap(R.id.wallpaper, bitmap);
-        tile.setTextViewText(R.id.name, label);
-        tile.setTextColor(R.id.name, text);
-        tile.setOnClickPendingIntent(R.id.tile, click(context, action));
-        parent.addView(R.id.profile_buttons, tile);
+    private static void arrow(Context context, RemoteViews parent, String action, int description) {
+        RemoteViews arrow = new RemoteViews(context.getPackageName(), R.layout.profile_arrow);
+        arrow.setContentDescription(R.id.arrow, context.getString(description));
+        arrow.setOnClickPendingIntent(R.id.arrow, click(context, action));
+        parent.addView(R.id.profile_buttons, arrow);
     }
 }

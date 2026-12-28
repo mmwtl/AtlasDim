@@ -54,6 +54,7 @@ public final class SceneTestRunner extends Instrumentation {
                 return;
             }
             profiles();
+            profileWidgets();
             rpmGauge();
             transparentGauges();
             directBackground();
@@ -844,6 +845,41 @@ public final class SceneTestRunner extends Instrumentation {
                 && !SettingsBackup.export(draft, "test").contains(AppearanceProfile.PREFIX),
                 "switching display does not replace editor or export private profiles");
         pass("Independent appearance profiles, export and applied scene isolation");
+    }
+
+    void profileWidgets() {
+        android.content.Context context = getTargetContext();
+        runOnMainSync(() -> {
+            for (boolean compact : new boolean[] {false, true}) {
+                int width = compact ? 172 : 350;
+                Bundle options = new Bundle();
+                options.putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width);
+                options.putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 124);
+                android.widget.RemoteViews widget = ProfileWidget.views(context, options, compact);
+                android.view.View view = widget.apply(context, new android.widget.FrameLayout(context));
+                android.view.ViewGroup buttons = view.findViewById(R.id.profile_buttons);
+                check(buttons.getChildCount() == (compact ? 2 : AppearanceProfile.values().length),
+                        "profile widget controls");
+                for (int i = 0; i < buttons.getChildCount(); i++) {
+                    check(buttons.getChildAt(i).hasOnClickListeners(), "profile widget action " + i);
+                }
+                check(view.findViewById(R.id.automatic).hasOnClickListeners()
+                        && view.findViewById(R.id.open_dim).hasOnClickListeners(), "widget header actions");
+                int xml = compact ? R.xml.profiles_compact : R.xml.profiles_wide;
+                try (android.content.res.XmlResourceParser parser = context.getResources().getXml(xml)) {
+                    while (parser.next() != android.content.res.XmlResourceParser.START_TAG) {
+                        check(parser.getEventType() != android.content.res.XmlResourceParser.END_DOCUMENT,
+                                "missing widget metadata");
+                    }
+                    int image = parser.getAttributeResourceValue("http://schemas.android.com/apk/res/android",
+                            "previewImage", 0);
+                    check(image != 0 && context.getDrawable(image) != null, "widget picker preview");
+                } catch (IOException | org.xmlpull.v1.XmlPullParserException e) {
+                    throw new AssertionError(e);
+                }
+            }
+        });
+        pass("Both launcher widget layouts, actions and picker previews");
     }
 
     void rpmGauge() throws Exception {
