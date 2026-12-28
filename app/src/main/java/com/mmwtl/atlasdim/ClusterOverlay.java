@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
+import android.graphics.RenderNode;
 import android.graphics.PorterDuff;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
@@ -22,6 +23,9 @@ final class ClusterOverlay extends View {
     private final Deposits deposits = new Deposits();
     private final ClusterGauge tachometer = new ClusterGauge(false);
     private final ClusterGauge speedometer = new ClusterGauge(true);
+    private final GaugeCache rpmCache = new GaugeCache();
+    private final GaugeCache speedCache = new GaugeCache();
+    private final Runnable checkReadings = this::checkReadings;
     private final Paint marker = new Paint();
     private final WindowManager manager;
     private SceneConfig config, previous;
@@ -91,6 +95,9 @@ final class ClusterOverlay extends View {
             }
             fadeStart = -1;
         }
+        removeCallbacks(checkReadings);
+        rpmCache.reset();
+        speedCache.reset();
         config = next;
         deposits.update(next, SystemClock.uptimeMillis());
         invalidate();
@@ -103,6 +110,7 @@ final class ClusterOverlay extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(checkReadings);
         super.onDetachedFromWindow();
         if (onLost != null) onLost.run();
     }
@@ -149,10 +157,81 @@ final class ClusterOverlay extends View {
             float sweep = SceneService.sweep(now, speed);
             canvas.save();
             if (Vehicle.cityray(config.vehicle)) canvas.clipOutRect(1815, 440, 1890, 532);
-            tachometer.transition(canvas, shownRpm, config, sweep, previous, alpha);
-            speedometer.transition(canvas, shownSpeed, config, sweep, previous, alpha);
+            drawGauge(canvas, tachometer, rpmCache, config.rpmLayout, shownRpm, sweep, alpha);
+            drawGauge(canvas, speedometer, speedCache, config.speedLayout, shownSpeed, sweep, alpha);
             canvas.restore();
         }
-        if (previous != null || config.rpmGauge || config.grid || config.animatedBackground()) postInvalidateOnAnimation();
+        if (previous != null || config.grid || config.animatedBackground()) {
+            postInvalidateOnAnimation();
+        } else if (config.rpmGauge) {
+            removeCallbacks(checkReadings);
+            postOnAnimation(checkReadings);
+        }
+    }
+
+    // Опрос на каждом VSync, даже если на экране остаётся предыдущий кадр.
+    private void checkReadings() {
+        long now = SystemClock.elapsedRealtime();
+        float rpm = SceneService.telemetry(config.host).rpm(now);
+        float speed = CarSensors.speedKmh(now);
+        if (rpm != rpmCache.value || speed != speedCache.value || SceneService.sweep(now, speed) >= 0) {
+            invalidate();
+            return;
+        }
+        // Не даём паузе в отрисовке сбросить сглаживание при следующем изменении.
+        tachometer.advance(rpm, now);
+        speedometer.advance(speed, now);
+        postOnAnimation(checkReadings);
+    }
+
+    private void drawGauge(Canvas canvas, ClusterGauge gauge, GaugeCache cache, GaugeLayout layout,
+            float value, float sweep, int alpha) {
+        if (Build.VERSION.SDK_INT >= 29 && canvas.isHardwareAccelerated() && previous == null
+                && sweep < 0 && !gauge.animating() && !(config.gaugeTrail && gauge.trailing())) {
+            if (cache.value == value) {
+                cache.draw(canvas, gauge, layout, config);
+                return;
+            }
+            cache.value = value;
+            cache.valid = false;
+        } else {
+            cache.value = Float.NaN;
+        }
+        gauge.transition(canvas, value, config, sweep, previous, alpha);
+    }
+
+    /** Записываем только устоявшееся показание. Движущаяся шкала рисуется напрямую. */
+    private static final class GaugeCache {
+        private RenderNode node;
+        private float value = Float.NaN;
+        private boolean valid;
+
+        void reset() {
+            node = null;
+            value = Float.NaN;
+            valid = false;
+        }
+
+        @android.annotation.TargetApi(29)
+        void draw(Canvas canvas, ClusterGauge gauge, GaugeLayout layout, SceneConfig config) {
+            if (node == null) {
+                node = new RenderNode("AtlasDim gauge");
+                node.setUseCompositingLayer(true, null);
+            }
+            if (!valid || !node.hasDisplayList()) {
+                int x = layout.center(layout == config.speedLayout);
+                int w = layout.halfWidth() + 48, h = layout.halfHeight() + 48;
+                node.setPosition(x - w, layout.y - h, x + w, layout.y + h);
+                Canvas layer = node.beginRecording();
+                try {
+                    layer.translate(w - x, h - layout.y);
+                    gauge.draw(layer, value, config);
+                } finally {
+                    node.endRecording();
+                }
+                valid = true;
+            }
+            canvas.drawRenderNode(node);
+        }
     }
 }

@@ -286,18 +286,40 @@ final class SceneRenderer {
         paint.setColor(Color.WHITE);
     }
 
+    // Исходные параметры зависят только от вида частицы и её номера.
+    // 100% густоты — максимум 300 частиц. Порядок генерации совпадает с QNX.
+    private static final class Seeds {
+        static final Seeds SNOW = new Seeds(636);
+        static final Seeds[] KINDS = new Seeds[SceneConfig.ParticleKind.values().length];
+        static {
+            for (int i = 0; i < KINDS.length; i++) KINDS[i] = new Seeds(812 + i);
+        }
+
+        final float[] depth = new float[300];
+        final double[] x = new double[300], phase = new double[300];
+
+        Seeds(int seed) {
+            java.util.Random random = new java.util.Random(seed);
+            for (int i = 0; i < depth.length; i++) {
+                depth[i] = random.nextFloat();
+                x[i] = random.nextDouble();
+                phase[i] = random.nextDouble();
+            }
+        }
+    }
+
     private static void particles(Canvas canvas, SceneConfig config, SceneConfig.ParticleKind kind,
             int w, int h, Paint paint, long timeMs) {
         SceneConfig.Particles p = config.particles[kind.ordinal()];
         if (p.density == 0) return;
         double t = timeMs / 1000.0 * p.speed / 100;
         float size = p.size / 100f;
-        java.util.Random random = new java.util.Random(812 + kind.ordinal());
+        Seeds seeds = Seeds.KINDS[kind.ordinal()];
         int count = p.density * (kind == SceneConfig.ParticleKind.RAIN ? 3 : kind == SceneConfig.ParticleKind.LEAVES ? 1 : 2);
         for (int i = 0; i < count; i++) {
-            float d = random.nextFloat();
-            float x = (float) (random.nextDouble() * w);
-            double phase = random.nextDouble();
+            float d = seeds.depth[i];
+            float x = (float) (seeds.x[i] * w);
+            double phase = seeds.phase[i];
             float r = size * (0.5f + d);
             switch (kind) {
                 case RAIN: {
@@ -406,13 +428,12 @@ final class SceneRenderer {
             float size = config.snowSize / 100f;
             float margin = Math.max(4, 3.1f * size);
             double fallTime = seconds * config.snowSpeed / 100.0;
-            // Одинаковое зерно сохраняет траектории при смене густоты и пропуске кадров.
-            java.util.Random random = new java.util.Random(636);
+            Seeds seeds = Seeds.SNOW;
             paint.setColor(Color.WHITE);
             for (int i = 0; i < config.snow * 3; i++) {
-                float depth = random.nextFloat();
-                double x = random.nextDouble() * w;
-                double y = random.nextDouble() * (h + 2 * margin);
+                float depth = seeds.depth[i];
+                double x = seeds.x[i] * w;
+                double y = seeds.phase[i] * (h + 2 * margin);
                 x += 13 * Math.sin(seconds * (0.4 + depth * 0.3) + i);
                 y = (y + fallTime * (12 + depth * 28)) % (h + 2 * margin) - margin;
                 paint.setAlpha(70 + (int) (150 * depth));
