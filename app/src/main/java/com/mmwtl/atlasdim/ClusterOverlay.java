@@ -30,6 +30,8 @@ final class ClusterOverlay extends View {
     private final WindowManager manager;
     private SceneConfig config, previous;
     private Bitmap oldBackground;
+    private RenderNode backdrop;
+    private final Paint effects = new Paint();
     private long fadeStart;
     private Runnable onLost;
 
@@ -98,6 +100,7 @@ final class ClusterOverlay extends View {
         removeCallbacks(checkReadings);
         rpmCache.reset();
         speedCache.reset();
+        backdrop = null;
         config = next;
         deposits.update(next, SystemClock.uptimeMillis());
         invalidate();
@@ -122,7 +125,11 @@ final class ClusterOverlay extends View {
             canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
         } else {
             canvas.drawColor(Color.BLACK);
-            SceneRenderer.drawAt(canvas, config, layer, "", 0, 0);
+            if (Build.VERSION.SDK_INT >= 29 && canvas.isHardwareAccelerated()) {
+                drawBackground(canvas, layer);
+            } else {
+                SceneRenderer.drawAt(canvas, config, layer, "", 0, 0);
+            }
             deposits.draw(canvas, layer, SystemClock.uptimeMillis());
         }
         long time = SystemClock.uptimeMillis();
@@ -161,11 +168,39 @@ final class ClusterOverlay extends View {
             drawGauge(canvas, speedometer, speedCache, config.speedLayout, shownSpeed, sweep, alpha);
             canvas.restore();
         }
-        if (previous != null || config.grid || config.animatedBackground()) {
+        if (previous != null || config.grid
+                || (config.androidMask < SceneConfig.LOCAL_GAUGES && config.animatedBackground())) {
             postInvalidateOnAnimation();
         } else if (config.rpmGauge) {
             removeCallbacks(checkReadings);
             postOnAnimation(checkReadings);
+        }
+    }
+
+    @android.annotation.TargetApi(29)
+    private void drawBackground(Canvas canvas, SceneConfig.Layer layer) {
+        if (backdrop == null || !backdrop.hasDisplayList()) {
+            backdrop = new RenderNode("AtlasDim backdrop");
+            backdrop.setPosition(layer.x, layer.y, layer.x + layer.w, layer.y + layer.h);
+            // Для простых обоев повторно используем команды без дополнительной текстуры.
+            backdrop.setUseCompositingLayer(config.alpha != 255 || config.edgeShade > 0 || config.grid, null);
+            Canvas recording = backdrop.beginRecording();
+            try {
+                SceneRenderer.drawBackdrop(recording, config, layer, new Paint(Paint.ANTI_ALIAS_FLAG));
+            } finally {
+                backdrop.endRecording();
+            }
+        }
+        canvas.drawRenderNode(backdrop);
+        if (config.animatedBackground()) {
+            canvas.save();
+            canvas.translate(layer.x, layer.y);
+            canvas.clipRect(0, 0, layer.w, layer.h);
+            effects.reset();
+            effects.setAntiAlias(true);
+            effects.setColor(Color.WHITE);
+            SceneRenderer.drawEffects(canvas, config, layer.w, layer.h, effects, SystemClock.uptimeMillis());
+            canvas.restore();
         }
     }
 

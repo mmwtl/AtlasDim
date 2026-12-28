@@ -146,7 +146,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/18'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/19'
     direct_masks(exe)
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, TEST_LOCAL='1', UBSAN_OPTIONS='halt_on_error=1'))

@@ -143,6 +143,8 @@ static void init_glow(void) {
     }
 }
 
+static void blend(uint8_t *p, unsigned rgb, unsigned a);
+
 static void fireflies(uint8_t *buffer, int stride, double seconds) {
     double t = seconds * fx.light_speed / 100.0;
     for (unsigned i = 0; i < fx.lights; ++i) {
@@ -151,21 +153,18 @@ static void fireflies(uint8_t *buffer, int stride, double seconds) {
         float cx = box.w*(0.08 + (i*317+99)%840/1000.0) + 28*wave(t*(0.19+i%3*0.04) + i*3.2);
         float cy = box.h*(0.27 + (i*173+65)%560/1000.0) + 16*wave(t*0.31+i) + 5*wave(t*0.63+i*1.7);
         float radius = (14 + i*7%11) * fx.light_size / 100.f;
+        int left = cx-radius < 0 ? 0 : (int)(cx-radius);
+        int right = cx+radius >= box.w ? box.w-1 : (int)(cx+radius);
         for (int y = (int)(cy-radius); y <= cy+radius; ++y) {
             if (y < 0 || y >= box.h) continue;
             uint8_t *row = buffer + y*stride;
-            for (int x = (int)(cx-radius); x <= cx+radius; ++x) {
-                if (x < 0 || x >= box.w) continue;
+            for (int x = left; x <= right; ++x) {
                 float dx = x+0.5f-cx, dy = y+0.5f-cy;
                 unsigned r = __builtin_sqrtf(dx*dx + dy*dy) * (255.f/radius);
                 if (r >= 255) continue;
                 unsigned a = glow[r][3] * pulse;
                 if (!a) continue;
-                uint8_t *p = row + x*4;
-                for (int c = 0; c < 4; ++c) {
-                    unsigned target = c == 3 ? 255 : glow[r][c];
-                    p[c] = (p[c]*(255-a) + target*a + 127)/255;
-                }
+                blend(row + x*4, glow[r][0] | (glow[r][1]<<8) | (glow[r][2]<<16), a);
             }
         }
     }
@@ -223,7 +222,8 @@ static void fog(uint8_t *buffer, int stride, double seconds) {
             memcpy(buffer + y*stride, buffer + (y-1)*stride, box.w*4);
             continue;
         }
-        previous = line;
+        // With stars or rain codes underneath, reuse alpha, never the blended output.
+        static uint8_t opacity[3][MAX_W];
         for (int i = 0; i < 3; ++i) {
             int v = line - 24 - i*34;
             if (v < 0 || v >= 96) continue;
@@ -232,13 +232,18 @@ static void fog(uint8_t *buffer, int stride, double seconds) {
             unsigned strength = fx.fog * (100 - i*15) / 50;
             uint8_t *row = buffer + y*stride;
             unsigned u = step/2 - (offset << 8) - 32768;
-            for (int x = 0; x < box.w; ++x, u += step) {
-                unsigned k = (u >> 16) & 511, f = (u >> 8) & 255;
-                unsigned a = ((256-f)*mist[v][k] + f*mist[v][(k+1)&511]) * strength >> 16;
-                if (!a) continue;
-                blend(row + x*4, 0xb5c9da, a);
+            if (previous != line) {
+                for (int x = 0; x < box.w; ++x, u += step) {
+                    unsigned k = (u >> 16) & 511, f = (u >> 8) & 255;
+                    opacity[i][x] = ((256-f)*mist[v][k] + f*mist[v][(k+1)&511]) * strength >> 16;
+                }
+            }
+            for (int x = 0; x < box.w; ++x) {
+                unsigned a = opacity[i][x];
+                if (a) blend(row + x*4, 0xb5c9da, a);
             }
         }
+        previous = line;
     }
 }
 
@@ -317,9 +322,11 @@ static void cyber(uint8_t *buffer, int stride, double seconds) {
         int n = (8+i%8)*fx.cyber_length/100;
         int period = box.h+6*unit*n;
         int head = (int)wrap(i*137+t*(53+i*29%80), period);
+        unsigned code = i*13 + (uint64_t)(t*(2+i%3));
         for (int j = 0; j < n; ++j) {
             int y = head-(6*j+5)*unit;
-            if (y >= box.h || y+5*unit <= 0) continue;
+            if (y+5*unit <= 0) break;
+            if (y >= box.h) continue;
             unsigned a = j ? 190*(n-j)*(n-j)/(n*n) : 243;
             if (!j) {
                 for (int v = -4*unit; v <= 4*unit; ++v)
@@ -328,7 +335,7 @@ static void cyber(uint8_t *buffer, int stride, double seconds) {
                         pixel(buffer, stride, x+u, y+2*unit+v, color, 90*f*f);
                     }
             }
-            glyph(buffer, stride, x-3*unit/2, y, unit, i*13+j*3+(uint64_t)(t*(2+i%3)),
+            glyph(buffer, stride, x-3*unit/2, y, unit, code+j*3,
                   j ? color : 0xecffff, a);
         }
     }
@@ -352,17 +359,25 @@ static void lightning(uint8_t *buffer, int stride, double t) {
             memcpy(buffer + y*stride, buffer + (y-1)*stride, box.w*4);
             continue;
         }
-        previous = v;
+        static uint8_t clouds[MAX_W];
         float dy = (y-box.h*.15f)/ry;
         unsigned u = step/2 - (shift << 8) - 32768;
-        for (int x = 0; x < box.w; ++x, u += step) {
-            unsigned k = (u >> 16) & 511, fraction = (u >> 8) & 255;
-            unsigned cloud = ((256-fraction)*mist[v][k] + fraction*mist[v][(k+1)&511]) >> 8;
-            if (cloud) pixel(buffer, stride, x, y, 0x465784, cloud*p.density/220);
+        if (v != previous) {
+            for (int x = 0; x < box.w; ++x, u += step) {
+                unsigned k = (u >> 16) & 511, fraction = (u >> 8) & 255;
+                clouds[x] = ((256-fraction)*mist[v][k] + fraction*mist[v][(k+1)&511]) >> 8;
+            }
+            previous = v;
+        }
+        uint8_t *row = buffer + y*stride;
+        for (int x = 0; x < box.w; ++x) {
+            unsigned cloud = clouds[x], a = cloud*p.density/220;
+            if (a) blend(row + x*4, 0x465784, a);
             if (power > 0) {
                 float dx = (x-cx)/rx;
                 float f = clamp(1-dx*dx-dy*dy);
-                pixel(buffer, stride, x, y, 0xb5cfff, (95+cloud*.54f)*power*f*f);
+                unsigned flash = (95+cloud*.54f)*power*f*f;
+                if (flash) blend(row + x*4, 0xb5cfff, flash);
             }
         }
     }
@@ -409,17 +424,39 @@ static void petal(uint8_t *buffer, int stride, float x, float y, float a, float 
     }
 }
 
+// Seeded once, independent of resolution, density and animation time.
+typedef struct { double x, phase; float depth; } ParticleSeed;
+static ParticleSeed seeds[SAKURA+1][300], snow_seeds[300];
+
+static void init_particles(void) {
+    for (int kind = 0; kind <= SAKURA+1; ++kind) {
+        ParticleSeed *out = kind > SAKURA ? snow_seeds : seeds[kind];
+        uint64_t seed = (kind > SAKURA ? 636 : 812+kind) ^ 0x5deece66dULL;
+        for (int i = 0; i < 300; ++i) {
+            out[i].depth = bits(&seed, 24)/16777216.f;
+            out[i].x = fraction(&seed);
+            out[i].phase = fraction(&seed);
+        }
+    }
+}
+
 static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kind) {
     Particles p = fx.particles[kind];
     if (!p.density) return;
     double t = seconds*p.speed/100;
     float size = p.size/100.f;
-    uint64_t seed = (812 + kind) ^ 0x5deece66dULL;
+    double drift = 0;
+    if (kind == SAKURA) {
+        double cycle = wrap(t, 11);
+        double gust = cycle < 3 ? 60*(cycle-wave(cycle*2.0943951)/2.0943951) : 180;
+        drift = 180*(uint64_t)(t/11)+gust;
+    }
+    const ParticleSeed *initial = seeds[kind];
     unsigned count = p.density * (kind == RAIN ? 3 : kind == LEAVES ? 1 : 2);
     for (unsigned i = 0; i < count; ++i) {
-        float d = bits(&seed, 24)/16777216.f;
-        float x = fraction(&seed)*box.w;
-        double phase = fraction(&seed);
+        float d = initial[i].depth;
+        float x = initial[i].x*box.w;
+        double phase = initial[i].phase;
         float r = size*(.5f+d);
         if (kind == RAIN) {
             float length = 20*r;
@@ -428,9 +465,6 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
             streak(buffer, stride, x, y, length*.18f, -length, .55f+r*.65f, 0xacd6ff, 55+110*d);
         } else if (kind == SAKURA) {
             double angle = t*(.8+d)+i;
-            double cycle = wrap(t, 11);
-            double gust = cycle < 3 ? 60*(cycle-wave(cycle*2.0943951)/2.0943951) : 180;
-            double drift = 180*(uint64_t)(t/11)+gust;
             float a = 10*r, b = a*(.4f+.25f*wave(angle*1.43));
             float y = wrap(phase*(box.h+2*a)+t*(23+44*d), box.h+2*a)-a;
             x = wrap(x+32+a+30*wave(angle)+t*(12+18*d)+drift*(.5+d), box.w+2*a)-a;
@@ -663,14 +697,13 @@ static void render_effects(uint8_t *buffer, int stride, double seconds) {
     if (fx.particles[CYBER].density) cyber(buffer, stride, seconds);
     if (fx.fog) fog(buffer, stride, seconds);
     if (fx.lights) fireflies(buffer, stride, seconds);
-    uint64_t seed = 636 ^ 0x5deece66dULL;
     float size = fx.size / 100.f;
     float margin = size * 3.1f > 4 ? size * 3.1f : 4;
     double period = box.h + 2 * margin;
     for (unsigned i = 0; i < fx.density * 3; ++i) {
-        float depth = bits(&seed, 24) / 16777216.f;
-        float cx = fraction(&seed)*box.w + 13 * wave(seconds*(0.4 + depth*0.3) + i);
-        float cy = wrap(fraction(&seed)*period + seconds*fx.speed/100*(12+depth*28), period) - margin;
+        float depth = snow_seeds[i].depth;
+        float cx = snow_seeds[i].x*box.w + 13 * wave(seconds*(0.4 + depth*0.3) + i);
+        float cy = wrap(snow_seeds[i].phase*period + seconds*fx.speed/100*(12+depth*28), period) - margin;
         float radius = (0.9f + depth*2.2f)*size;
         for (int y = (int)(cy-radius-1); y <= cy+radius+1; ++y) {
             if (y < 0 || y >= box.h) continue;
@@ -681,10 +714,7 @@ static void render_effects(uint8_t *buffer, int stride, double seconds) {
                 float coverage = clamp(radius + 0.5f - __builtin_sqrtf(dx*dx + dy*dy));
                 unsigned a = (70 + (int)(150*depth)) * coverage;
                 if (!a) continue;
-                uint8_t *p = row + x*4;
-                for (int c = 0; c < 4; ++c) {
-                    p[c] = (p[c]*(255-a) + 255*a + 127)/255;
-                }
+                blend(row + x*4, 0xffffff, a);
             }
         }
     }
@@ -859,7 +889,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/18\n";
+        const char version[] = "atlasdim-background/19\n";
         write(1, version, sizeof version - 1);
         return 0;
     }
@@ -877,6 +907,7 @@ int main(int argc, char **argv) {
         for (int j = 0; j < 8; ++j) v = (v >> 1) ^ ((v & 1) ? 0xedb88320u : 0);
         table[i] = v;
     }
+    init_particles();
     init_glow();
     init_fog();
     signal(SIGPIPE, SIG_IGN);

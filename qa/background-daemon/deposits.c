@@ -51,6 +51,7 @@ static void check_deposits(unsigned edge) {
 }
 
 static void check_cityray_prnd_cutout(void) {
+    init_particles();
     init_glow();
     init_fog();
     fx = (Effects){

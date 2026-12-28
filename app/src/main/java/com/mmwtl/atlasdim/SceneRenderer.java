@@ -116,12 +116,16 @@ final class SceneRenderer {
     }
 
     // Траектории и цвета повторяются в qnx/src/background.c. За основу взят ранний ForestAnimation.
+    private static final RadialGradient FIREFLY = new RadialGradient(0, 0, 1,
+                new int[] {0xfffffac2, 0xe6fff7a4, 0x4cd5e85c, 0x00b3d263},
+                new float[] {0, 0.12f, 0.35f, 1}, Shader.TileMode.CLAMP);
+
+    private static final RadialGradient FLASH = new RadialGradient(0, 0, 1, 0xcfb5cfff, 0x00b5cfff, Shader.TileMode.CLAMP);
+
     private static void drawFireflies(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
         double seconds = timeMs / 1000.0;
         double t = seconds * config.fireflySpeed / 100.0;
-        paint.setShader(new RadialGradient(0, 0, 1,
-                new int[] {0xfffffac2, 0xe6fff7a4, 0x4cd5e85c, 0x00b3d263},
-                new float[] {0, 0.12f, 0.35f, 1}, Shader.TileMode.CLAMP));
+        paint.setShader(FIREFLY);
         for (int i = 0; i < config.fireflies; i++) {
             double phase = 0.5 + 0.5 * Math.sin(seconds * (0.72 + i % 5 * 0.09) + i * 2.17);
             float x = (float) (w * (0.08 + (i * 317 + 99) % 840 / 1000.0)
@@ -170,17 +174,17 @@ final class SceneRenderer {
         static void draw(Canvas canvas, SceneConfig config, int w, int h, Paint paint, long timeMs) {
             double t = timeMs / 1000.0 * config.fogSpeed / 100;
             paint.setFilterBitmap(true);
+            canvas.save();
+            canvas.scale(w / 512f, h / 192f);
             for (int i = 0; i < 3; i++) {
                 double offset = i * 173 + t * (i == 1 ? -3 : 2 + i * 2);
                 float x = (float) (offset - 512 * Math.floor(offset / 512));
-                canvas.save();
-                canvas.scale(w / 512f, h / 192f);
-                canvas.translate(x, 24 + i * 34);
+                int y = 24 + i * 34;
                 paint.setAlpha(config.fog * (100 - i * 15) / 50);
-                canvas.drawBitmap(TILE, -512, 0, paint);
-                canvas.drawBitmap(TILE, 0, 0, paint);
-                canvas.restore();
+                canvas.drawBitmap(TILE, x - 512, y, paint);
+                canvas.drawBitmap(TILE, x, y, paint);
             }
+            canvas.restore();
             paint.setAlpha(255);
             paint.setFilterBitmap(false);
         }
@@ -220,9 +224,11 @@ final class SceneRenderer {
             int unit = 1 + (2 + i % 3) * p.size / 100;
             int n = (8 + i % 8) * config.cyberLength / 100;
             int head = (int) ((i * 137 + t * (53 + i * 29 % 80)) % (h + 6 * unit * n));
+            int code = i * 13 + (int) (long) (t * (2 + i % 3));
             for (int j = 0; j < n; j++) {
                 int y = head - (6 * j + 5) * unit;
-                if (y >= h || y + 5 * unit <= 0) continue;
+                if (y + 5 * unit <= 0) break;
+                if (y >= h) continue;
                 if (j == 0) {
                     paint.setColor(color);
                     paint.setAlpha(38);
@@ -233,8 +239,7 @@ final class SceneRenderer {
                 canvas.save();
                 canvas.translate(x - 3 * unit / 2, y);
                 canvas.scale(unit, unit);
-                int code = (int) (i * 13 + j * 3 + (long) (t * (2 + i % 3)));
-                canvas.drawPath(GLYPHS[code & 7], paint);
+                canvas.drawPath(GLYPHS[(code + j * 3) & 7], paint);
                 canvas.restore();
             }
         }
@@ -266,7 +271,7 @@ final class SceneRenderer {
         canvas.save();
         canvas.translate(cx, h * .15f);
         canvas.scale(w * .23f * scale, h * .26f * scale);
-        paint.setShader(new RadialGradient(0, 0, 1, 0xcfb5cfff, 0x00b5cfff, Shader.TileMode.CLAMP));
+        paint.setShader(FLASH);
         paint.setAlpha((int) (255 * power));
         canvas.drawCircle(0, 0, 1, paint);
         paint.setShader(null);
@@ -315,6 +320,12 @@ final class SceneRenderer {
         double t = timeMs / 1000.0 * p.speed / 100;
         float size = p.size / 100f;
         Seeds seeds = Seeds.KINDS[kind.ordinal()];
+        double drift = 0;
+        if (kind == SceneConfig.ParticleKind.SAKURA) {
+            double cycle = t % 11;
+            double gust = cycle < 3 ? 60 * (cycle - Math.sin(cycle * 2.0943951) / 2.0943951) : 180;
+            drift = 180 * (long) (t / 11) + gust;
+        }
         int count = p.density * (kind == SceneConfig.ParticleKind.RAIN ? 3 : kind == SceneConfig.ParticleKind.LEAVES ? 1 : 2);
         for (int i = 0; i < count; i++) {
             float d = seeds.depth[i];
@@ -334,9 +345,6 @@ final class SceneRenderer {
                 }
                 case SAKURA: {
                     double angle = t * (.8 + d) + i;
-                    double cycle = t % 11;
-                    double gust = cycle < 3 ? 60 * (cycle - Math.sin(cycle * 2.0943951) / 2.0943951) : 180;
-                    double drift = 180 * (long) (t / 11) + gust;
                     float a = 10 * r, b = a * (.4f + .25f * (float) Math.sin(angle * 1.43));
                     float y = (float) ((phase * (h + 2*a) + t * (23 + 44*d)) % (h + 2*a)) - a;
                     x = (float) ((x + 32 + a + 30*Math.sin(angle) + t*(12 + 18*d)
@@ -477,6 +485,32 @@ final class SceneRenderer {
         canvas.drawRect(0, 0, 2, 2, paint);
     }
 
+    static void drawBackdrop(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, Paint paint) {
+        // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
+        if (config.alpha == 255) canvas.save();
+        else canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
+        if (!config.effectsOnly) {
+            Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
+        }
+        if (config.grid) {
+            paint.setColor(Color.WHITE);
+            paint.setAlpha(85);
+            paint.setStrokeWidth(2);
+            for (int x = 0; x < layer.w; x += 100) {
+                canvas.drawLine(x, 0, x, layer.h, paint);
+            }
+            for (int y = 0; y < layer.h; y += 100) {
+                canvas.drawLine(0, y, layer.w, y, paint);
+            }
+            paint.setTextSize(24);
+            canvas.drawText("AtlasDim · " + layer.w + "×" + layer.h + " · сетка 100 px",
+                    16, 34, paint);
+        }
+        paint.setColor(Color.WHITE);
+        drawShade(canvas, config, layer.w, layer.h, paint);
+        canvas.restore();
+    }
+
     static void drawAt(Canvas canvas, SceneConfig config, SceneConfig.Layer layer, String text,
             int originX, int originY) {
         canvas.save();
@@ -492,29 +526,7 @@ final class SceneRenderer {
         }
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         if (layer.background) {
-            // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
-            if (config.alpha == 255) canvas.save();
-            else canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
-            if (!config.effectsOnly) {
-                Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
-            }
-            if (config.grid) {
-                paint.setColor(Color.WHITE);
-                paint.setAlpha(85);
-                paint.setStrokeWidth(2);
-                for (int x = 0; x < layer.w; x += 100) {
-                    canvas.drawLine(x, 0, x, layer.h, paint);
-                }
-                for (int y = 0; y < layer.h; y += 100) {
-                    canvas.drawLine(0, y, layer.w, y, paint);
-                }
-                paint.setTextSize(24);
-                canvas.drawText("AtlasDim · " + layer.w + "×" + layer.h + " · сетка 100 px",
-                        16, 34, paint);
-            }
-            paint.setColor(Color.WHITE);
-            drawShade(canvas, config, layer.w, layer.h, paint);
-            canvas.restore();
+            drawBackdrop(canvas, config, layer, paint);
             // Отдельное прозрачное окно QNX над фоном, вне его альфы и затемнения.
             if (config.animatedBackground()) {
                 drawEffects(canvas, config, layer.w, layer.h, paint, SystemClock.uptimeMillis());

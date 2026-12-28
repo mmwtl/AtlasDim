@@ -500,6 +500,8 @@ final class ClusterGauge {
         boolean marks = layout == null || !layout.hideMarks;
         int steps = (labels.length - 1) * divisions;
         paint.setTypeface(digits);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        boolean tickShadow = false;
         for (int i = 0; marks && i <= steps; i++) {
             float tick = i / (float) divisions;
             float reading = !speed ? tick * 1000 : !urban ? tick * 30
@@ -521,7 +523,6 @@ final class ClusterGauge {
             }
 
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeCap(Paint.Cap.ROUND);
             float width = major ? (chrono ? 3.5f : 2.6f) : 1.4f;
             float tickStart = innerEdge + (chrono ? -5 : 6);
             float tickEnd = tickStart + (major ? (chrono ? 24 : 14) : 7);
@@ -529,8 +530,9 @@ final class ClusterGauge {
                 paint.setStrokeWidth(width + 2.5f);
                 paint.setColor(0xddffffff);
                 canvas.drawLine(tickStart, 0, tickEnd, 0, paint);
-            } else {
-                if (!contour) paint.setShadowLayer(4, 0, 1, 0xd0000916);
+            } else if (!contour && !tickShadow) {
+                paint.setShadowLayer(4, 0, 1, 0xd0000916);
+                tickShadow = true;
             }
             paint.setStrokeWidth(compact ? width + (slim ? 5 : 10) : width);
             int tickColor;
@@ -541,7 +543,6 @@ final class ClusterGauge {
             canvas.drawLine(tickStart, 0, tickEnd, 0, paint);
 
             if (major) {
-                canvas.save();
                 float labelOffset = speed ? 42f : 34f;
                 if (horizontal && style == CHEVRON) labelOffset = 36f;
                 canvas.translate(innerEdge + labelOffset, 0);
@@ -557,15 +558,14 @@ final class ClusterGauge {
                     paint.setColor(red ? 0xffa50020 : proximity > 0.2f ? pal.accent
                             : passed ? pal.digitPassed : pal.digitIdle);
                 } else if (proximity > 0.2f) {
+                    tickShadow = false;
                     paint.setShadowLayer(8 * proximity + 2, 0, 0, red ? 0xffff384c : pal.digitGlow);
                     paint.setColor(red ? 0xffff7a84 : 0xffffffff);
                 } else {
-                    if (!contour) paint.setShadowLayer(4, 0, 1, 0xd0000916);
                     if (red) paint.setColor(passed ? 0xffff6874 : 0xb8ff5463);
                     else paint.setColor(passed ? pal.digitPassed : pal.digitIdle);
                 }
                 drawLabel(canvas, labels[i / divisions], horizontal ? 5f : 7.5f, day);
-                canvas.restore();
             }
             canvas.restore();
         }
