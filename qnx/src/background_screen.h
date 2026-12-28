@@ -24,7 +24,7 @@ int screen_destroy_context(void *);
 typedef struct { void *handle; int visible; } Plane;
 static void *context, *selected;
 static Plane base, overlay;
-enum { MASK_PLANES = 37, LOCAL_MASKS = 16 };
+enum { MASK_PLANES = 37, LOCAL_MASKS = MASK_PLANES - 1 };
 static Plane masks[MASK_PLANES];
 static void render_background(uint8_t *buffer, int stride);
 static void render_effects(uint8_t *buffer, int stride, double seconds);
@@ -81,7 +81,7 @@ static int select_display(void) {
 }
 
 /* Static coverage of ClusterGauge. Both gauges may cover the same pixel.
- * The 16 SOURCE_OVER passes amplify small alpha values, so soften the edge quadratically. */
+ * Repeated SOURCE_OVER passes amplify small alpha values, so soften the edge quadratically. */
 enum { LOCAL_FIRST = 9, LOCAL_LAST = 14, SCALE = 4 };
 typedef struct { int32_t x, y, percent, orientation; } GaugePlacement;
 static GaugePlacement placements[2];

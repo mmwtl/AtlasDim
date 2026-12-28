@@ -993,7 +993,7 @@ public final class SceneTestRunner extends Instrumentation {
         turned.effectsOnly = true;
         turned.androidMask = SceneConfig.LOCAL_GAUGES;
         byte[] bounds = Gcp.backgroundBounds(turned);
-        check(bounds.length == 56 && intAt(bounds, 52) == 16 && intAt(bounds, 32) == 1 && intAt(bounds, 48) == 3, "mask orientations");
+        check(bounds.length == 56 && intAt(bounds, 52) == 36 && intAt(bounds, 32) == 1 && intAt(bounds, 48) == 3, "mask orientations");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             turned.gaugeStyle = style;
             image.eraseColor(0);
@@ -1158,12 +1158,12 @@ public final class SceneTestRunner extends Instrumentation {
         c.prepareBackground();
         c.validate();
         check(c.effectsOnly && c.androidMask == SceneConfig.LOCAL_GAUGES, "Cityray direct without wallpaper");
-        check(c.window(SceneConfig.Kind.INFORMATION).z == 21 && c.information.z == 5,
+        check(c.window(SceneConfig.Kind.INFORMATION).z == 41 && c.information.z == 5,
                 "reserve masks without changing saved z");
         c.androidMask = 0;
         c = SceneConfig.fromJson(c.toJson());
         c.validate();
-        check(c.androidMask == SceneConfig.LOCAL_GAUGES && c.window(SceneConfig.Kind.INFORMATION).z == 21,
+        check(c.androidMask == SceneConfig.LOCAL_GAUGES && c.window(SceneConfig.Kind.INFORMATION).z == 41,
                 "upgrade Cityray saved scene once");
         SceneConfig atlas = new SceneConfig(Vehicle.G636);
         atlas.maskShape = SceneConfig.MASK_SLIM;
@@ -1181,20 +1181,25 @@ public final class SceneTestRunner extends Instrumentation {
             check((Gcp.backgroundBounds(restored).length > 56) == (shape != SceneConfig.MASK_WIDE),
                     "Atlas mask packet");
         }
+        for (SceneConfig scene : new SceneConfig[] {atlas, c}) {
+            for (int legacy : new int[] {0, 4, 16}) {
+                String saved = new org.json.JSONObject(scene.toJson()).put("maskCount", legacy).toString();
+                SceneConfig restored = SceneConfig.fromJson(saved);
+                restored.validate();
+                check(intAt(Gcp.backgroundBounds(restored), 52) == 36
+                        && !restored.toJson().contains("maskCount"), "ignore legacy mask count");
+            }
+        }
         c.maskShape = SceneConfig.MASK_SLIM;
-        c.maskCount = 0;
-        byte[] empty = Gcp.backgroundBounds(c);
-        check(empty.length == 56 && intAt(empty, 52) == 0, "zero masks skip contour");
-        c.maskCount = 4;
         c.speedLayout.horizontal = true;
         c.speedLayout.set(153, 485, 100);
         c = SceneConfig.fromJson(c.toJson());
-        check(c.maskShape == SceneConfig.MASK_SLIM && c.maskCount == 4, "mask controls restored");
+        check(c.maskShape == SceneConfig.MASK_SLIM, "mask controls restored");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             c.gaugeStyle = style;
             c.prepareBackground();
             byte[] bits = Gcp.backgroundBounds(c);
-            check(bits.length == 56 + 1920 * 532 / 8 && intAt(bits, 52) == 4, "contour packet");
+            check(bits.length == 56 + 1920 * 532 / 8 && intAt(bits, 52) == 36, "contour packet");
             int ink = 0;
             for (int i = 56; i < bits.length; i++) ink += Integer.bitCount(bits[i] & 255);
             check(ink > 500 && ink < 60000, "sparse contour " + style);
@@ -1224,9 +1229,6 @@ public final class SceneTestRunner extends Instrumentation {
                 check(bg.mask == SceneConfig.LOCAL_GAUGES && bg.frame.length == 0 && bg.effects == 1
                         && intAt(bg.params, 132) == 32, "Cityray transparent overlay with PRND protection");
                 SceneConfig changed = new SceneConfig(c);
-                changed.maskCount = 0;
-                check(!session.update(changed), "reopen masks on count change");
-                changed.maskCount = c.maskCount;
                 changed.maskShape = SceneConfig.MASK_COMPACT;
                 check(!session.update(changed), "reopen masks on contour change");
                 c.snow = 25;

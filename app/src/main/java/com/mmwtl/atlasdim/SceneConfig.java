@@ -43,8 +43,7 @@ final class SceneConfig {
     static final int ANDROID_BACKGROUND = 8, BACKGROUND_MASKS = 36;
     // 9…14 — статические маски по форме ClusterGauge, без сплошной подложки.
     static final int LOCAL_GAUGES = 9;
-    static final int GAUGE_MASKS = 16;
-    int maskCount = GAUGE_MASKS;
+    static final int GAUGE_MASKS = 36;
     static final int MASK_WIDE = 0, MASK_COMPACT = 1, MASK_SLIM = 2, MASK_EXACT = 3;
     int maskShape;
     int androidMask;
@@ -416,7 +415,6 @@ final class SceneConfig {
         rpmLayout.copyFrom(other.rpmLayout);
         speedLayout.copyFrom(other.speedLayout);
         gaugeStyle = other.gaugeStyle;
-        maskCount = other.maskCount;
         maskShape = other.maskShape;
         gaugeTheme = other.gaugeTheme;
         color = other.color;
@@ -525,7 +523,7 @@ final class SceneConfig {
         return kind.visible() && (kind == Kind.BACKGROUND || separateInformation) ? physicalWindow(layer(kind)) : null;
     }
 
-    // У Cityray между штатным окном и эффектами появляются 16 масок.
+    // У Cityray между штатным окном и эффектами появляются локальные маски.
     // Сдвигаем только физические окна, сохраняя исходные z в профиле.
     private Layer physicalWindow(Layer source) {
         if (!singleLayer(vehicle) || androidMask < LOCAL_GAUGES || source.background
@@ -647,9 +645,6 @@ final class SceneConfig {
             if (maskShape < MASK_WIDE || maskShape > (single ? MASK_SLIM : MASK_EXACT)) {
                 throw new IllegalArgumentException("Недоступная форма подложки");
             }
-            if (maskCount < 0 || maskCount > GAUGE_MASKS) {
-                throw new IllegalArgumentException("Число масок должно быть от 0 до 16");
-            }
             topZ += GAUGE_MASKS;
         } else if (androidMask != 0) {
             if (androidMask != ANDROID_BACKGROUND || single || !background.enabled
@@ -769,7 +764,7 @@ final class SceneConfig {
                     .put("speedHideMarks", speedLayout.hideMarks)
                     .put("speedHorizontal", speedLayout.horizontal).put("speedFlipped", speedLayout.flipped)
                     .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
-                    .put("maskCount", maskCount).put("maskStyle", maskShape)
+                    .put("maskStyle", maskShape)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
@@ -842,7 +837,6 @@ final class SceneConfig {
         config.gaugeTrail = json.optBoolean("gaugeTrail", false);
         config.gaugeWelcome = json.optBoolean("gaugeWelcome", false);
         config.urbanScale = json.optBoolean("urbanScale", false);
-        config.maskCount = json.optInt("maskCount", GAUGE_MASKS);
         // В старых профилях 2 означало точный контур на обеих моделях.
         int oldShape = json.optInt("maskShape", json.optBoolean("preciseMask") ? 2 : MASK_WIDE);
         config.maskShape = json.optInt("maskStyle",

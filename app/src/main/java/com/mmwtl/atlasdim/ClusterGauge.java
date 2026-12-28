@@ -378,7 +378,7 @@ final class ClusterGauge {
         layout.transform(canvas, speed);
         draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle),
                 config.urbanScale, config.gaugeTrail, sweep, layout,
-                config.maskShape == SceneConfig.MASK_EXACT && config.maskCount > 0 && config.androidMask >= SceneConfig.LOCAL_GAUGES);
+                config.maskShape == SceneConfig.MASK_EXACT && config.androidMask >= SceneConfig.LOCAL_GAUGES);
         canvas.restore();
     }
 

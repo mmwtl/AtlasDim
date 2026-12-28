@@ -818,7 +818,7 @@ static void session(int fd) {
             if (direct && (local ? h.length < local_size : h.length != 20)) return;
             const uint8_t *bits = h.length == sizeof request ? request.bits : NULL;
             if (!select_display() || (direct && !open_masks(request.mode, request.places, request.count, bits)) ||
-                    ((!direct || local) && !create_plane(&overlay, box, local ? z+LOCAL_MASKS+1 : z+1, 3, 0))) {
+                    ((!direct || local) && !create_plane(&overlay, box, z + 1 + (local ? request.count : 0), 3, 0))) {
                 log_status("Screen: window setup failed\n");
                 return;
             }
@@ -889,7 +889,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/19\n";
+        const char version[] = "atlasdim-background/20\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

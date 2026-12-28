@@ -5,10 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 typedef struct {
-    int width, height, buffer_w, buffer_h, index, shown, x, y, z, transparency, alpha_mode;
+    int count, width, height, buffer_w, buffer_h, index, shown, x, y, z, transparency, alpha_mode;
     uint8_t buffers[2][532][1920*4+32];
 } Window;
-static Window windows[37];
+static Window windows[38];
 static int opened, overlay_only, direct, local, exact;
 static char displays[2];
 int screen_create_context(void **out, int flags) {
@@ -38,7 +38,7 @@ int screen_get_display_property_iv(void *d, int key, int *out) {
 }
 int screen_create_window(void **out, void *ctx) {
     assert(ctx);
-    assert(opened < (local ? 18 : direct ? 37 : overlay_only ? 1 : 2));
+    assert(opened < (local ? 38 : direct ? 37 : overlay_only ? 1 : 2));
     windows[opened].buffer_w = windows[opened].buffer_h = 0;
     windows[opened].alpha_mode = -1;
     *out = &windows[opened++];
@@ -64,6 +64,7 @@ int screen_set_window_property_pv(void *w, int key, void **d) {
 int screen_create_window_buffers(void *w, int count) {
     assert(w && (local ? (count == 1 || count == 2) : count == (direct ? 1 : 2)));
     Window *win = w;
+    win->count = count;
     if (!win->buffer_w) {
         win->buffer_w = win->width;
         win->buffer_h = win->height;
@@ -102,14 +103,15 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
     uint8_t (*pixels)[1920*4+32] = win->buffers[win->index];
     assert(opened && win->shown && b == pixels && n == 1 && !rect[0] && !rect[1] && rect[2] == width &&
            rect[3] == height && !flags);
-    if (local && overlay_only && win->z == 20 && (opened == 1 || exact)) {
+    if (local && win->count == 2 && win->z != 0) assert(win->z == (overlay_only ? 3 : 0) + opened);
+    if (local && overlay_only && win->count == 2 && (opened == 1 || exact)) {
         printf("LAYERS %d %d\n", opened-1, windows[0].z);
         fflush(stdout);
         return 0;
     }
-    if (local && overlay_only && win->z == 20 && opened > 1)
+    if (local && overlay_only && win->count == 2 && opened > 1)
         assert(windows[0].z == 4);
-    if (local && opened <= 16) {
+    if (local && win->count == 1) {
         if (overlay_only && width == 16) {
             assert(height == 8 && win->x == 400 && win->y == 200 && win->z == windows[0].z + opened - 1);
             for (int y = 0; y < 8; ++y) for (int x = 0; x < 16; ++x)
@@ -153,7 +155,7 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
         assert(peak > 0 && peak <= 120 && pixels[85][4*14+3] == peak);
         return 0;
     }
-    if (local) assert(overlay_only ? win->z == 20 : (win->z == 17 || win->z == 0));
+
     if (direct) {
         int alpha = pixels[0][3];
         for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {

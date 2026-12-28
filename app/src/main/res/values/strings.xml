@@ -194,13 +194,12 @@
     <string name="background_snow">Густота снегопада</string>
     <string name="background_opacity">Непрозрачность</string>
     <string name="background_grid">Тестовая сетка 100 px</string>
-    <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев. Для информации выберите z от 5. При включённых шкалах приложение автоматически поднимет окна над масками.</string>
+    <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев. Для информации выберите z от 5 до 64 при включённых шкалах и от 5 до 100 без шкал.</string>
     <string name="tab_gauges">Шкалы</string>
     <string name="gauge_trail">Световой след при снижении показаний</string>
     <string name="gauge_welcome">Приветствие при запуске</string>
     <string name="gauge_replay">Посмотреть</string>
     <string name="gauge_welcome_hint">На стоянке свет пройдёт по обеим шкалам и вернётся. Маркеры продолжат показывать обороты и скорость.</string>
-    <string name="gauge_mask_count">Количество масок QNX без обоев</string>
     <string name="gauge_mask_shape">Подложка шкал</string>
     <string-array name="gauge_mask_shapes">
         <item>Широкая</item>
@@ -210,7 +209,6 @@
     </string-array>
     <string name="gauge_band_hint">Компактная и узкая подложки сохраняют сплошную полосу под маркером. У узкой меньше отступы вокруг цифр и рисок.</string>
     <string name="gauge_mask_precise">Точная подложка повторяет контур цифр и делений. С включёнными обоями форма подложки не применяется.</string>
-    <string name="gauge_mask_hint">0 — без масок, шкалы могут исчезнуть. 16 — исходное количество. Результат виден на приборке после применения.</string>
     <string name="gauge_position">Положение и размер</string>
     <string name="gauge_link">Связать положение и размер при одинаковой ориентации</string>
     <string name="gauge_landscape">Горизонтально</string>
