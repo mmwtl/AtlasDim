@@ -297,11 +297,17 @@ public final class MainActivity extends ScaledActivity {
         titleRow.addView(Ui.heading(this, R.string.app_name, 24));
         TextView versionView = Ui.text(this, version() + " (" + BuildConfig.VERSION_CODE + ")", 12,
                 Ui.TEXT_SECONDARY);
-        versionView.setPadding(dp(8), dp(6), 0, 0);
+        versionView.setSingleLine();
+        versionView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        versionView.setPadding(dp(8), dp(6), dp(8), 0);
         titleRow.addView(versionView, new LinearLayout.LayoutParams(0, -2, 1));
         profile = Ui.segment(this, "");
-        profile.setMaxWidth(dp(155));
+        profile.setPadding(dp(12), dp(10), dp(12), dp(10));
+        profile.setMaxWidth(dp(240));
         profile.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        android.graphics.drawable.GradientDrawable profileBg = Ui.rounded(Ui.SURFACE_RAISED, dp(8));
+        profileBg.setStroke(dp(1), 0x667893A0);
+        profile.setBackground(profileBg);
         updateProfileLabel();
         profile.setOnClickListener(v -> chooseProfile());
         LinearLayout.LayoutParams profileParams = new LinearLayout.LayoutParams(-2, -2);
@@ -348,9 +354,19 @@ public final class MainActivity extends ScaledActivity {
 
     /** Предпросмотр: окна выбираются и двигаются пальцем, угол — размер. */
     void updateProfileLabel() {
-        String text = AppearanceProfile.current(prefs()).label(this) + "  ▾";
+        String prefix = getString(R.string.profile_button) + " ";
+        String name = AppearanceProfile.current(prefs()).label(this);
+        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(prefix)
+                .append(name).append("  ▾");
+        text.setSpan(new android.text.style.ForegroundColorSpan(0xFF9EB3BE), 0, prefix.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), prefix.length(),
+                prefix.length() + name.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new android.text.style.ForegroundColorSpan(0xFF9EB3BE),
+                prefix.length() + name.length(), text.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         profile.setText(text);
-        profile.setContentDescription(getString(R.string.profile_title) + " · " + profile.getText());
+        profile.setContentDescription(getString(R.string.profile_title) + " · " + name);
     }
 
     void profileChanged() {

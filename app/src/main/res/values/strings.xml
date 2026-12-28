@@ -27,6 +27,7 @@
     <string name="telemetry_caption_above">Сверху</string>
     <string name="telemetry_caption_below">Снизу</string>
     <string name="profile_title">Профиль оформления</string>
+    <string name="profile_button">Профиль:</string>
     <string name="profile_personal">Мой</string>
     <string name="profile_city">Город</string>
     <string name="profile_highway">Трасса</string>
