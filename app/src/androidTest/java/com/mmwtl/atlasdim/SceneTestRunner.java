@@ -996,7 +996,7 @@ public final class SceneTestRunner extends Instrumentation {
             speed.draw(canvas, 120, turned);
             int offset = switch (style) {
                 case ClusterGauge.CHRONO -> 31;
-                case ClusterGauge.CHEVRON -> 6;
+                case ClusterGauge.CHEVRON -> 13;
                 case ClusterGauge.MATRIX -> 20;
                 case ClusterGauge.VERTICAL -> 23;
                 default -> 17;
@@ -1004,6 +1004,23 @@ public final class SceneTestRunner extends Instrumentation {
             check((image.getPixel(696, 382 - offset) & 255) > 160
                     && (image.getPixel(1395, 45 + offset) & 255) > 160
                     && canvas.getSaveCount() == 1, "horizontal midpoint and reverse bend " + style);
+        }
+        turned.gaugeStyle = ClusterGauge.CHEVRON;
+        turned.speedLayout.set(525, 240, 100);
+        for (boolean flipped : new boolean[] {false, true}) {
+            turned.speedLayout.flipped = flipped;
+            image.eraseColor(0);
+            speed.draw(canvas, 120, turned);
+            int ink = 0;
+            for (int x = 1520; x < 1558; x++) {
+                for (int dy = 28; dy < 60; dy++) {
+                    int alpha = image.getPixel(x, 240 + (flipped ? -dy : dy)) >>> 24;
+                    if (alpha < 90) continue;
+                    check(dy < turned.speedLayout.halfHeight(), "240 outside chevron frame");
+                    ink++;
+                }
+            }
+            check(ink > 20, "240 visible on horizontal chevrons");
         }
         turned.rpmLayout.horizontal = false;
         turned.rpmLayout.flipped = true;

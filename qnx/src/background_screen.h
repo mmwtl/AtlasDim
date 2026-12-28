@@ -100,7 +100,7 @@ static int gauge_alpha(int style, float x, float y, int alpha) {
     int column = style == 2 || style == 4 || style == 5;
     // Invert GaugeLayout.transform and ClusterGauge's chord rotation (23.75 degrees).
     if (p.orientation & 1) {
-        float a = (p.orientation & 2 ? -v : v)/.60f - 371;
+        float a = (p.orientation & 2 ? -v : v)/.60f - (style == 4 ? 360 : 371);
         float b = -u/.9f;
         x = column ? 1016+a : 1000 + .91531148f*a - .40274669f*b;
         y = column ? 240+b : 400 + .40274669f*a + .91531148f*b;

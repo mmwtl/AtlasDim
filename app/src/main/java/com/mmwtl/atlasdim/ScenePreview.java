@@ -292,6 +292,13 @@ final class ScenePreview extends View {
         invalidate();
     }
 
+    private float gaugeHandleX(GaugeLayout layout, boolean speed, float px) {
+        if (!layout.horizontal) return gaugeRect.right - 7 * px;
+        // Не перекрываем последнюю подпись. Захват остаётся на своей половине экрана.
+        float limit = speed ? SceneConfig.WIDTH : SceneConfig.WIDTH / 2f;
+        return Math.min(gaugeRect.right + 8 * px, limit - 8 * px);
+    }
+
     private void gaugeFrame(Canvas canvas, GaugeLayout layout, boolean speed) {
         layout.bounds(gaugeRect, speed);
         float px = 1 / scale();
@@ -301,9 +308,10 @@ final class ScenePreview extends View {
         paint.setColor(active ? 0xff8adcef : 0x99ffffff);
         canvas.drawRoundRect(gaugeRect, 8 * px, 8 * px, paint);
         paint.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(gaugeRect.right - 7 * px, gaugeRect.bottom - 7 * px, 8 * px, paint);
+        float handleX = gaugeHandleX(layout, speed, px);
+        canvas.drawCircle(handleX, gaugeRect.bottom - 7 * px, 8 * px, paint);
         paint.setColor(Ui.BACKGROUND);
-        canvas.drawCircle(gaugeRect.right - 7 * px, gaugeRect.bottom - 7 * px, 3 * px, paint);
+        canvas.drawCircle(handleX, gaugeRect.bottom - 7 * px, 3 * px, paint);
     }
 
     private boolean gaugeTouch(int action, float x, float y, float s) {
@@ -313,10 +321,10 @@ final class ScenePreview extends View {
             GaugeLayout g = speedSelected ? config.speedLayout : config.rpmLayout;
             g.bounds(gaugeRect, speedSelected);
             float slop = 20 / s;
-            resizing = Math.abs(x - gaugeRect.right + 7 / s) <= slop
+            resizing = Math.abs(x - gaugeHandleX(g, speedSelected, 1 / s)) <= slop
                     && Math.abs(y - gaugeRect.bottom + 7 / s) <= slop;
             gaugeRect.inset(-slop, -slop);
-            if (!gaugeRect.contains(x, y)) return false;
+            if (!resizing && !gaugeRect.contains(x, y)) return false;
             draggingGauge = true;
             downX = x;
             downY = y;

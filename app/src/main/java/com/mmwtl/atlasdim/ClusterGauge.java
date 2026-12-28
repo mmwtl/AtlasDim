@@ -384,7 +384,8 @@ final class ClusterGauge {
         canvas.save();
         if (horizontal) {
             // Центрируем хорду дуги или прямую колонку. Обе шкалы растут вправо.
-            canvas.translate(371, vertical ? HEIGHT / 2f : 0);
+            // У шевронов дальний край смещён на 44 px. Оставляем место для последней цифры.
+            canvas.translate(style == CHEVRON ? 360 : 371, vertical ? HEIGHT / 2f : 0);
             if (!vertical) canvas.rotate(-SWEEP / 2);
         } else {
             if (city) {
@@ -483,7 +484,9 @@ final class ClusterGauge {
 
             if (major) {
                 canvas.save();
-                canvas.translate(innerEdge + (speed ? 42f : 34f), 0);
+                float labelOffset = speed ? 42f : 34f;
+                if (horizontal && style == CHEVRON) labelOffset = 36f;
+                canvas.translate(innerEdge + labelOffset, 0);
                 if (!vertical) canvas.rotate(-frac * SWEEP);
                 if (horizontal) {
                     if (!vertical) canvas.rotate(SWEEP / 2);
