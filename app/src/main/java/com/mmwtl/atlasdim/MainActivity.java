@@ -1062,7 +1062,11 @@ public final class MainActivity extends ScaledActivity {
         });
         unrestricted = toggle(information, R.string.limits_off, prefs.getBoolean(KEY_UNRESTRICTED, false));
         Ui.topMargin(unrestricted, 6);
-        unrestricted.setOnCheckedChangeListener((v, value) -> refreshPreview());
+        updateBackgroundWindowControls(unrestricted.isChecked(), false);
+        unrestricted.setOnCheckedChangeListener((v, value) -> {
+            updateBackgroundWindowControls(value, true);
+            refreshPreview();
+        });
         information.addView(hint(R.string.limits_hint));
 
         useGib = toggle(information, R.string.use_gib,
@@ -1562,6 +1566,12 @@ public final class MainActivity extends ScaledActivity {
         commonInformationControls.setVisibility(separate ? View.GONE : View.VISIBLE);
         for (LayerEditor editor : editors.values()) {
             editor.updateWindowControls(separate);
+        }
+    }
+
+    private void updateBackgroundWindowControls(boolean allowCustom, boolean fromUser) {
+        if (background != null) {
+            background.updateBackgroundControls(allowCustom, fromUser);
         }
     }
 
@@ -2302,6 +2312,7 @@ public final class MainActivity extends ScaledActivity {
         final Switch enabled;
         final QnxPlacement qnx;
         final View individualPlacement;
+        final View backgroundControls;
         final LinearLayout orderRow;
         final TextView orderValue;
         final EditText x;
@@ -2320,18 +2331,40 @@ public final class MainActivity extends ScaledActivity {
             editors.put(defaults.kind, this);
             key = defaults.id() + ".";
             SharedPreferences prefs = prefs();
+            boolean allowBackgroundWindow = prefs.getBoolean(KEY_UNRESTRICTED, false);
             LinearLayout card = card(parent, 0);
             enabled = toggle(card, defaults.label(), prefs.getBoolean(key + "enabled", defaults.enabled));
             enabled.setTextSize(20);
             enabled.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             enabled.setPadding(0, 0, 0, 0);
             enabled.setContentDescription(defaults.label() + ": включить");
+            LinearLayout geometryParent;
             if (defaults.background) {
                 individualPlacement = null;
                 orderRow = null;
                 orderValue = null;
-                qnx = new QnxPlacement(card, defaults);
+                LinearLayout advanced = column();
+                backgroundControls = advanced;
+                card.addView(advanced);
+                qnx = new QnxPlacement(advanced, defaults);
+                TextView geometryHead = label(R.string.layer_geometry);
+                geometryHead.setClickable(true);
+                geometryHead.setPadding(0, dp(8), 0, dp(8));
+                advanced.addView(geometryHead);
+                LinearLayout geometryBody = column();
+                advanced.addView(geometryBody);
+                geometryHead.setOnClickListener(v -> setExpanded(geometryHead, geometryBody,
+                        getString(R.string.layer_geometry), geometryBody.getVisibility() != View.VISIBLE));
+                geometryParent = geometryBody;
+                boolean customRect = allowBackgroundWindow
+                        && (parse(prefs.getString(key + "x", null), defaults.x) != 0
+                        || parse(prefs.getString(key + "y", null), defaults.y) != 0
+                        || parse(prefs.getString(key + "w", null), defaults.w) != SceneConfig.WIDTH
+                        || parse(prefs.getString(key + "h", null), defaults.h) != SceneConfig.HEIGHT);
+                setExpanded(geometryHead, geometryBody, getString(R.string.layer_geometry), customRect);
+                advanced.setVisibility(allowBackgroundWindow ? View.VISIBLE : View.GONE);
             } else {
+                backgroundControls = null;
                 LinearLayout window = column();
                 individualPlacement = window;
                 card.addView(window);
@@ -2350,9 +2383,10 @@ public final class MainActivity extends ScaledActivity {
                 orderRow.addView(orderValue, new LinearLayout.LayoutParams(dp(64), -2));
                 orderRow.addView(orderStepper("+", 1));
                 card.addView(orderRow, margin(6));
+                card.addView(label(R.string.layer_geometry));
+                geometryParent = card;
             }
 
-            card.addView(label(R.string.layer_geometry));
             boolean compact = getResources().getConfiguration().screenWidthDp < 480;
             LinearLayout row1 = new LinearLayout(MainActivity.this);
             x = cell(row1, "x", "X", "x", defaults.x);
@@ -2364,13 +2398,13 @@ public final class MainActivity extends ScaledActivity {
             String heightLabel = getString(R.string.layer_height);
             w = cell(widthRow, widthLabel, widthLabel, "w", defaults.w);
             h = cell(heightRow, heightLabel, heightLabel, "h", defaults.h);
-            card.addView(row1, margin(6));
+            geometryParent.addView(row1, margin(6));
             if (yRow != row1) {
-                card.addView(yRow, margin(10));
+                geometryParent.addView(yRow, margin(10));
             }
-            card.addView(widthRow, margin(10));
+            geometryParent.addView(widthRow, margin(10));
             if (heightRow != widthRow) {
-                card.addView(heightRow, margin(10));
+                geometryParent.addView(heightRow, margin(10));
             }
 
             LinearLayout quick = new LinearLayout(MainActivity.this);
@@ -2386,8 +2420,16 @@ public final class MainActivity extends ScaledActivity {
                         () -> place(SceneConfig.WIDTH - num(w) - 40, 20, -1, -1)));
             }
             Ui.addSegment(quick, chip(R.string.place_reset, this::reset));
-            card.addView(quick, margin(10));
-            card.addView(hint(R.string.layer_nudge_step));
+            geometryParent.addView(quick, margin(10));
+            geometryParent.addView(hint(R.string.layer_nudge_step));
+            if (defaults.background && !allowBackgroundWindow) {
+                syncing = true;
+                x.setText("0");
+                y.setText("0");
+                w.setText(String.valueOf(SceneConfig.WIDTH));
+                h.setText(String.valueOf(SceneConfig.HEIGHT));
+                syncing = false;
+            }
             if (defaults.kind.telemetry()) {
                 LinearLayout appearance = card(parent, R.string.telemetry_style);
                 driveGearOnly = defaults.kind == SceneConfig.Kind.GEAR
@@ -2458,6 +2500,16 @@ public final class MainActivity extends ScaledActivity {
             if (individualPlacement != null) {
                 individualPlacement.setVisibility(separate ? View.VISIBLE : View.GONE);
                 orderRow.setVisibility(separate ? View.GONE : View.VISIBLE);
+            }
+        }
+
+        private void updateBackgroundControls(boolean allowCustom, boolean resetIfHidden) {
+            if (backgroundControls != null) {
+                backgroundControls.setVisibility(allowCustom ? View.VISIBLE : View.GONE);
+                if (!allowCustom && resetIfHidden) {
+                    qnx.reset();
+                    setGeometry(new SceneConfig.Layer(defaults.kind));
+                }
             }
         }
 

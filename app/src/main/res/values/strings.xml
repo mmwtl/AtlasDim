@@ -155,7 +155,7 @@
     <string name="background_picture_title">Картинка</string>
     <string name="background_add">＋\nКартинка</string>
     <string name="background_add_description">Добавить картинку</string>
-    <string name="effects_independent">Эффекты можно сочетать и включать без обоев. Они занимают слой над фоном (z + 1). Размер и положение задаются во вкладке «Фон».</string>
+    <string name="effects_independent">Эффекты можно сочетать и включать без обоев. Они занимают слой над фоном (z + 1).</string>
     <string name="background_effect">Эффекты</string>
     <string name="background_sakura">Сакура</string>
     <string name="background_lightning">Молнии</string>

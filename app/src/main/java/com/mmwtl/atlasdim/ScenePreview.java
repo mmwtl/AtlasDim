@@ -211,7 +211,8 @@ final class ScenePreview extends View {
     }
 
     private boolean editable(SceneConfig.Layer layer) {
-        return layer.enabled && !(layer.background && (SceneConfig.singleLayer(config.vehicle) || config.rpmGauge));
+        return layer.enabled && !(layer.background
+                && (!config.unrestricted || SceneConfig.singleLayer(config.vehicle) || config.rpmGauge));
     }
 
     private void drawLayer(Canvas canvas, SceneConfig.Layer layer) {
