@@ -83,7 +83,7 @@ static int select_display(void) {
     return selected != NULL;
 }
 
-/* Static coverage of ClusterGauge on G636. Both gauges may cover the same pixel.
+/* Static coverage of ClusterGauge. Both gauges may cover the same pixel.
  * The 16 SOURCE_OVER passes amplify small alpha values, so soften the edge quadratically. */
 enum { LOCAL_FIRST = 9, LOCAL_LAST = 14, SCALE = 4 };
 typedef struct { int32_t x, y, percent, orientation; } GaugePlacement;
@@ -94,6 +94,11 @@ static int gauge_coverage(int style, float x, float y, int alpha, int speed) {
     GaugePlacement p = placements[speed];
     float u = (x - (speed ? MAX_W-p.x : p.x))*100/p.percent;
     float v = (y-p.y)*100/p.percent;
+    // Cityray uses a 0.9 scale around its own gauge centres.
+    if (z == 3) {
+        u /= .9f;
+        v /= .9f;
+    }
     int column = style == 2 || style == 4 || style == 5;
     // Invert GaugeLayout.transform and ClusterGauge's chord rotation (23.75 degrees).
     if (p.orientation & 1) {
@@ -102,8 +107,8 @@ static int gauge_coverage(int style, float x, float y, int alpha, int speed) {
         x = column ? 1016+a : 1000 + .91531148f*a - .40274669f*b;
         y = column ? 240+b : 400 + .40274669f*a + .91531148f*b;
     } else {
-        x = 676 + (speed ? -u : u) * (p.orientation & 2 ? -1 : 1);
-        y = 254 + v;
+        x = (z == 3 ? 600 + (606-538)/.9f : 676) + (speed ? -u : u) * (p.orientation & 2 ? -1 : 1);
+        y = (z == 3 ? 400 + (285-416)/.9f : 254) + v;
     }
     float edge = smaller(442-y, y-54);
     if (column) {
@@ -125,6 +130,9 @@ static int gauge_coverage(int style, float x, float y, int alpha, int speed) {
 static int gauge_alpha(int style, float x, float y, int alpha) {
     x = gauge_area.x + SCALE*x + SCALE/2;
     y = gauge_area.y + SCALE*y + SCALE/2;
+    // Include a texel of padding for bilinear filtering on the PRND boundary.
+    if (z == 3 && x >= CITYRAY_PRND_X-SCALE && x < CITYRAY_PRND_X+CITYRAY_PRND_W+SCALE &&
+            y >= CITYRAY_PRND_Y-SCALE) return 0;
     int rpm = gauge_coverage(style, x, y, alpha, 0);
     int speed = gauge_coverage(style, x, y, alpha, 1);
     return rpm > speed ? rpm : speed;
@@ -164,8 +172,8 @@ static int open_masks(int mode, const GaugePlacement *places) {
     enum { SINGLE = 1, FOUR, TUNED, STRAIGHT, PREMULTIPLIED, SOURCE_CENTER, EIGHT, SIXTEEN };
     static const int tuned[] = {255, 120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24};
     if (mode >= LOCAL_FIRST && mode <= LOCAL_LAST) {
-        if (display != 2 || z != 0 || box.w != MAX_W || box.h != MAX_H) return 0;
-        gauge_area = (Bounds){548, 48, 824, 400};
+        if (display != 2 || (z != 0 && z != 3) || box.w != MAX_W || box.h != MAX_H) return 0;
+        gauge_area = z == 3 ? box : (Bounds){548, 48, 824, 400};
         for (int i = 0; i < 2; ++i) {
             GaugePlacement p = places[i];
             if ((p.orientation & ~3) || p.percent < 50 || p.percent > 150 || p.x < 0 || p.x > MAX_W ||
@@ -176,7 +184,7 @@ static int open_masks(int mode, const GaugePlacement *places) {
         // No opaque backing. The stock wallpaper remains outside the two gauge contours.
         Bounds buffer = {0, 0, gauge_area.w/SCALE, gauge_area.h/SCALE};
         for (int i = 1; i < MASK_PLANES; ++i) {
-            if (!create_plane(&masks[i], gauge_area, i, 3, -1, SCALE) ||
+            if (!create_plane(&masks[i], gauge_area, z+i, 3, -1, SCALE) ||
                     !post_plane(&masks[i], buffer, tuned[i], mode-LOCAL_FIRST, 0)) return 0;
         }
         return 1;

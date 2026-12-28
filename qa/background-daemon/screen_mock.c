@@ -102,6 +102,13 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
     assert(opened && win->shown && b == pixels && n == 1 && !rect[0] && !rect[1] && rect[2] == width &&
            rect[3] == height && !flags);
     if (local && opened <= 16) {
+        if (overlay_only) {
+            assert(win->z == 3 + opened && win->transparency == 3 && width == 480 && height == 133);
+            assert(pixels[70][145*4+3] && pixels[121][444*4+3]);
+            for (int y = 110; y < 133; ++y)
+                for (int x = 453; x <= 472; ++x) assert(!pixels[y][4*x+3]);
+            return 0;
+        }
         assert(win->z == opened && win->transparency == 3);
         if (width == 480) {
             assert(height == 133 && win->width == 1920 && win->height == 532);
@@ -131,7 +138,7 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
         assert(peak > 0 && peak <= 120 && pixels[85][4*14+3] == peak);
         return 0;
     }
-    if (local) assert(win->z == 17 || win->z == 0);
+    if (local) assert(overlay_only ? win->z == 20 : (win->z == 17 || win->z == 0));
     if (direct) {
         int alpha = pixels[0][3];
         for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {

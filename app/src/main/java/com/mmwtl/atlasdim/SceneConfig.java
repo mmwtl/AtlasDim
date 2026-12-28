@@ -45,6 +45,7 @@ final class SceneConfig {
             SIXTEEN = 8;
     // 9…14 — статические маски по форме ClusterGauge, без сплошной подложки.
     static final int LOCAL_GAUGES = 9;
+    private static final int GAUGE_MASKS = 16;
     int androidMask;
     boolean rpmGauge;
     boolean urbanScale;
@@ -509,14 +510,27 @@ final class SceneConfig {
 
     /** Физические окна QNX. Прямоугольник общего окна охватывает только включённые поля. */
     Layer[] windows() {
-        return separateInformation ? layers() : new Layer[] {background, informationWindow()};
+        Layer[] result = separateInformation ? layers() : new Layer[] {background, informationWindow()};
+        for (int i = 0; i < result.length; i++) result[i] = physicalWindow(result[i]);
+        return result;
     }
 
     Layer window(Kind kind) {
         if (kind == Kind.INFORMATION) {
-            return separateInformation ? null : informationWindow();
+            return separateInformation ? null : physicalWindow(informationWindow());
         }
-        return kind.visible() && (kind == Kind.BACKGROUND || separateInformation) ? layer(kind) : null;
+        return kind.visible() && (kind == Kind.BACKGROUND || separateInformation) ? physicalWindow(layer(kind)) : null;
+    }
+
+    // У Cityray между штатным окном и эффектами появляются 16 масок.
+    // Сдвигаем только физические окна, сохраняя исходные z в профиле.
+    private Layer physicalWindow(Layer source) {
+        if (!singleLayer(vehicle) || androidMask < LOCAL_GAUGES || source.background
+                || !source.enabled || source.display != 2 || source.z <= CLUSTER_Z + 1) return source;
+        Layer window = new Layer(source.kind, vehicle);
+        window.copyFrom(source);
+        window.z += GAUGE_MASKS;
+        return window;
     }
 
     /** Старый экран первого включённого поля и наибольший z полей на этом экране. */
@@ -572,14 +586,14 @@ final class SceneConfig {
             // У Cityray нет отдельного фона. Настройки обоев Atlas здесь не применяются.
             background.copyFrom(new Layer(Kind.BACKGROUND, vehicle));
             background.z = CLUSTER_Z + 1;
+            androidMask = 0;
             edgeShade = 0;
         }
         if (background.enabled) return;
         boolean shade = edgeShade > 0 && shadeWidth > 0 && (shadeLeft || shadeRight || shadeTop || shadeBottom);
         if (rpmGauge || hasAnimation() || shade) {
-            // У Atlas шкалы всегда на Android display 4, независимо от настройки обоев.
-            if (rpmGauge && !singleLayer(vehicle)) {
-                background.copyFrom(new Layer(Kind.BACKGROUND, vehicle));
+            if (rpmGauge) {
+                if (!singleLayer(vehicle)) background.copyFrom(new Layer(Kind.BACKGROUND, vehicle));
                 androidMask = LOCAL_GAUGES + gaugeStyle;
             }
             effectsOnly = true;
@@ -618,16 +632,16 @@ final class SceneConfig {
         }
         int topZ = single ? background.z : background.z + 1;
         if (rpmGauge && (!background.enabled || background.display != 2
-                || androidMask != (single ? 0 : effectsOnly ? LOCAL_GAUGES + gaugeStyle : SIXTEEN) || background.x != 0 || background.y != 0
+                || androidMask != (effectsOnly ? LOCAL_GAUGES + gaugeStyle : SIXTEEN) || background.x != 0 || background.y != 0
                 || background.w != WIDTH || background.h != HEIGHT)) {
             throw new IllegalArgumentException("Для шкал разверните фон на весь экран dpy-2 или выключите обои");
         }
         if (androidMask >= LOCAL_GAUGES) {
             if (!rpmGauge || !effectsOnly || gaugeStyle < 0 || gaugeStyle > ClusterGauge.MATRIX
-                    || background.z != 0 || grid) {
-                throw new IllegalArgumentException("Для локальных масок нужны шкалы без обоев на dpy-2, z=0");
+                    || background.z != (single ? CLUSTER_Z + 1 : 0) || grid) {
+                throw new IllegalArgumentException("Для локальных масок нужны шкалы без обоев на штатной позиции dpy-2");
             }
-            topZ = 17;
+            topZ += GAUGE_MASKS;
         } else if (androidMask != 0) {
             if (androidMask < SINGLE || androidMask > SIXTEEN || single || !background.enabled
                     || effectsOnly || background.display != 2) {
@@ -822,8 +836,8 @@ final class SceneConfig {
         config.gaugeWelcome = json.optBoolean("gaugeWelcome", false);
         config.urbanScale = json.optBoolean("urbanScale", false);
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
-        // Старые сцены без обоев отправляли шкалы Atlas по TCP.
-        if (config.rpmGauge && config.effectsOnly && !singleLayer(config.vehicle) && config.androidMask == 0) {
+        // В прежних сценах без обоев шкалы могли передаваться по TCP.
+        if (config.rpmGauge && config.effectsOnly && config.androidMask == 0) {
             config.androidMask = LOCAL_GAUGES + config.gaugeStyle;
         }
         config.gaugeTheme = json.optInt("gaugeTheme", ClusterGauge.THEME_BLUE);

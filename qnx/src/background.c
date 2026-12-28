@@ -37,7 +37,7 @@ struct sockaddr_in {
 
 enum { MAX_W = 1920, MAX_H = 532, PORT = 50211, FPS = 60, TIMEOUT_MS = 3500 };
 enum { MAGIC = 0x31504347, OPEN = 0x40, BASE = 0x41, EFFECTS = 0x42,
-       READY = 0x43, DIRECT = 0x44, GAUGES = 0x45, GAUGE_DELTA = 0x46,
+       READY = 0x43, DIRECT = 0x44,
        ACK = 0x11, PING = 3, PONG = 4, BYE = 5 };
 typedef struct {
     uint32_t magic;
@@ -66,6 +66,12 @@ static uint64_t now_ms(void) {
     if (clock_gettime(CLOCK_MONOTONIC, &t)) _exit(1);
     return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
+
+/* Protected PRND gear-indicator zone on Cityray (1820, 445, 65x82) with 5 px margin. */
+enum {
+    CITYRAY_PRND_X = 1815, CITYRAY_PRND_Y = 440,
+    CITYRAY_PRND_W = 75, CITYRAY_PRND_H = 92
+};
 
 #include "background_screen.h"
 
@@ -485,11 +491,6 @@ static void particles(uint8_t *buffer, int stride, double seconds, enum Kind kin
 /* Full cluster coordinates. Deposits are exclusive to QNX, independent of the window crop. */
 enum { DEPOSIT_SECONDS = 10 * 60 };
 enum { DEPOSIT_COUNT = 5, DEPOSIT_MASK = (1u << DEPOSIT_COUNT) - 1, SCREEN_BOTTOM = 1u << DEPOSIT_COUNT };
-/* Protected PRND gear-indicator zone on Cityray (1820, 445, 65x82) with 5 px margin. */
-enum {
-    CITYRAY_PRND_X = 1815, CITYRAY_PRND_Y = 440,
-    CITYRAY_PRND_W = 75, CITYRAY_PRND_H = 92
-};
 static double deposit_start[DEPOSIT_COUNT];
 static float rim(float x) {
     if (fx.deposits & SCREEN_BOTTOM) return MAX_H;
@@ -654,58 +655,6 @@ static void clear_rect(uint8_t *buffer, int stride, int rx, int ry, int rw, int 
         memset(buffer + y*stride + left*4, 0, bytes);
 }
 
-/* GaugeFrame.java: two strips, each row starts with uint16 offset, count, then straight ARGB. */
-enum { GAUGE_W = 450, GAUGE_H = MAX_H };
-static Bounds strips[2];
-static uint32_t gauges[8 + 2 * GAUGE_H * (GAUGE_W + 1)];
-static uint32_t gauge_pixels[2 * GAUGE_H][GAUGE_W];
-static int show_gauges;
-
-/* Full frames start transparent. Deltas also copy zeros to erase the old marker. */
-static int apply_gauges(unsigned bytes, int delta) {
-    if (bytes % 4 || (delta && !show_gauges)) return 0;
-    if (!bytes) {
-        if (!delta) show_gauges = 0;
-        return 1;
-    }
-    unsigned words = bytes / 4, pos = 0;
-    if (!delta) {
-        if (bytes < sizeof strips) return 0;
-        memcpy(strips, gauges, sizeof strips);
-        pos = sizeof strips / 4;
-        memset(gauge_pixels, 0, sizeof gauge_pixels);
-    }
-    for (int side = 0; side < 2; ++side) {
-        Bounds r = strips[side];
-        if (r.w < 1 || r.h < 1 || r.w > GAUGE_W || r.h > GAUGE_H ||
-                r.x < 0 || r.y < 0 || r.x > MAX_W-r.w || r.y > MAX_H-r.h) return 0;
-        for (int y = 0; y < r.h; ++y) {
-            if (pos >= words) return 0;
-            unsigned span = gauges[pos++], count = span >> 16, left = span & 65535;
-            if (left + count > (unsigned)r.w || count > words - pos) return 0;
-            if (count) memcpy(gauge_pixels[side * GAUGE_H + y] + left, gauges + pos, count * 4);
-            pos += count;
-        }
-    }
-    if (pos != words) return 0;
-    show_gauges = 1;
-    return 1;
-}
-
-static void draw_gauges(uint8_t *buffer, int stride) {
-    for (int side = 0; side < 2; ++side) {
-        Bounds r = strips[side];
-        for (int y = 0; y < r.h; ++y) {
-            uint8_t *dst = buffer + (r.y + y) * stride + 4 * r.x;
-            const uint32_t *src = gauge_pixels[side * GAUGE_H + y];
-            for (int i = 0; i < r.w; ++i) {
-                unsigned argb = src[i];
-                if (argb >> 24) blend(dst + 4 * i, argb & 0xffffff, argb >> 24);
-            }
-        }
-    }
-}
-
 static void render_effects(uint8_t *buffer, int stride, double seconds) {
     if (stride == box.w*4) memset(buffer, 0, stride*box.h);
     else for (int y = 0; y < box.h; ++y) memset(buffer + y*stride, 0, box.w*4);
@@ -744,7 +693,6 @@ static void render_effects(uint8_t *buffer, int stride, double seconds) {
     particles(buffer, stride, seconds, SPARKS);
     particles(buffer, stride, seconds, SAKURA);
     if (fx.deposits & DEPOSIT_MASK) deposits(buffer, stride, seconds);
-    if (show_gauges) draw_gauges(buffer, stride);
     if (fx.deposits & SCREEN_BOTTOM)
         clear_rect(buffer, stride, CITYRAY_PRND_X, CITYRAY_PRND_Y, CITYRAY_PRND_W, CITYRAY_PRND_H);
 }
@@ -797,15 +745,12 @@ static uint64_t next_frame(uint64_t start, uint64_t now) {
 
 static void session(int fd) {
     int opened = 0, direct = 0, local = 0, loaded = 0, active = 0, wallpaper = 0;
-    show_gauges = 0;
     fx.deposits = 0;
     uint64_t start = now_ms(), deadline = start + TIMEOUT_MS, next = deadline;
     for (;;) {
         uint64_t now = now_ms();
         if (now >= deadline) return;
-        // With gauges Android clocks the whole overlay, including effects.
-        int autonomous = active && !show_gauges;
-        if (autonomous && now >= next) {
+        if (active && now >= next) {
             if (!post_frame(&overlay, (now-start)/1000.0)) {
                 log_status("Screen: animation post failed\n");
                 return;
@@ -814,7 +759,7 @@ static void session(int fd) {
             now = now_ms();
             if (now >= deadline) return;
         }
-        uint64_t until = autonomous && next < deadline ? next : deadline;
+        uint64_t until = active && next < deadline ? next : deadline;
         struct pollfd f = {fd, POLLIN, 0};
         int ready = poll(&f, 1, until > now ? (int)(until-now) : 0);
         if (ready < 0) return;
@@ -834,7 +779,7 @@ static void session(int fd) {
             local = direct && request.mode >= LOCAL_FIRST;
             if (direct && h.length != (local ? sizeof request : 20)) return;
             if (!select_display() || (direct && !open_masks(request.mode, request.places)) ||
-                    ((!direct || local) && !create_plane(&overlay, box, local ? MASK_PLANES : z+1, 3, -1, 0))) {
+                    ((!direct || local) && !create_plane(&overlay, box, local ? z+MASK_PLANES : z+1, 3, -1, 0))) {
                 log_status("Screen: window setup failed\n");
                 return;
             }
@@ -846,7 +791,6 @@ static void session(int fd) {
                 memset(source, 0, bytes);
             } else if (h.length != bytes || !receive(fd, source, bytes, deadline)
                     || h.crc != crc(source, bytes)) return;
-            show_gauges = 0;
             wallpaper = h.length != 0;
             loaded = 1;
             active = 0;
@@ -856,6 +800,7 @@ static void session(int fd) {
             if (h.length != sizeof fx || !receive(fd, &fx, sizeof fx, deadline) ||
                     h.crc != crc(&fx, sizeof fx) || !valid_effects()) return;
             int need_base = wallpaper || (fx.shade && fx.width && fx.sides);
+            if (local && z == 3 && (need_base || !(fx.deposits & SCREEN_BOTTOM))) return;
             if (!need_base && base.handle) {
                 if (screen_destroy_window(base.handle)) return;
                 base = (Plane){0};
@@ -878,13 +823,6 @@ static void session(int fd) {
             active = fx.density || fx.lights || fx.fog;
             for (int i = 0; i < KIND_COUNT; ++i) active |= fx.particles[i].density != 0;
             next = next_frame(start, now_ms());
-            loaded = 2;
-        } else if ((h.type == GAUGES || h.type == GAUGE_DELTA) && !direct && loaded == 2 && !wallpaper &&
-                   display == 2 && box.w == MAX_W && box.h == MAX_H) {
-            if (h.length > sizeof gauges || !receive(fd, gauges, h.length, deadline) ||
-                    h.crc != crc(gauges, h.length) || !apply_gauges(h.length, h.type == GAUGE_DELTA)) return;
-            if (!post_frame(&overlay, (now_ms()-start)/1000.0)) return;
-            if (!show_gauges) next = next_frame(start, now_ms());
         } else if (h.type == PING && !h.length && !h.crc) {
             reply = PONG;
         } else if (h.type == BYE) {
@@ -912,7 +850,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/14\n";
+        const char version[] = "atlasdim-background/15\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

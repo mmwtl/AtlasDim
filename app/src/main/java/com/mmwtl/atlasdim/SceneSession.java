@@ -16,13 +16,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.TimeUnit;
 
 /** Окна фона, общей информации и отдельно вынесенных полей. */
 final class SceneSession {
     private static final String TAG = "AtlasDim";
     private static final Object SESSION_LOCK = new Object();
-    static final long FRAME_NS = 1_000_000_000L / 60;
     private static final int READ_TIMEOUT_MS = 15000;
     private final Context context;
     /** Заменяется целиком в {@link #update}; окна читают его заново на каждом такте. */
@@ -387,8 +385,6 @@ final class SceneSession {
         private volatile Socket socket;
         private OutputStream out;
         private Bitmap bitmap;
-        private GaugeFrame gauges;
-        private long lastGaugeSend;
         private byte[] rgba;
         private final boolean nativeBackground;
         private final int androidMask;
@@ -396,7 +392,6 @@ final class SceneSession {
         private String[] shown;
         private SceneConfig drawn;
         private int sequence;
-        private volatile int acknowledged;
         private volatile int frames;
         private volatile Thread ticker;
         private volatile Thread reader;
@@ -439,7 +434,6 @@ final class SceneSession {
                     }
                     int type = read(in, payload).type;
                     if (type == (nativeBackground ? Gcp.T_READY : Gcp.T_HELLO_ACK)) {
-                        acknowledged = sequence;
                         break;
                     }
                     failure = new IOException(type == Gcp.T_ERROR
@@ -469,7 +463,6 @@ final class SceneSession {
                 try {
                     while (running && !closed) {
                         Gcp.Header reply = read(replies, payload);
-                        acknowledged = reply.sequence;
                         if (reply.type == Gcp.T_ERROR || reply.type == Gcp.T_BYE) {
                             throw new IOException(reply.type == Gcp.T_ERROR
                                     ? Gcp.describeError(payload[0]) : "демон закрыл окно");
@@ -490,33 +483,13 @@ final class SceneSession {
 
             // Каждое окно посылает heartbeat уже во время подключения следующего.
             ticker = new Thread(() -> {
-                long nextFrame = System.nanoTime();
                 try {
                     while (running && !closed) {
                         SceneConfig current = config;
-                        if (androidMask >= SceneConfig.LOCAL_GAUGES) {
-                            updateBackground(current);
-                        } else if (androidMask != 0) {
+                        if (androidMask != 0 && androidMask < SceneConfig.LOCAL_GAUGES) {
                             send(Gcp.T_PING, 0, new byte[0]);
                         } else if (nativeBackground) {
-                            if (current.rpmGauge) {
-                                if (gauges == null) nextFrame = System.nanoTime();
-                                // При медленном Screen пропускаем отсчёт до рисования, не копим старые кадры.
-                                if (sequence - acknowledged < 3) {
-                                    boolean changed = drawn != current;
-                                    if (changed) updateBackground(current);
-                                    updateGauges(current, changed);
-                                }
-                                long now = System.nanoTime();
-                                nextFrame = nextFrameTime(nextFrame, now);
-                                TimeUnit.NANOSECONDS.sleep(nextFrame - now);
-                                continue;
-                            }
                             updateBackground(current);
-                            if (gauges != null) {
-                                send(Gcp.T_GAUGES, 0, new byte[0]);
-                                gauges = null;
-                            }
                         } else {
                             tick(current);
                         }
@@ -533,25 +506,6 @@ final class SceneSession {
                 }
             }, "atlasdim-" + layer.id() + "-send");
             ticker.start();
-        }
-
-        private void updateGauges(SceneConfig current, boolean changed) throws IOException {
-            if (gauges == null) gauges = new GaugeFrame();
-            long now = android.os.SystemClock.elapsedRealtime();
-            float kmh = CarSensors.speedKmh(now);
-            int length = gauges.render(current, telemetry(current.host).rpm(now), kmh,
-                    now, changed, sequence + 1, sweep(now, kmh));
-            if (length > 0) {
-                out.write(gauges.data(), 0, length);
-                out.flush();
-                sequence++;
-                frames++;
-            } else if (now - lastGaugeSend >= 500) {
-                send(Gcp.T_PING, 0, new byte[0]);
-            } else {
-                return;
-            }
-            lastGaugeSend = now;
         }
 
         /** Один исходный фон на картинку, 144 байта на эффекты. Кадры рисует QNX. */
@@ -677,12 +631,6 @@ final class SceneSession {
                 sender.interrupt();
             }
         }
-    }
-
-    // Монотонная сетка 60 Гц. Время рисования и отправки уже входит в период.
-    static long nextFrameTime(long previous, long now) {
-        long next = previous + FRAME_NS;
-        return now - next >= FRAME_NS ? now : next;
     }
 
     private static Gcp.Header read(DataInputStream in, byte[][] payload) throws IOException {

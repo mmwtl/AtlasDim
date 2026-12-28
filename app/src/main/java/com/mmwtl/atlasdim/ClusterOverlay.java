@@ -16,7 +16,7 @@ import android.view.Display;
 import android.view.View;
 import android.view.WindowManager;
 
-/** Фон G636 под QNX dpy-2. Окно принадлежит сервису, все операции на главном потоке. */
+/** Шкалы и фон на Android display 4. Окно принадлежит сервису, все операции на главном потоке. */
 final class ClusterOverlay extends View {
     private static final int DISPLAY_ID = 4;
     private final Deposits deposits = new Deposits();
@@ -147,8 +147,11 @@ final class ClusterOverlay extends View {
             float shownRpm = tachometer.advance(rpm, now);
             float shownSpeed = speedometer.advance(speed, now);
             float sweep = SceneService.sweep(now, speed);
+            canvas.save();
+            if (Vehicle.cityray(config.vehicle)) canvas.clipOutRect(1815, 440, 1890, 532);
             tachometer.transition(canvas, shownRpm, config, sweep, previous, alpha);
             speedometer.transition(canvas, shownSpeed, config, sweep, previous, alpha);
+            canvas.restore();
         }
         if (previous != null || config.rpmGauge || config.grid || config.animatedBackground()) postInvalidateOnAnimation();
     }

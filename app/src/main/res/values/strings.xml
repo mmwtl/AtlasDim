@@ -194,7 +194,7 @@
     <string name="background_snow">Густота снегопада</string>
     <string name="background_opacity">Непрозрачность</string>
     <string name="background_grid">Тестовая сетка 100 px</string>
-    <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев на дисплее 2, z=4. Для информации выберите z от 5.</string>
+    <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев. Для информации выберите z от 5. При включённых шкалах приложение автоматически поднимет окна над масками.</string>
     <string name="tab_gauges">Шкалы</string>
     <string name="gauge_trail">Световой след при снижении показаний</string>
     <string name="gauge_welcome">Приветствие при запуске</string>
@@ -240,12 +240,12 @@
     </string-array>
     <string name="gauge_android">Шкалы на дисплее Android 4</string>
     <string name="rpm_gauge_hint">Без обоев штатный фон может потемнеть под шкалами. С обоями нужен фон на весь экран dpy-2, режим 8 включится автоматически. При потере данных маркер гаснет.</string>
-    <string name="gauge_cityray">Шкалы и эффекты выводятся поверх штатной приборки Cityray на dpy-2, z=4. Обои отключены. При потере данных маркер гаснет.</string>
+    <string name="gauge_cityray">Шкалы рисует Android на дисплее 4 без обоев. На Cityray проверьте видимость шкал и штатных индикаторов на стоянке.</string>
     <string name="gauges_off">Включите шкалы, чтобы выбрать форму и цвет.</string>
     <string name="rpm_demo">Демонстрация шкал · штатные цифры на снимке не меняются</string>
     <string name="android_output">Вывод фона</string>
     <string name="android_permission">Разрешите Atlas Dim показывать окна поверх других приложений и снова нажмите «Показать / применить».</string>
-    <string name="android_no_display">Нет дисплея Android 4 размером 1920 × 532. Выберите вывод через QNX.</string>
+    <string name="android_no_display">Нет дисплея Android 4 размером 1920 × 532. Прямой вывод недоступен.</string>
     <string name="android_hint">Прямой вывод Android экспериментальный. Включите фон на dpy-2 и проверяйте на стоянке. Яркость зависит от маски. Тестовая сетка добавит движущуюся полосу. Осадки накапливаются вдоль нижнего края за 10 минут.</string>
     <string-array name="background_outputs">
         <item>QNX · обычный режим</item>

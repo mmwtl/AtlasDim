@@ -181,8 +181,9 @@ public final class SceneService extends Service {
         DriveProfiles.service(this, config);
         if (config.androidMask != 0) {
             try {
-                if (!Vehicle.G636.equals(Vehicle.current()) || Vehicle.cityray(Vehicle.detect())) {
-                    throw new IllegalStateException("Прямой вывод доступен только на Atlas G636");
+                if (!config.vehicle.equals(Vehicle.current())
+                        || (Vehicle.cityray(Vehicle.detect()) && !Vehicle.cityray(config.vehicle))) {
+                    throw new IllegalStateException("Проверьте модель ГУ в разделе «Система»");
                 }
                 if (overlay == null) {
                     overlay = ClusterOverlay.open(this, config, this::overlayLost);

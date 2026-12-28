@@ -934,7 +934,7 @@ public final class SceneTestRunner extends Instrumentation {
             check(swapped.rpmLayout.center(false) == 1500 && swapped.speedLayout.center(true) == 420,
                     "gauges swap sides across restart");
             saved.validate();
-            int mask = Vehicle.cityray(vehicle) ? 0 : SceneConfig.LOCAL_GAUGES + ClusterGauge.MATRIX;
+            int mask = SceneConfig.LOCAL_GAUGES + ClusterGauge.MATRIX;
             check(saved.rpmGauge && saved.effectsOnly && saved.androidMask == mask && !saved.grid
                     && saved.nativeBackground() && saved.anyEnabled() && saved.background.display == 2
                     && saved.background.z == (Vehicle.cityray(vehicle) ? 4 : 0)
@@ -1151,75 +1151,42 @@ public final class SceneTestRunner extends Instrumentation {
     }
 
     void transparentGauges() throws Exception {
-        long frame = 0;
-        for (int i = 0; i < 60; i++) frame = SceneSession.nextFrameTime(frame, frame + 5_000_000);
-        check(Math.abs(frame - 1_000_000_000L) < 60, "60 Hz including render time");
-        check(SceneSession.nextFrameTime(0, 90_000_000) == 90_000_000, "no burst after stall");
         SceneConfig c = new SceneConfig(Vehicle.CITYRAY);
         c.host = "127.0.0.1";
         c.password = "";
-        c.clock.enabled = false;
         c.rpmGauge = true;
         c.prepareBackground();
-        GaugeFrame packet = new GaugeFrame();
-        int full = packet.render(c, 2000, 60, 0, true, 1, -1);
-        check(full > Gcp.HEADER_SIZE && new Gcp.Header(packet.data()).type == Gcp.T_GAUGES, "baseline");
-        check(packet.render(c, 2000, 60, 16, false, 2, -1) == 0, "idle gauges");
-        check(packet.render(c, 2000, 60, 20, false, 2, .5f) > 0
-                && packet.render(c, 2000, 60, 25, false, 3, -1) > 0
-                && packet.render(c, 2000, 60, 30, false, 4, -1) == 0, "sweep redraw and clean up");
-        int delta = packet.render(c, 2100, 60, 33, false, 2, -1);
-        check(delta > Gcp.HEADER_SIZE && delta < full && new Gcp.Header(packet.data()).type == Gcp.T_GAUGE_DELTA,
-                "changed pixels only");
-        SceneConfig switched = new SceneConfig(c);
-        switched.switchingProfile = true;
-        switched.gaugeTheme = ClusterGauge.THEME_ECO;
-        GaugeFrame fade = new GaugeFrame();
-        fade.render(c, 2000, 60, 0, true, 1, -1);
-        fade.render(switched, 2000, 60, 16, true, 2, -1);
-        check(ClusterGauge.blend(0) == 0 && ClusterGauge.blend(175) == 128 && ClusterGauge.blend(350) == 255
-                && fade.render(switched, 2000, 60, 191, false, 3, -1) > 0
-                && fade.render(switched, 2000, 60, 366, false, 4, -1) > 0
-                && fade.render(switched, 2000, 60, 383, false, 5, -1) == 0
-                && !SceneConfig.fromJson(switched.toJson()).switchingProfile, "350 ms fade settles");
-        c.rpmLayout.set(420, 200, 75);
-        c.speedLayout.set(740, 266, 150);
-        packet.render(c, 2100, 60, 50, true, 3, -1);
-        int start = Gcp.HEADER_SIZE;
-        check(intAt(packet.data(), start) == 308 && intAt(packet.data(), start + 4) == 56
-                && intAt(packet.data(), start + 8) == 224 && intAt(packet.data(), start + 12) == 288
-                && intAt(packet.data(), start + 16) == 955 && intAt(packet.data(), start + 20) == 0
-                && intAt(packet.data(), start + 24) == 450 && intAt(packet.data(), start + 28) == 532,
-                "Cityray variable strip bounds");
-        SceneConfig mixed = new SceneConfig(c);
-        mixed.speedLayout.horizontal = true;
-        mixed.speedLayout.flipped = true;
-        mixed.speedLayout.set(740, 100, 150);
-        packet.render(mixed, 2100, 60, 60, true, 4, -1);
-        check(intAt(packet.data(), start + 24) == 450 && intAt(packet.data(), start + 28) == 202,
-                "Cityray horizontal strip at maximum scale");
+        c.validate();
+        check(c.effectsOnly && c.androidMask == SceneConfig.LOCAL_GAUGES, "Cityray direct without wallpaper");
+        check(c.window(SceneConfig.Kind.INFORMATION).z == 21 && c.information.z == 5,
+                "reserve masks without changing saved z");
+        c.androidMask = 0;
+        c = SceneConfig.fromJson(c.toJson());
+        c.validate();
+        check(c.androidMask == SceneConfig.LOCAL_GAUGES && c.window(SceneConfig.Kind.INFORMATION).z == 21,
+                "upgrade Cityray saved scene once");
+        c.clock.enabled = false;
         try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
             SceneSession session = new SceneSession(getTargetContext(), c, s -> { });
             session.start();
             try {
-                await(() -> bg.gauges != null && bg.gauges.length > 0, 3000, "transparent gauges");
-                check(bg.frame.length == 0 && bg.mask == 0 && bg.effects == 1, "no wallpaper or masks");
-                byte[] first = bg.gauges;
-                c.gaugeStyle = ClusterGauge.CHRONO;
+                await(() -> bg.pings >= 1, 3000, "Cityray direct heartbeat");
+                check(bg.mask == SceneConfig.LOCAL_GAUGES && bg.frame.length == 0 && bg.effects == 1
+                        && intAt(bg.params, 132) == 32, "Cityray transparent overlay with PRND protection");
                 c.snow = 25;
-                check(session.update(c), "update style with snow");
-                await(() -> bg.effects == 2 && !Arrays.equals(first, bg.gauges), 3000, "gauge update");
-                await(() -> bg.gaugeTicks >= 3, 3000, "effects tick while gauges stand still");
+                check(session.update(c), "update Cityray snow");
+                await(() -> bg.effects == 2, 3000, "Cityray effects update");
                 c.rpmGauge = false;
-                check(session.update(c), "keep snow without gauges");
-                await(() -> bg.gauges.length == 0, 3000, "clear gauges");
-                check(bg.frames == 1 && bg.effects == 2, "no extra base or effects");
+                c.prepareBackground();
+                c.validate();
+                check(c.androidMask == 0 && !session.update(c), "remove masks before standalone effects");
             } finally {
                 session.stop();
             }
-            check(bg.closed.await(2, TimeUnit.SECONDS) && bg.bye, "close transparent overlay");
+            check(bg.closed.await(2, TimeUnit.SECONDS) && bg.frames == 1 && bg.bye && bg.failure == null,
+                    "Cityray gauges send no pixels");
         }
-        pass("Transparent gauges, live style change and removal with effects on Cityray");
+        pass("Cityray direct gauges, scene migration, information layer and independent effects");
     }
 
     void directBackground() throws Exception {
@@ -1285,7 +1252,7 @@ public final class SceneTestRunner extends Instrumentation {
                 session.stop();
             }
             check(bg.closed.await(2, TimeUnit.SECONDS) && bg.frames == 1 && bg.frame.length == 0 && bg.effects == 2
-                    && bg.gauges == null && bg.gaugeTicks == 0 && bg.bye, "Atlas gauges send no pixels");
+                    && bg.failure == null && bg.bye, "Atlas gauges send no pixels");
         }
         c.androidMask = SceneConfig.SIXTEEN;
         c.background.z = 85;
@@ -1305,9 +1272,9 @@ public final class SceneTestRunner extends Instrumentation {
         c.background.display = 1;
         invalid(c, "direct on upper display");
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
-        city.androidMask = SceneConfig.SINGLE;
         city.snow = 10;
         city.prepareBackground();
+        city.androidMask = SceneConfig.SINGLE;
         invalid(city, "direct on Cityray");
         pass("eight direct modes, no image transmission, placement limits");
     }
@@ -1662,8 +1629,6 @@ public final class SceneTestRunner extends Instrumentation {
         volatile int frames;
         volatile byte[] params;
         volatile int effects;
-        volatile byte[] gauges;
-        volatile int gaugeTicks;
         volatile int pings;
         volatile int mask;
         volatile boolean bye;
@@ -1707,13 +1672,6 @@ public final class SceneTestRunner extends Instrumentation {
                         } else if (header.type == Gcp.T_EFFECTS) {
                             params = body;
                             effects++;
-                            reply = 0x11;
-                        } else if (header.type == Gcp.T_GAUGES) {
-                            gauges = body;
-                            reply = 0x11;
-                        } else if (header.type == Gcp.T_GAUGE_DELTA) {
-                            check(gauges != null && gauges.length > 0, "delta without baseline");
-                            if (body.length == 0) gaugeTicks++;
                             reply = 0x11;
                         } else if (header.type == Gcp.T_BYE) {
                             bye = true;

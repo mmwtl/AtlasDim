@@ -53,14 +53,12 @@ final class Gcp {
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    // Расширение atlasdim-background/14, см. qnx/src/background.c.
+    // Расширение atlasdim-background/15, см. qnx/src/background.c.
     static final int T_OPEN = 0x40;
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
     static final int T_READY = 0x43;
     static final int T_DIRECT = 0x44;
-    static final int T_GAUGES = 0x45;
-    static final int T_GAUGE_DELTA = 0x46;
 
     static byte[] backgroundBounds(SceneConfig config) {
         byte[] rect = bounds(config.background, config.androidMask);
