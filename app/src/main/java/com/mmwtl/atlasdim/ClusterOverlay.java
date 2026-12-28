@@ -18,6 +18,7 @@ import android.view.WindowManager;
 /** Фон G636 под QNX dpy-2. Окно принадлежит сервису, все операции на главном потоке. */
 final class ClusterOverlay extends View {
     private static final int DISPLAY_ID = 4;
+    private final Deposits deposits = new Deposits();
     private final ClusterGauge tachometer = new ClusterGauge(false);
     private final ClusterGauge speedometer = new ClusterGauge(true);
     private final Paint marker = new Paint();
@@ -44,7 +45,7 @@ final class ClusterOverlay extends View {
             target = target.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
         }
         ClusterOverlay view = new ClusterOverlay(target);
-        view.config = config;
+        view.update(config);
         view.onLost = onLost;
         view.attach();
         return view;
@@ -73,6 +74,7 @@ final class ClusterOverlay extends View {
 
     void update(SceneConfig next) {
         config = next;
+        deposits.update(next, SystemClock.uptimeMillis());
         invalidate();
     }
 
@@ -95,6 +97,7 @@ final class ClusterOverlay extends View {
         } else {
             canvas.drawColor(Color.BLACK);
             SceneRenderer.drawAt(canvas, config, layer, "", 0, 0);
+            deposits.draw(canvas, layer, SystemClock.uptimeMillis());
         }
         if (config.grid) {
             canvas.save();

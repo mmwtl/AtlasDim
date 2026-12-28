@@ -186,12 +186,12 @@ final class SceneRenderer {
         }
     }
 
-    private static final int[] LEAF_COLORS = {0xffe56930, 0xffffbf46, 0xffc6442a, 0xffd69235};
+    static final int[] LEAF_COLORS = {0xffe56930, 0xffffbf46, 0xffc6442a, 0xffd69235};
 
-    private static final int[] PINK = {0xffffccda, 0xffff89af, 0xffffeee9, 0xfff46d9d};
-    private static final int[] NEON = {0xff40f7df, 0xffff58c9, 0xff55fa80};
-    private static final Path PETAL = new Path();
-    private static final Path[] GLYPHS = new Path[8];
+    static final int[] PINK = {0xffffccda, 0xffff89af, 0xffffeee9, 0xfff46d9d};
+    static final int[] NEON = {0xff40f7df, 0xffff58c9, 0xff55fa80};
+    static final Path PETAL = new Path();
+    static final Path[] GLYPHS = new Path[8];
     static {
         PETAL.moveTo(-1, 0);
         PETAL.cubicTo(-.5f, -1.3f, .65f, -1.45f, .95f, -.41f);
@@ -472,7 +472,8 @@ final class SceneRenderer {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         if (layer.background) {
             // Прозрачность всего слоя: и для цвета, и для градиентов, и для картинки.
-            canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
+            if (config.alpha == 255) canvas.save();
+            else canvas.saveLayerAlpha(0, 0, layer.w, layer.h, config.alpha);
             if (!config.effectsOnly) {
                 Backgrounds.draw(canvas, config.fill, config.color, layer.w, layer.h);
             }

@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -26,6 +27,7 @@ final class ScenePreview extends View {
     private static final int SNAP = 4;
     private static final int EDGE = 16;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Deposits deposits = new Deposits();
     private final ClusterGauge tachometer = new ClusterGauge(false);
     private final ClusterGauge speedometer = new ClusterGauge(true);
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -111,6 +113,7 @@ final class ScenePreview extends View {
             clusterBackground = null;
         }
         this.config = new SceneConfig(config);
+        deposits.update(config, SystemClock.uptimeMillis());
         this.valid = valid;
         invalidate();
     }
@@ -209,6 +212,7 @@ final class ScenePreview extends View {
             return;
         }
         SceneRenderer.drawAt(canvas, config, layer, SceneRenderer.previewText(config, layer), 0, 0);
+        if (layer.background) deposits.draw(canvas, layer, SystemClock.uptimeMillis());
         if (layer.background && config.rpmGauge) {
             long now = getDrawingTime();
             double phase = now % 6000 * Math.PI / 3000;

@@ -412,12 +412,13 @@ public final class SceneTestRunner extends Instrumentation {
         pass("second-window refusal closes the first window");
     }
 
-    private void checkDeposits() {
+    void checkDeposits() {
         Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
         SceneConfig atlas = new SceneConfig(Vehicle.G636);
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
         check(atlas.depositMask() == 0, "no deposits without precipitation on Atlas");
         check(city.depositMask() == 32, "Cityray flag active for PRND cutout without precipitation");
+        atlas.background.enabled = city.background.enabled = true;
         for (int mask = 1; mask <= 31; mask++) {
             atlas.snow = city.snow = (mask & 1) != 0 ? 50 : 0;
             atlas.particles[0].density = city.particles[0].density = (mask & 2) != 0 ? 50 : 0;
@@ -427,13 +428,57 @@ public final class SceneTestRunner extends Instrumentation {
             check(intAt(Gcp.effects(atlas), 132) == mask, "Atlas deposit flags");
             check(intAt(Gcp.effects(city), 132) == (mask | 32), "Cityray screen bottom");
             check(effectPixels(image, atlas, 60000) > 0, "precipitation visible");
-            Bitmap preview = image.copy(image.getConfig(), false);
-            effectPixels(image, city, 60000);
-            check(preview.sameAs(image), "QNX deposits absent from preview " + mask);
-            preview.recycle();
+            if (Integer.bitCount(mask) != 1 && mask != 31) continue;
+            for (SceneConfig config : new SceneConfig[] {atlas, city}) {
+                Deposits deposits = new Deposits();
+                deposits.update(config, 0);
+                check(depositPixels(image, deposits, config, 0) == 0, "empty at start");
+                int half = depositPixels(image, deposits, config, 300000);
+                check(half > 0, "halfway " + mask);
+                deposits.update(config, 300000);
+                check(depositPixels(image, deposits, config, 600000) > half, "growth " + mask);
+                Bitmap full = image.copy(image.getConfig(), false);
+                depositPixels(image, deposits, config, 900000);
+                check(full.sameAs(image), "settled cache " + mask);
+                if (mask == 16) {
+                    config.cyberColor = 1;
+                    config.particles[6].density = 80;
+                    deposits.update(config, 900000);
+                    check(depositPixels(image, deposits, config, 900000) > 0 && !full.sameAs(image),
+                            "recolor settled glyphs without restarting");
+                }
+                full.recycle();
+            }
         }
+        Deposits deposits = new Deposits();
+        deposits.update(atlas, 0);
+        atlas.snow = 0;
+        deposits.update(atlas, 600000);
+        int others = depositPixels(image, deposits, atlas, 600000);
+        atlas.snow = 60;
+        deposits.update(atlas, 600000);
+        check(others > 0 && depositPixels(image, deposits, atlas, 600000) == others, "only snow restarts");
+        check(depositPixels(image, deposits, atlas, 1200000) > others, "snow returns");
         image.recycle();
-        pass("precipitation preview without deposits, Atlas contour and Cityray screen bottom flags");
+        pass("Android deposits, ten-minute growth, independent restart, Atlas contour and Cityray PRND");
+    }
+
+    private static int depositPixels(Bitmap image, Deposits deposits, SceneConfig config, long now) {
+        image.eraseColor(0);
+        deposits.draw(new Canvas(image), config.background, now);
+        int[] row = new int[image.getWidth()];
+        int count = 0;
+        boolean city = Vehicle.cityray(config.vehicle);
+        for (int y = 420; y < image.getHeight(); y++) {
+            image.getPixels(row, 0, row.length, 0, y, row.length, 1);
+            for (int x = 0; x < row.length; x++) {
+                if (row[x] == 0) continue;
+                if (city) check(y >= 510 && (x < 1815 || x >= 1890), "Cityray PRND");
+                else check(y < 480 && (x < 900 || x > 1000), "Atlas centre");
+                count++;
+            }
+        }
+        return count;
     }
 
     private void backgroundEffects() throws Exception {
