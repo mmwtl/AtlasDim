@@ -47,7 +47,9 @@ final class SceneConfig {
     static final int LOCAL_GAUGES = 9;
     static final int GAUGE_MASKS = 16;
     int maskCount = GAUGE_MASKS;
-    boolean preciseMask, masksBelow;
+    static final int MASK_WIDE = 0, MASK_COMPACT = 1, MASK_EXACT = 2;
+    int maskShape;
+    boolean masksBelow;
     int androidMask;
     boolean rpmGauge;
     boolean urbanScale;
@@ -418,7 +420,7 @@ final class SceneConfig {
         speedLayout.copyFrom(other.speedLayout);
         gaugeStyle = other.gaugeStyle;
         maskCount = other.maskCount;
-        preciseMask = other.preciseMask;
+        maskShape = other.maskShape;
         masksBelow = other.masksBelow;
         gaugeTheme = other.gaugeTheme;
         color = other.color;
@@ -646,6 +648,9 @@ final class SceneConfig {
                     || background.z != (single ? CLUSTER_Z + 1 : 0) || grid) {
                 throw new IllegalArgumentException("Для локальных масок нужны шкалы без обоев на штатной позиции dpy-2");
             }
+            if (maskShape < MASK_WIDE || maskShape > MASK_EXACT || (maskShape == MASK_COMPACT && !single)) {
+                throw new IllegalArgumentException("Недоступная форма подложки");
+            }
             if (maskCount < 0 || maskCount > GAUGE_MASKS) {
                 throw new IllegalArgumentException("Число масок должно быть от 0 до 16");
             }
@@ -774,7 +779,7 @@ final class SceneConfig {
                     .put("speedHideMarks", speedLayout.hideMarks)
                     .put("speedHorizontal", speedLayout.horizontal).put("speedFlipped", speedLayout.flipped)
                     .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
-                    .put("maskCount", maskCount).put("preciseMask", preciseMask)
+                    .put("maskCount", maskCount).put("maskShape", maskShape)
                     .put("masksBelow", masksBelow)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
@@ -846,7 +851,7 @@ final class SceneConfig {
         config.gaugeWelcome = json.optBoolean("gaugeWelcome", false);
         config.urbanScale = json.optBoolean("urbanScale", false);
         config.maskCount = json.optInt("maskCount", GAUGE_MASKS);
-        config.preciseMask = json.optBoolean("preciseMask");
+        config.maskShape = json.optInt("maskShape", json.optBoolean("preciseMask") ? MASK_EXACT : MASK_WIDE);
         config.masksBelow = singleLayer(config.vehicle) && json.optBoolean("masksBelow");
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // В прежних сценах без обоев шкалы могли передаваться по TCP.

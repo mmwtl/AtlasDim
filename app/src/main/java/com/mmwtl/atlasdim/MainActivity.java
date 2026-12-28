@@ -120,6 +120,7 @@ public final class MainActivity extends ScaledActivity {
     private int androidMask;
     private Button backgroundOutput;
     private Switch rpmGauge, preciseMask, masksBelow;
+    private int cityMaskShape;
     private SeekBar maskCount;
     private Switch urbanScale, gaugeTrail, gaugeWelcome;
     private GaugeEditor gaugeEditor;
@@ -602,10 +603,31 @@ public final class MainActivity extends ScaledActivity {
         });
         maskCount = backgroundSlider(choices, R.string.gauge_mask_count, 0, SceneConfig.GAUGE_MASKS,
                 prefs.getInt("maskCount", SceneConfig.GAUGE_MASKS));
-        preciseMask = toggle(choices, R.string.gauge_mask_precise, prefs.getBoolean("preciseMask", false));
+        boolean exact = prefs.getBoolean("preciseMask", false);
         if (SceneConfig.singleLayer(Vehicle.current())) {
+            String[] shapes = getResources().getStringArray(R.array.city_mask_shapes);
+            cityMaskShape = prefs.getInt("cityMaskShape", exact ? SceneConfig.MASK_EXACT : SceneConfig.MASK_WIDE);
+            choices.addView(label(R.string.city_mask_shape));
+            LinearLayout shapeRow = new LinearLayout(this);
+            choices.addView(shapeRow, margin(8));
+            for (int i = 0; i < shapes.length; i++) {
+                int index = i;
+                TextView segment = Ui.segment(this, shapes[i]);
+                Ui.setSegmentSelected(this, segment, index == cityMaskShape);
+                segment.setOnClickListener(v -> {
+                    cityMaskShape = index;
+                    for (int j = 0; j < shapes.length; j++) {
+                        Ui.setSegmentSelected(this, (TextView) shapeRow.getChildAt(j), j == index);
+                    }
+                    refreshPreview();
+                });
+                Ui.addSegment(shapeRow, segment);
+            }
+            choices.addView(hint(R.string.city_mask_hint));
             masksBelow = toggle(choices, R.string.gauge_masks_below, prefs.getBoolean("masksBelow", false));
             choices.addView(hint(R.string.gauge_masks_below_hint));
+        } else {
+            preciseMask = toggle(choices, R.string.gauge_mask_precise, exact);
         }
         choices.addView(hint(R.string.gauge_mask_hint));
         gaugeEditor = new GaugeEditor(choices, prefs);
@@ -1509,7 +1531,8 @@ public final class MainActivity extends ScaledActivity {
         config.speedLayout.copyFrom(gaugeEditor.speed);
         config.gaugeStyle = gaugeStyle;
         config.maskCount = maskCount.getProgress();
-        config.preciseMask = preciseMask.isChecked();
+        config.maskShape = preciseMask == null ? cityMaskShape
+                : preciseMask.isChecked() ? SceneConfig.MASK_EXACT : SceneConfig.MASK_WIDE;
         config.masksBelow = masksBelow != null && masksBelow.isChecked();
         config.gaugeTheme = gaugeTheme;
         if (config.background.enabled) {
@@ -1678,7 +1701,11 @@ public final class MainActivity extends ScaledActivity {
         edit.putString("password", password.getText().toString());
         edit.putBoolean(SceneService.KEY_BOOT, boot.isChecked());
         edit.putBoolean(KEY_UNRESTRICTED, unrestricted.isChecked());
-        if (masksBelow != null) edit.putBoolean("masksBelow", masksBelow.isChecked());
+        if (masksBelow != null) {
+            edit.putBoolean("masksBelow", masksBelow.isChecked()).putInt("cityMaskShape", cityMaskShape);
+        } else {
+            edit.putBoolean("preciseMask", preciseMask.isChecked());
+        }
         edit.putBoolean(KEY_DIRECT_CAR, !useGib.isChecked());
         informationPlacement.save(edit);
         gaugeEditor.save(edit);
@@ -1719,7 +1746,7 @@ public final class MainActivity extends ScaledActivity {
                 .putBoolean("rpmGauge", rpmGauge.isChecked())
                 .putBoolean("urbanScale", urbanScale.isChecked())
                 .putBoolean("gaugeTrail", gaugeTrail.isChecked()).putBoolean("gaugeWelcome", gaugeWelcome.isChecked())
-                .putInt("maskCount", maskCount.getProgress()).putBoolean("preciseMask", preciseMask.isChecked())
+                .putInt("maskCount", maskCount.getProgress())
                 .putInt("gaugeStyle", gaugeStyle)
                 .putInt("gaugeTheme", gaugeTheme)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())

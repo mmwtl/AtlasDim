@@ -64,7 +64,7 @@ final class Gcp {
         byte[] rect = bounds(config.background, config.androidMask);
         if (config.androidMask < SceneConfig.LOCAL_GAUGES) return rect;
         GaugeLayout rpm = config.rpmLayout, speed = config.speedLayout;
-        boolean contour = config.preciseMask && config.maskCount > 0;
+        boolean contour = config.maskShape != SceneConfig.MASK_WIDE && config.maskCount > 0;
         ByteBuffer packet = le(56 + (contour ? SceneConfig.WIDTH * SceneConfig.HEIGHT / 8 : 0));
         packet.put(rect).putInt(rpm.x).putInt(rpm.y).putInt(rpm.percent).putInt(orientation(rpm))
                 .putInt(speed.x).putInt(speed.y).putInt(speed.percent).putInt(orientation(speed))

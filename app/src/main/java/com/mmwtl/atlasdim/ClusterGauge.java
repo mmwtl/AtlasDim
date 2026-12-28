@@ -350,6 +350,7 @@ final class ClusterGauge {
             for (int i = 0; i < 2; i++) {
                 ClusterGauge gauge = new ClusterGauge(i == 1);
                 gauge.contour = true;
+                gauge.compact = config.maskShape == SceneConfig.MASK_COMPACT;
                 gauge.draw(canvas, -1, config);
             }
             int[] row = new int[w];
@@ -368,7 +369,7 @@ final class ClusterGauge {
         }
     }
 
-    private boolean contour;
+    private boolean contour, compact;
 
     void draw(Canvas canvas, float value, SceneConfig config, float sweep) {
         canvas.save();
@@ -376,7 +377,7 @@ final class ClusterGauge {
         layout.transform(canvas, speed);
         draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle),
                 config.urbanScale, config.gaugeTrail, sweep, layout,
-                config.preciseMask && config.maskCount > 0 && config.androidMask >= SceneConfig.LOCAL_GAUGES);
+                config.maskShape == SceneConfig.MASK_EXACT && config.maskCount > 0 && config.androidMask >= SceneConfig.LOCAL_GAUGES);
         canvas.restore();
     }
 
@@ -430,6 +431,28 @@ final class ClusterGauge {
             }
             canvas.translate(960 + (speed ? -1 : 1) * (vertical ? 56 : 40), 400);
             if (speed) canvas.scale(-1, 1);
+        }
+
+        // Только при создании маски. Соседние штрихи перекрываются по всей траектории маркера.
+        if (compact) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(18);
+            paint.setColor(0xffffffff);
+            for (int i = 0; i <= 80; i++) {
+                float t = i / 80f;
+                if (vertical) {
+                    canvas.drawLine(columnLeft(style, t) - 7, -HEIGHT * t,
+                            columnRight(style, t) + 13, -HEIGHT * t, paint);
+                } else {
+                    canvas.save();
+                    canvas.rotate(t * SWEEP);
+                    float left = chrono ? -430 : tapered ? -taperedOuter(t) - 7 : -418;
+                    canvas.drawLine(left, 0, -377, 0, paint);
+                    canvas.restore();
+                }
+            }
+            paint.setStrokeCap(Paint.Cap.BUTT);
         }
 
         // 1. Мягкая подсветка за активной кромкой шкалы.
@@ -508,7 +531,7 @@ final class ClusterGauge {
             } else {
                 if (!contour) paint.setShadowLayer(4, 0, 1, 0xd0000916);
             }
-            paint.setStrokeWidth(width);
+            paint.setStrokeWidth(compact ? width + 10 : width);
             int tickColor;
             if (red) tickColor = day ? 0xffaf0026 : passed ? 0xffff6672 : 0xb8ff4d5c;
             else if (proximity > 0.35f) tickColor = day ? pal.accent : 0xffffffff;
@@ -611,7 +634,11 @@ final class ClusterGauge {
     }
 
     private void drawLabel(Canvas canvas, String label, float baseline, boolean day) {
-        if (day) {
+        if (compact) {
+            paint.setStyle(Paint.Style.FILL_AND_STROKE);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(12);
+        } else if (day) {
             int color = paint.getColor();
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStyle(Paint.Style.STROKE);

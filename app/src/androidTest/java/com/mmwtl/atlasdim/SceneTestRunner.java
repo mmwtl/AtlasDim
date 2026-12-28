@@ -1165,7 +1165,7 @@ public final class SceneTestRunner extends Instrumentation {
         c.validate();
         check(c.androidMask == SceneConfig.LOCAL_GAUGES && c.window(SceneConfig.Kind.INFORMATION).z == 21,
                 "upgrade Cityray saved scene once");
-        c.preciseMask = true;
+        c.maskShape = SceneConfig.MASK_EXACT;
         c.maskCount = 0;
         byte[] empty = Gcp.backgroundBounds(c);
         check(empty.length == 56 && intAt(empty, 52) == 0, "zero masks skip contour");
@@ -1174,7 +1174,7 @@ public final class SceneTestRunner extends Instrumentation {
         c.speedLayout.horizontal = true;
         c.speedLayout.set(153, 485, 100);
         c = SceneConfig.fromJson(c.toJson());
-        check(c.masksBelow && c.preciseMask && c.maskCount == 4, "mask controls restored");
+        check(c.masksBelow && c.maskShape == SceneConfig.MASK_EXACT && c.maskCount == 4, "mask controls restored");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             c.gaugeStyle = style;
             c.prepareBackground();
@@ -1183,8 +1183,19 @@ public final class SceneTestRunner extends Instrumentation {
             int ink = 0;
             for (int i = 56; i < bits.length; i++) ink += Integer.bitCount(bits[i] & 255);
             check(ink > 500 && ink < 60000, "sparse contour " + style);
+            SceneConfig compact = new SceneConfig(c);
+            compact.maskShape = SceneConfig.MASK_COMPACT;
+            compact = SceneConfig.fromJson(compact.toJson());
+            check(compact.maskShape == SceneConfig.MASK_COMPACT, "compact mask restored");
+            byte[] band = Gcp.backgroundBounds(compact);
+            int area = 0;
+            for (int i = 56; i < band.length; i++) {
+                check((band[i] & bits[i]) == bits[i], "compact covers exact contour");
+                area += Integer.bitCount(band[i] & 255);
+            }
+            check(area > ink && area < 70000, "compact area " + style + ": " + area);
             for (int y = 440; y < 532; y++) for (int x = 1815; x < 1890; x++) {
-                check((bits[56 + 240 * y + x / 8] & (1 << (x % 8))) == 0, "contour PRND");
+                check((band[56 + 240 * y + x / 8] & (1 << (x % 8))) == 0, "contour PRND");
             }
         }
         c.gaugeStyle = ClusterGauge.ARC;
@@ -1204,7 +1215,7 @@ public final class SceneTestRunner extends Instrumentation {
                 changed.maskCount = 0;
                 check(!session.update(changed), "reopen masks on count change");
                 changed.maskCount = c.maskCount;
-                changed.preciseMask = false;
+                changed.maskShape = SceneConfig.MASK_COMPACT;
                 check(!session.update(changed), "reopen masks on contour change");
                 c.snow = 25;
                 check(session.update(c), "update Cityray snow");
