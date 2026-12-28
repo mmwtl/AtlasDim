@@ -655,8 +655,9 @@ static void clear_rect(uint8_t *buffer, int stride, int rx, int ry, int rw, int 
 }
 
 /* GaugeFrame.java: two strips, each row starts with uint16 offset, count, then straight ARGB. */
-enum { GAUGE_X = 500, GAUGE_Y = 60, GAUGE_W = 300, GAUGE_H = 384 };
-static uint32_t gauges[2 * GAUGE_H * (GAUGE_W + 1)];
+enum { GAUGE_W = 450, GAUGE_H = MAX_H };
+static Bounds strips[2];
+static uint32_t gauges[8 + 2 * GAUGE_H * (GAUGE_W + 1)];
 static uint32_t gauge_pixels[2 * GAUGE_H][GAUGE_W];
 static int show_gauges;
 
@@ -667,14 +668,24 @@ static int apply_gauges(unsigned bytes, int delta) {
         if (!delta) show_gauges = 0;
         return 1;
     }
-    if (!delta) memset(gauge_pixels, 0, sizeof gauge_pixels);
     unsigned words = bytes / 4, pos = 0;
-    for (int i = 0; i < 2 * GAUGE_H; ++i) {
-        if (pos >= words) return 0;
-        unsigned span = gauges[pos++], count = span >> 16, left = span & 65535;
-        if (left + count > GAUGE_W || count > words - pos) return 0;
-        if (count) memcpy(gauge_pixels[i] + left, gauges + pos, count * 4);
-        pos += count;
+    if (!delta) {
+        if (bytes < sizeof strips) return 0;
+        memcpy(strips, gauges, sizeof strips);
+        pos = sizeof strips / 4;
+        memset(gauge_pixels, 0, sizeof gauge_pixels);
+    }
+    for (int side = 0; side < 2; ++side) {
+        Bounds r = strips[side];
+        if (r.w < 1 || r.h < 1 || r.w > GAUGE_W || r.h > GAUGE_H ||
+                r.x < 0 || r.y < 0 || r.x > MAX_W-r.w || r.y > MAX_H-r.h) return 0;
+        for (int y = 0; y < r.h; ++y) {
+            if (pos >= words) return 0;
+            unsigned span = gauges[pos++], count = span >> 16, left = span & 65535;
+            if (left + count > (unsigned)r.w || count > words - pos) return 0;
+            if (count) memcpy(gauge_pixels[side * GAUGE_H + y] + left, gauges + pos, count * 4);
+            pos += count;
+        }
     }
     if (pos != words) return 0;
     show_gauges = 1;
@@ -683,11 +694,11 @@ static int apply_gauges(unsigned bytes, int delta) {
 
 static void draw_gauges(uint8_t *buffer, int stride) {
     for (int side = 0; side < 2; ++side) {
-        int x = side ? MAX_W - GAUGE_X - GAUGE_W : GAUGE_X;
-        for (int y = 0; y < GAUGE_H; ++y) {
-            uint8_t *dst = buffer + (GAUGE_Y + y) * stride + 4 * x;
+        Bounds r = strips[side];
+        for (int y = 0; y < r.h; ++y) {
+            uint8_t *dst = buffer + (r.y + y) * stride + 4 * r.x;
             const uint32_t *src = gauge_pixels[side * GAUGE_H + y];
-            for (int i = 0; i < GAUGE_W; ++i) {
+            for (int i = 0; i < r.w; ++i) {
                 unsigned argb = src[i];
                 if (argb >> 24) blend(dst + 4 * i, argb & 0xffffff, argb >> 24);
             }
@@ -813,15 +824,16 @@ static void session(int fd) {
             h.header_crc != crc(&h, 20) || h.flags) return;
         unsigned reply = ACK;
         if (!opened) {
-            struct { Bounds bounds; int32_t mode; } request = {0};
+            struct { Bounds bounds; int32_t mode; GaugePlacement places[2]; } request = {0};
             direct = h.type == DIRECT;
-            if ((!direct && h.type != OPEN) || h.length != (direct ? sizeof request : sizeof box) ||
+            if ((!direct && h.type != OPEN) || (h.length != (direct ? 20 : sizeof box) && !(direct && h.length == sizeof request)) ||
                     !receive(fd, &request, h.length, deadline) || h.crc != crc(&request, h.length)) return;
             box = request.bounds;
             if (box.w < 1 || box.w > MAX_W || box.h < 1 || box.h > MAX_H ||
                     box.x < 0 || box.x > MAX_W-box.w || box.y < 0 || box.y > MAX_H-box.h) return;
             local = direct && request.mode >= LOCAL_FIRST;
-            if (!select_display() || (direct && !open_masks(request.mode)) ||
+            if (direct && h.length != (local ? sizeof request : 20)) return;
+            if (!select_display() || (direct && !open_masks(request.mode, request.places)) ||
                     ((!direct || local) && !create_plane(&overlay, box, local ? MASK_PLANES : z+1, 3, -1, 0))) {
                 log_status("Screen: window setup failed\n");
                 return;
@@ -900,7 +912,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/12\n";
+        const char version[] = "atlasdim-background/13\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

@@ -48,6 +48,7 @@ final class SceneConfig {
     int androidMask;
     boolean rpmGauge;
     boolean urbanScale;
+    final GaugeLayout rpmLayout, speedLayout;
     int gaugeStyle;
     int gaugeTheme;
     int color = 0xff10243a;
@@ -371,6 +372,8 @@ final class SceneConfig {
     SceneConfig(String vehicle) {
         for (int i = 0; i < particles.length; i++) particles[i] = new Particles();
         this.vehicle = Vehicle.valid(vehicle);
+        rpmLayout = new GaugeLayout(Vehicle.cityray(this.vehicle));
+        speedLayout = new GaugeLayout(Vehicle.cityray(this.vehicle));
         for (Kind kind : Kind.values()) {
             if (kind != Kind.INFORMATION) {
                 layers.put(kind, new Layer(kind, this.vehicle));
@@ -403,6 +406,8 @@ final class SceneConfig {
         androidMask = other.androidMask;
         rpmGauge = other.rpmGauge;
         urbanScale = other.urbanScale;
+        rpmLayout.copyFrom(other.rpmLayout);
+        speedLayout.copyFrom(other.speedLayout);
         gaugeStyle = other.gaugeStyle;
         gaugeTheme = other.gaugeTheme;
         color = other.color;
@@ -735,6 +740,8 @@ final class SceneConfig {
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("androidMask", androidMask).put("rpmGauge", rpmGauge)
                     .put("urbanScale", urbanScale)
+                    .put("rpmX", rpmLayout.x).put("rpmY", rpmLayout.y).put("rpmSize", rpmLayout.percent)
+                    .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
@@ -791,6 +798,10 @@ final class SceneConfig {
         config.effectsOnly = json.optBoolean("effectsOnly", false);
         config.androidMask = json.optInt("androidMask", 0);
         config.rpmGauge = json.optBoolean("rpmGauge", false);
+        config.rpmLayout.set(json.optInt("rpmX", config.rpmLayout.homeX),
+                json.optInt("rpmY", config.rpmLayout.homeY), json.optInt("rpmSize", 100));
+        config.speedLayout.set(json.optInt("speedX", config.speedLayout.homeX),
+                json.optInt("speedY", config.speedLayout.homeY), json.optInt("speedSize", 100));
         config.urbanScale = json.optBoolean("urbanScale", false);
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // Старые сцены без обоев отправляли шкалы Atlas по TCP.

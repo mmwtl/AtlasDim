@@ -119,6 +119,7 @@ public final class MainActivity extends ScaledActivity {
     private Button backgroundOutput;
     private Switch rpmGauge;
     private Switch urbanScale;
+    private GaugeEditor gaugeEditor;
     private int gaugeStyle;
     private int gaugeTheme;
     private SeekBar alpha;
@@ -349,6 +350,10 @@ public final class MainActivity extends ScaledActivity {
                 }
             }
 
+            @Override public void onGauge(boolean speed, GaugeLayout layout, boolean done) {
+                gaugeEditor.change(speed, layout, done);
+            }
+
             @Override public void onMoved(SceneConfig.Layer layer, boolean done) {
                 editors.get(layer.kind).setGeometry(layer);
             }
@@ -544,6 +549,7 @@ public final class MainActivity extends ScaledActivity {
         if (gaugeTheme < 0 || gaugeTheme >= themes.length) gaugeTheme = ClusterGauge.THEME_BLUE;
         urbanScale = toggle(choices, R.string.urban_scale, prefs.getBoolean("urbanScale", false));
         choices.addView(hint(R.string.urban_scale_hint));
+        gaugeEditor = new GaugeEditor(choices, prefs);
         choices.addView(label(R.string.gauge_style));
         TextView[] forms = new TextView[styles.length];
         TextView[] colors = new TextView[themes.length];
@@ -597,6 +603,130 @@ public final class MainActivity extends ScaledActivity {
         };
         rpmGauge.setOnCheckedChangeListener((v, checked) -> update.run());
         update.run();
+    }
+
+    private final class GaugeEditor {
+        final GaugeLayout rpm = new GaugeLayout(Vehicle.cityray(Vehicle.current()));
+        final GaugeLayout speed = new GaugeLayout(Vehicle.cityray(Vehicle.current()));
+        final Switch linked;
+        final TextView left, right;
+        final LinearLayout sides;
+        final SeekBar size, horizontal, vertical;
+        private TextView horizontalLabel;
+        final TextView[] values = new TextView[3];
+        boolean speedSelected;
+
+        GaugeEditor(LinearLayout parent, SharedPreferences prefs) {
+            rpm.set(prefs.getInt("rpmX", rpm.homeX), prefs.getInt("rpmY", rpm.homeY), prefs.getInt("rpmSize", 100));
+            speed.set(prefs.getInt("speedX", speed.homeX), prefs.getInt("speedY", speed.homeY),
+                    prefs.getInt("speedSize", 100));
+            parent.addView(label(R.string.gauge_position));
+            linked = toggle(parent, R.string.gauge_link, prefs.getBoolean("gaugeLinked", true));
+            parent.addView(hint(R.string.gauge_drag));
+            sides = new LinearLayout(MainActivity.this);
+            parent.addView(sides, margin(8));
+            left = Ui.segment(MainActivity.this, R.string.gauge_left);
+            right = Ui.segment(MainActivity.this, R.string.gauge_right);
+            Ui.addSegment(sides, left);
+            Ui.addSegment(sides, right);
+            size = slider(parent, 0, R.string.gauge_size);
+            horizontal = slider(parent, 1, R.string.gauge_horizontal);
+            vertical = slider(parent, 2, R.string.gauge_vertical);
+            Button reset = Ui.button(MainActivity.this, R.string.gauge_reset);
+            parent.addView(reset, margin(6));
+            reset.setOnClickListener(v -> {
+                rpm.reset();
+                speed.reset();
+                sync();
+                refreshPreview();
+            });
+            left.setOnClickListener(v -> select(false));
+            right.setOnClickListener(v -> select(true));
+            linked.setOnCheckedChangeListener((v, checked) -> change(speedSelected, current(), true));
+            if (linked.isChecked()) speed.copyFrom(rpm);
+            sync();
+        }
+
+        private SeekBar slider(LinearLayout parent, int index, int title) {
+            LinearLayout row = new LinearLayout(MainActivity.this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label = Ui.text(MainActivity.this, title, 14, Ui.TEXT_SECONDARY);
+            if (index == 1) horizontalLabel = label;
+            row.addView(label, new LinearLayout.LayoutParams(dp(130), -2));
+            SeekBar bar = new SeekBar(MainActivity.this);
+            bar.setContentDescription(getString(title));
+            row.addView(bar, new LinearLayout.LayoutParams(0, dp(44), 1));
+            values[index] = Ui.text(MainActivity.this, "", 14, Ui.TEXT);
+            values[index].setGravity(Gravity.END);
+            row.addView(values[index], new LinearLayout.LayoutParams(dp(68), -2));
+            parent.addView(row);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
+                    if (!user) return;
+                    GaugeLayout g = current();
+                    int x = g.x;
+                    if (bar == horizontal) {
+                        x = linked.isChecked() ? (SceneConfig.WIDTH - value) / 2
+                                : speedSelected ? SceneConfig.WIDTH - value : value;
+                    }
+                    g.set(x, bar == vertical ? value : g.y, bar == size ? value : g.percent);
+                    change(speedSelected, g, true);
+                }
+                @Override public void onStartTrackingTouch(SeekBar bar) { }
+                @Override public void onStopTrackingTouch(SeekBar bar) { }
+            });
+            return bar;
+        }
+
+        private GaugeLayout current() { return speedSelected ? speed : rpm; }
+
+        private void select(boolean isSpeed) {
+            speedSelected = isSpeed;
+            sync();
+        }
+
+        void change(boolean isSpeed, GaugeLayout layout, boolean done) {
+            speedSelected = isSpeed;
+            current().copyFrom(layout);
+            if (linked.isChecked()) (isSpeed ? rpm : speed).copyFrom(layout);
+            sync();
+            if (done) refreshPreview();
+        }
+
+        private void sync() {
+            boolean pair = linked.isChecked();
+            sides.setVisibility(pair ? View.GONE : View.VISIBLE);
+            Ui.setSegmentSelected(MainActivity.this, left, !speedSelected);
+            Ui.setSegmentSelected(MainActivity.this, right, speedSelected);
+            preview.gaugeSelection(pair, speedSelected);
+            GaugeLayout g = current();
+            range(size, 50, 150, g.percent);
+            range(vertical, g.halfHeight(), g.maxY(), g.y);
+            int min = g.halfWidth(), max = g.maxX();
+            int width = SceneConfig.WIDTH;
+            int title = pair ? R.string.gauge_distance : R.string.gauge_horizontal;
+            horizontalLabel.setText(title);
+            horizontal.setContentDescription(getString(title));
+            if (pair) range(horizontal, width - 2 * max, width - 2 * min, width - 2 * g.x);
+            else if (speedSelected) range(horizontal, width - max, width - min, width - g.x);
+            else range(horizontal, min, max, g.x);
+            values[0].setText(getString(R.string.gauge_percent, g.percent));
+            values[1].setText(getString(R.string.gauge_pixels, horizontal.getProgress()));
+            values[2].setText(getString(R.string.gauge_pixels, g.y));
+        }
+
+        private void range(SeekBar bar, int min, int max, int value) {
+            if (bar.getMin() > max) bar.setMin(min);
+            bar.setMax(max);
+            bar.setMin(min);
+            bar.setProgress(value);
+        }
+
+        void save(SharedPreferences.Editor edit) {
+            edit.putBoolean("gaugeLinked", linked.isChecked())
+                    .putInt("rpmX", rpm.x).putInt("rpmY", rpm.y).putInt("rpmSize", rpm.percent)
+                    .putInt("speedX", speed.x).putInt("speedY", speed.y).putInt("speedSize", speed.percent);
+        }
     }
 
     private void buildEffects(LinearLayout page, SharedPreferences prefs) {
@@ -1212,7 +1342,7 @@ public final class MainActivity extends ScaledActivity {
             Ui.setSegmentSelected(this, tabs.get(i), i == index);
             panels.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
-        preview.setEnabled(index != TAB_GAUGES);
+        preview.editGauges(index == TAB_GAUGES);
         updatePreviewStatus();
         stage.setVisibility(index == TAB_SYSTEM ? View.GONE : View.VISIBLE);
         if (index != TAB_SYSTEM) {
@@ -1271,6 +1401,8 @@ public final class MainActivity extends ScaledActivity {
         config.grid = grid.isChecked();
         config.rpmGauge = rpmGauge.isChecked();
         config.urbanScale = urbanScale.isChecked();
+        config.rpmLayout.copyFrom(gaugeEditor.rpm);
+        config.speedLayout.copyFrom(gaugeEditor.speed);
         config.gaugeStyle = gaugeStyle;
         config.gaugeTheme = gaugeTheme;
         if (config.background.enabled) {
@@ -1437,6 +1569,7 @@ public final class MainActivity extends ScaledActivity {
         edit.putBoolean(KEY_UNRESTRICTED, unrestricted.isChecked());
         edit.putBoolean(KEY_DIRECT_CAR, !useGib.isChecked());
         informationPlacement.save(edit);
+        gaugeEditor.save(edit);
         for (LayerEditor editor : editors.values()) {
             editor.save(edit);
         }

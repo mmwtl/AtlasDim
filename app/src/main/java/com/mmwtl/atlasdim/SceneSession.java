@@ -86,7 +86,7 @@ final class SceneSession {
     boolean update(SceneConfig next) {
         SceneConfig current = config;
         if (!running || !live || pending != null || !next.host.equals(current.host)
-                || !next.password.equals(current.password) || next.androidMask != current.androidMask
+                || !next.password.equals(current.password) || !sameMasks(next, current)
                 || next.nativeBackground() != current.nativeBackground()
                 || ClusterFont.missing(next)) {
             return false;
@@ -289,6 +289,11 @@ final class SceneSession {
         }
     }
 
+    private static boolean sameMasks(SceneConfig a, SceneConfig b) {
+        return a.androidMask == b.androidMask && (a.androidMask < SceneConfig.LOCAL_GAUGES
+                || (a.rpmLayout.same(b.rpmLayout) && a.speedLayout.same(b.speedLayout)));
+    }
+
     /** Поток сессии: telnet только ради новых окон, неизменные окна не закрываются. */
     private void apply(SceneConfig next) throws IOException, InterruptedException {
         boolean reuseDaemons = next.androidMask != 0 && config.androidMask != 0
@@ -296,7 +301,7 @@ final class SceneSession {
         for (Link link : links) {
             if (!sameWindow(next.window(link.layer.kind), link.layer)
                     || (link.layer.background && (link.nativeBackground != next.nativeBackground()
-                    || link.androidMask != next.androidMask))) {
+                    || !sameMasks(next, config)))) {
                 links.remove(link);
                 link.finish();
             }
@@ -416,7 +421,7 @@ final class SceneSession {
                     out = s.getOutputStream();
                     in = new DataInputStream(s.getInputStream());
                     if (nativeBackground) {
-                        send(androidMask == 0 ? Gcp.T_OPEN : Gcp.T_DIRECT, 0, Gcp.bounds(layer, androidMask));
+                        send(androidMask == 0 ? Gcp.T_OPEN : Gcp.T_DIRECT, 0, Gcp.backgroundBounds(config));
                     } else {
                         send(Gcp.T_HELLO, 0, Gcp.hello("AtlasDim " + layer.id(),
                                 layer.x, layer.y, layer.w, layer.h, 2));

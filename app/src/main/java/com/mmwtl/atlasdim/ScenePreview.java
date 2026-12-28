@@ -39,12 +39,15 @@ final class ScenePreview extends View {
     private SceneConfig.Kind selected = SceneConfig.Kind.CLOCK;
     private SceneConfig.Layer dragging;
     private boolean resizing;
+    private boolean editingGauges, draggingGauge, linkedGauges, speedSelected;
+    private final RectF gaugeRect = new RectF();
     private float downX;
     private float downY;
     private final int[] start = new int[4];
 
     interface EditListener {
         void onSelect(SceneConfig.Kind kind);
+        void onGauge(boolean speed, GaugeLayout layout, boolean done);
 
         /** Геометрия слоя изменена пальцем; done — палец отпущен. */
         void onMoved(SceneConfig.Layer layer, boolean done);
@@ -105,7 +108,7 @@ final class ScenePreview extends View {
     }
 
     void update(SceneConfig config, boolean valid) {
-        if (dragging != null) {
+        if (dragging != null || draggingGauge) {
             return; // Во время жеста геометрию ведёт палец, а не поля ввода.
         }
         if (!this.config.vehicle.equals(config.vehicle)) {
@@ -164,7 +167,10 @@ final class ScenePreview extends View {
         if (referencePending) {
             canvas.drawBitmap(clusterReference, 0, 0, bitmapPaint);
         }
-        if (listener != null && isEnabled()) {
+        if (editingGauges && config.rpmGauge) {
+            gaugeFrame(canvas, config.rpmLayout, false);
+            gaugeFrame(canvas, config.speedLayout, true);
+        } else if (!editingGauges && listener != null && isEnabled()) {
             // Рамки поверх всего: окно, закрытое другим слоем, всё равно можно схватить.
             for (SceneConfig.Layer layer : config.layers()) {
                 if (layer.kind != selected) {
@@ -218,8 +224,11 @@ final class ScenePreview extends View {
             double phase = now % 6000 * Math.PI / 3000;
             float demoRpm = tachometer.advance((float) (3700 - 2900 * Math.cos(phase)), now);
             float demoSpeed = speedometer.advance((float) (90 - 90 * Math.cos(phase)), now);
+            canvas.save();
+            if (Vehicle.cityray(config.vehicle)) canvas.clipOutRect(1815, 440, 1890, 532);
             tachometer.draw(canvas, demoRpm, config);
             speedometer.draw(canvas, demoSpeed, config);
+            canvas.restore();
         }
     }
 
@@ -261,6 +270,81 @@ final class ScenePreview extends View {
         canvas.drawText(text, tx + 6 * px, ty + 14.5f * px, paint);
     }
 
+    void editGauges(boolean enabled) {
+        editingGauges = enabled;
+        invalidate();
+    }
+
+    void gaugeSelection(boolean linked, boolean speed) {
+        linkedGauges = linked;
+        speedSelected = speed;
+        invalidate();
+    }
+
+    private void gaugeFrame(Canvas canvas, GaugeLayout layout, boolean speed) {
+        layout.bounds(gaugeRect, speed);
+        float px = 1 / scale();
+        boolean active = linkedGauges || speedSelected == speed;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth((active ? 2 : 1) * px);
+        paint.setColor(active ? 0xff8adcef : 0x99ffffff);
+        canvas.drawRoundRect(gaugeRect, 8 * px, 8 * px, paint);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(gaugeRect.right - 7 * px, gaugeRect.bottom - 7 * px, 8 * px, paint);
+        paint.setColor(Ui.BACKGROUND);
+        canvas.drawCircle(gaugeRect.right - 7 * px, gaugeRect.bottom - 7 * px, 3 * px, paint);
+    }
+
+    private boolean gaugeTouch(int action, float x, float y, float s) {
+        if (!config.rpmGauge) return false;
+        if (action == MotionEvent.ACTION_DOWN) {
+            speedSelected = x >= SceneConfig.WIDTH / 2f;
+            GaugeLayout g = speedSelected ? config.speedLayout : config.rpmLayout;
+            g.bounds(gaugeRect, speedSelected);
+            float slop = 20 / s;
+            resizing = Math.abs(x - gaugeRect.right + 7 / s) <= slop
+                    && Math.abs(y - gaugeRect.bottom + 7 / s) <= slop;
+            gaugeRect.inset(-slop, -slop);
+            if (!gaugeRect.contains(x, y)) return false;
+            draggingGauge = true;
+            downX = x;
+            downY = y;
+            start[0] = g.x;
+            start[1] = g.y;
+            start[2] = g.percent;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            listener.onGauge(speedSelected, g, false);
+            invalidate();
+            return true;
+        }
+        if (!draggingGauge) return false;
+        GaugeLayout g = speedSelected ? config.speedLayout : config.rpmLayout;
+        boolean done = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        if (action == MotionEvent.ACTION_CANCEL) {
+            g.set(start[0], start[1], start[2]);
+        } else if (action == MotionEvent.ACTION_MOVE || done) {
+            float dx = x - downX, dy = y - downY;
+            if (resizing) {
+                // Проекция жеста на диагональ. Пропорции шкалы сохраняются.
+                int delta = Math.round((dx * .6f + dy * .8f) / (4.4f * g.density));
+                delta = Math.max(50, Math.min(150, start[2] + delta)) - start[2];
+                int shift = Math.round(1.32f * g.density * delta);
+                g.set(start[0] + (speedSelected ? -shift : shift),
+                        start[1] + Math.round(1.76f * g.density * delta), start[2] + delta);
+            } else {
+                g.set(start[0] + Math.round(speedSelected ? -dx : dx), start[1] + Math.round(dy), start[2]);
+            }
+        }
+        if (linkedGauges) (speedSelected ? config.rpmLayout : config.speedLayout).copyFrom(g);
+        if (done) {
+            draggingGauge = false;
+            getParent().requestDisallowInterceptTouchEvent(false);
+        }
+        listener.onGauge(speedSelected, g, done);
+        invalidate();
+        return true;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (listener == null || !isEnabled()) {
@@ -269,6 +353,7 @@ final class ScenePreview extends View {
         float s = scale();
         float x = event.getX() / s;
         float y = event.getY() / s;
+        if (editingGauges) return gaugeTouch(event.getActionMasked(), x, y, s);
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 dragging = hit(x, y, 24 / s);

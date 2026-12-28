@@ -134,7 +134,7 @@ def direct_masks(exe):
             assert server.stdout.readline().strip() == 'CLOSE'
         for mode in (0, 15):
             with connect() as s:
-                send(s, 0x44, bounds + struct.pack('<i', mode), None)
+                send(s, 0x44, bounds + struct.pack('<i', mode) + (bytes(24) if mode == 15 else b''), None)
             assert server.stdout.readline().strip() == 'CLOSE'
         print('PASS direct masks, geometry, alpha modes, SOURCE, no frames, EOF, timeout, invalid mode', flush=True)
     finally:
@@ -150,14 +150,14 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/12'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/13'
     direct_masks(exe)
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, TEST_LOCAL='1', UBSAN_OPTIONS='halt_on_error=1'))
     try:
         for style in range(6):
             with connect() as s:
-                send(s, 0x44, bounds + struct.pack('<i', 9+style), READY)
+                send(s, 0x44, bounds + struct.pack('<7i', 9+style, 676, 254, 100, 676, 254, 100), READY)
                 send(s, BASE)
                 send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
                 assert server.stdout.readline().split()[1] == '0'
@@ -167,6 +167,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 except ConnectionResetError:  # Header rejected with unread payload.
                     pass
             assert server.stdout.readline().strip() == 'CLOSE'
+        with connect() as s:
+            send(s, 0x44, bounds + struct.pack('<7i', 9, 430, 200, 75, 710, 266, 150), READY)
+            send(s, 5, reply=None)
+        assert server.stdout.readline().strip() == 'CLOSE'
         print('PASS local gauge masks, all styles, clear centre, no opaque base', flush=True)
     finally:
         server.terminate()
@@ -184,7 +188,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
             # One pixel in each strip. Clearing the gauges must leave no opaque base.
             row = struct.pack('<HHI', 20, 1, 0xff123456) + bytes(383 * 4)
-            send(s, 0x45, row * 2)
+            strips = struct.pack('<8i', 500, 60, 300, 384, 1120, 60, 300, 384)
+            send(s, 0x45, strips + row * 2)
             both = server.stdout.readline().strip()
             assert int(both.split()[1]) != 0
             # A tick reuses both strips. A delta can erase the left pixel without touching the right.
@@ -194,8 +199,11 @@ with tempfile.TemporaryDirectory() as tmp:
             send(s, 0x46, erase + bytes(384 * 4))
             right = server.stdout.readline().strip()
             assert right != both and int(right.split()[1]) != 0
-            send(s, 0x45, bytes(384 * 4) + row)
+            send(s, 0x45, strips + bytes(384 * 4) + row)
             assert server.stdout.readline().strip() == right
+            moved = struct.pack('<8i', 120, 110, 150, 192, 1470, 0, 450, 532)
+            send(s, 0x45, moved + row[:193*4] + row + bytes(148*4))
+            assert server.stdout.readline().strip() not in (right, both)
             send(s, 0x45)
             assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
             send(s, 0x46, row * 2, reply=None)  # No baseline after clear.
@@ -205,7 +213,7 @@ with tempfile.TemporaryDirectory() as tmp:
             send(s, BASE)
             send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
             assert server.stdout.readline().strip() == 'POST 0 0 0 0 0 0 0'
-            send(s, 0x45, struct.pack('<HH', 300, 1) + row[4:] + row, reply=None)
+            send(s, 0x45, strips + struct.pack('<HH', 300, 1) + row[4:] + row, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
         with connect() as s:
             send(s, OPEN, bounds, READY)

@@ -809,7 +809,18 @@ public final class SceneTestRunner extends Instrumentation {
             overlay.gaugeStyle = ClusterGauge.MATRIX;
             overlay.gaugeTheme = ClusterGauge.THEME_COBALT;
             overlay.prepareBackground();
-            SceneConfig saved = SceneConfig.fromJson(overlay.toJson());
+            overlay.rpmLayout.set(420, 200, 75);
+            overlay.speedLayout.set(740, 266, 150);
+            SceneConfig saved = SceneConfig.fromJson(new SceneConfig(overlay).toJson());
+            check(saved.rpmLayout.same(overlay.rpmLayout) && saved.speedLayout.same(overlay.speedLayout),
+                    "independent placements survive restart");
+            GaugeLayout moved = overlay.rpmLayout;
+            moved.set(-500, 999, 200);
+            check(moved.percent == 150 && moved.x == moved.halfWidth() && moved.y == moved.maxY()
+                    && saved.rpmLayout.x == 420, "placement clamped without altering copy");
+            moved.set(999, -500, 10);
+            check(moved.percent == 50 && moved.x == moved.maxX() && moved.y == moved.halfHeight(),
+                    "minimum size within screen");
             saved.validate();
             int mask = Vehicle.cityray(vehicle) ? 0 : SceneConfig.LOCAL_GAUGES + ClusterGauge.MATRIX;
             check(saved.rpmGauge && saved.effectsOnly && saved.androidMask == mask && !saved.grid
@@ -953,6 +964,15 @@ public final class SceneTestRunner extends Instrumentation {
         int delta = packet.render(c, 2100, 60, 33, false, 2);
         check(delta > Gcp.HEADER_SIZE && delta < full && new Gcp.Header(packet.data()).type == Gcp.T_GAUGE_DELTA,
                 "changed pixels only");
+        c.rpmLayout.set(420, 200, 75);
+        c.speedLayout.set(740, 266, 150);
+        packet.render(c, 2100, 60, 50, true, 3);
+        int start = Gcp.HEADER_SIZE;
+        check(intAt(packet.data(), start) == 308 && intAt(packet.data(), start + 4) == 56
+                && intAt(packet.data(), start + 8) == 224 && intAt(packet.data(), start + 12) == 288
+                && intAt(packet.data(), start + 16) == 955 && intAt(packet.data(), start + 20) == 0
+                && intAt(packet.data(), start + 24) == 450 && intAt(packet.data(), start + 28) == 532,
+                "Cityray variable strip bounds");
         try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
             SceneSession session = new SceneSession(getTargetContext(), c, s -> { });
             session.start();
@@ -1028,6 +1048,11 @@ public final class SceneTestRunner extends Instrumentation {
                 gauges.snow = 25;
                 check(session.update(gauges), "update effects without reconnect");
                 await(() -> bg.effects == 2, 2000, "direct gauges update");
+                gauges.speedLayout.set(700, 290, 90);
+                check(!session.update(gauges), "moving speedometer needs new local masks");
+                byte[] request = Gcp.backgroundBounds(gauges);
+                check(intAt(request, 32) == 700 && intAt(request, 36) == 290 && intAt(request, 40) == 90,
+                        "Atlas mask placement");
                 gauges.effectsOnly = false;
                 gauges.androidMask = SceneConfig.SIXTEEN;
                 check(!session.update(gauges), "wallpaper needs full masks");
@@ -1437,7 +1462,8 @@ public final class SceneTestRunner extends Instrumentation {
                         check(Gcp.crc(body, 0, body.length) == intAt(head, 16), "wire CRC");
                         int reply;
                         if (header.type == Gcp.T_DIRECT) {
-                            check(body.length == 20 && intAt(body, 0) == 0 && intAt(body, 4) == 0
+                            int length = intAt(body, 16) >= SceneConfig.LOCAL_GAUGES ? 44 : 20;
+                            check(body.length == length && intAt(body, 0) == 0 && intAt(body, 4) == 0
                                     && intAt(body, 8) == 1920 && intAt(body, 12) == 532, "mask bounds");
                             mask = intAt(body, 16);
                             reply = Gcp.T_READY;

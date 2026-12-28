@@ -188,6 +188,18 @@
     <string name="background_grid">Тестовая сетка 100 px</string>
     <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев на дисплее 2, z=4. Для информации выберите z от 5.</string>
     <string name="tab_gauges">Шкалы</string>
+    <string name="gauge_position">Положение и размер</string>
+    <string name="gauge_link">Связать шкалы</string>
+    <string name="gauge_drag">Перетащите шкалу в предпросмотре. Для изменения размера потяните за круг в углу рамки.</string>
+    <string name="gauge_left">Обороты</string>
+    <string name="gauge_right">Скорость</string>
+    <string name="gauge_size">Масштаб</string>
+    <string name="gauge_distance">Между центрами</string>
+    <string name="gauge_horizontal">По горизонтали</string>
+    <string name="gauge_vertical">По вертикали</string>
+    <string name="gauge_percent">%1$d%%</string>
+    <string name="gauge_pixels">%1$d px</string>
+    <string name="gauge_reset">Сбросить положение и размер</string>
     <string name="urban_scale">Городская шкала</string>
     <string name="urban_scale_hint">Больше места для диапазонов до 2 000 об/мин и 80 км/ч. Выше деления идут плотнее.</string>
     <string name="rpm_gauge">Шкалы оборотов и скорости</string>

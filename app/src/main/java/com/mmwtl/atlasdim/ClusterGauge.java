@@ -295,7 +295,10 @@ final class ClusterGauge {
     }
 
     void draw(Canvas canvas, float value, SceneConfig config) {
+        canvas.save();
+        (speed ? config.speedLayout : config.rpmLayout).transform(canvas, speed);
         draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle), config.urbanScale);
+        canvas.restore();
     }
 
     void draw(Canvas canvas, float value, int style, int theme) {

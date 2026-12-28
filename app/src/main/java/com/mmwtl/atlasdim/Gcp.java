@@ -53,7 +53,7 @@ final class Gcp {
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    // Расширение atlasdim-background/12, см. qnx/src/background.c.
+    // Расширение atlasdim-background/13, см. qnx/src/background.c.
     static final int T_OPEN = 0x40;
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
@@ -61,6 +61,14 @@ final class Gcp {
     static final int T_DIRECT = 0x44;
     static final int T_GAUGES = 0x45;
     static final int T_GAUGE_DELTA = 0x46;
+
+    static byte[] backgroundBounds(SceneConfig config) {
+        byte[] rect = bounds(config.background, config.androidMask);
+        if (config.androidMask < SceneConfig.LOCAL_GAUGES) return rect;
+        GaugeLayout rpm = config.rpmLayout, speed = config.speedLayout;
+        return le(44).put(rect).putInt(rpm.x).putInt(rpm.y).putInt(rpm.percent)
+                .putInt(speed.x).putInt(speed.y).putInt(speed.percent).array();
+    }
 
     static byte[] bounds(SceneConfig.Layer layer, int mask) {
         ByteBuffer b = le(mask == 0 ? 16 : 20);
