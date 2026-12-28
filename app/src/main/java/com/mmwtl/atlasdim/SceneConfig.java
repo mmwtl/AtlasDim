@@ -47,6 +47,7 @@ final class SceneConfig {
     static final int LOCAL_GAUGES = 9;
     int androidMask;
     boolean rpmGauge;
+    boolean urbanScale;
     int gaugeStyle;
     int gaugeTheme;
     int color = 0xff10243a;
@@ -401,6 +402,7 @@ final class SceneConfig {
         grid = other.grid;
         androidMask = other.androidMask;
         rpmGauge = other.rpmGauge;
+        urbanScale = other.urbanScale;
         gaugeStyle = other.gaugeStyle;
         gaugeTheme = other.gaugeTheme;
         color = other.color;
@@ -732,6 +734,7 @@ final class SceneConfig {
                     .put("fireflies", fireflies).put("fireflySize", fireflySize).put("fireflySpeed", fireflySpeed)
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("androidMask", androidMask).put("rpmGauge", rpmGauge)
+                    .put("urbanScale", urbanScale)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
@@ -788,6 +791,7 @@ final class SceneConfig {
         config.effectsOnly = json.optBoolean("effectsOnly", false);
         config.androidMask = json.optInt("androidMask", 0);
         config.rpmGauge = json.optBoolean("rpmGauge", false);
+        config.urbanScale = json.optBoolean("urbanScale", false);
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // Старые сцены без обоев отправляли шкалы Atlas по TCP.
         if (config.rpmGauge && config.effectsOnly && !singleLayer(config.vehicle) && config.androidMask == 0) {

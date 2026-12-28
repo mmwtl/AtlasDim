@@ -786,13 +786,15 @@ public final class SceneTestRunner extends Instrumentation {
         check(!c.rpmGauge && !SceneConfig.fromJson("{}").rpmGauge, "gauge opt-in");
         c.background.enabled = true;
         c.rpmGauge = true;
+        c.urbanScale = true;
         c.gaugeStyle = ClusterGauge.VERTICAL;
         c.gaugeTheme = ClusterGauge.THEME_SPORT;
         invalid(c, "gauge requires Android");
         c.androidMask = SceneConfig.SIXTEEN;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
         copy.validate();
-        check(copy.rpmGauge && copy.gaugeStyle == ClusterGauge.VERTICAL
+        check(copy.rpmGauge && copy.urbanScale && !SceneConfig.fromJson("{}").urbanScale
+                && copy.gaugeStyle == ClusterGauge.VERTICAL
                 && copy.gaugeTheme == ClusterGauge.THEME_SPORT, "gauges saved");
         c.background.w--;
         invalid(c, "clipped gauge");
@@ -845,6 +847,34 @@ public final class SceneTestRunner extends Instrumentation {
         CarSensors.put(CarSensors.SPEED_IPK, 0);
         check(CarSensors.speedKmh(now) == 0, "stationary");
         ClusterGauge speed = new ClusterGauge(true);
+        check(gauge.position(3500, false) == .5f && speed.position(120, false) == .5f, "linear scale");
+        check(Math.abs(gauge.position(2000, true) - .45f) < .0001f
+                && Math.abs(speed.position(80, true) - .52f) < .0001f
+                && Math.abs(speed.position(100, true) - .58f) < .0001f
+                && Math.abs(gauge.position(6000, true) - .89f) < .0001f, "urban graduations");
+        for (ClusterGauge scale : new ClusterGauge[] {gauge, speed}) {
+            int max = scale == gauge ? 7000 : 240;
+            check(scale.position(-1, true) < 0 && scale.position(0, true) == 0
+                    && scale.position(max, true) == 1 && scale.position(max + 1, true) == 1, "scale bounds");
+            for (int i = 1; i <= max; i++) {
+                check(scale.position(i, true) > scale.position(i - 1, true), "increasing scale");
+            }
+        }
+        for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
+            copy.gaugeStyle = style;
+            image.eraseColor(0);
+            gauge.draw(canvas, 2000, copy);
+            speed.draw(canvas, 90, copy);
+            // Центры белых маркеров и точек стрелки при 45% и 55% заполнения.
+            int[] xy = switch (style) {
+                case ClusterGauge.CHRONO -> new int[] {607, 247, 1299, 214};
+                case ClusterGauge.CHEVRON -> new int[] {628, 256, 1292, 224};
+                case ClusterGauge.MATRIX, ClusterGauge.VERTICAL -> new int[] {607, 256, 1312, 224};
+                default -> new int[] {627, 254, 1279, 224};
+            };
+            check((image.getPixel(xy[0], xy[1]) & 255) > 180
+                    && (image.getPixel(xy[2], xy[3]) & 255) > 180, "urban markers " + style);
+        }
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.VERTICAL; style++) {
             image.eraseColor(0);
             gauge.draw(canvas, 3500, style);

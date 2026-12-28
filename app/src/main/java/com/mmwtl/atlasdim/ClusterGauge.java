@@ -24,11 +24,15 @@ final class ClusterGauge {
     private static final float GAP_PX = 3f;
     private static final float GAP_DEG = 0.42f;
     private static final String[] RPM = {"0", "1", "2", "3", "4", "5", "6", "7"};
+    private static final String[] URBAN_SPEED = {"0", "20", "40", "60", "80", "120", "160", "200", "240"};
     private static final String[] SPEED = {"0", "30", "60", "90", "120", "150", "180", "210", "240"};
 
     private static final class Palette {
-        final SweepGradient arcBand;
-        final LinearGradient verticalBand;
+        private final int[] colors;
+        private final boolean speed;
+        private boolean urban;
+        SweepGradient arcBand;
+        LinearGradient verticalBand;
         final RadialGradient glow;
         final RadialGradient ambient;
         final int trackGlass;
@@ -47,12 +51,9 @@ final class ClusterGauge {
         Palette(boolean speed, int[] colors, int trackGlass, int railGlass, int rim, int accent,
                 int peakRgb, int digitGlow, int glowCenter, int ambientCenter,
                 int tickPassed, int tickIdle, int tickMidIdle, int digitPassed, int digitIdle, int unit) {
-            this.arcBand = new SweepGradient(0, 0, colors,
-                    speed ? new float[] {0.5f, 0.573f, 0.632f}
-                            : new float[] {0.5f, 0.555f, 0.598f, 0.61f, 0.616f});
-            this.verticalBand = new LinearGradient(0, 0, 0, -HEIGHT, colors,
-                    speed ? new float[] {0f, 0.55f, 1f}
-                            : new float[] {0f, 0.42f, 0.74f, 0.83f, 0.88f}, Shader.TileMode.CLAMP);
+            this.colors = colors;
+            this.speed = speed;
+            setScale(false);
             this.glow = new RadialGradient(0, 0, 34, glowCenter, 0x00000000, Shader.TileMode.CLAMP);
             this.ambient = new RadialGradient(0, 0, 54, ambientCenter, 0x00000000, Shader.TileMode.CLAMP);
             this.trackGlass = trackGlass;
@@ -67,6 +68,19 @@ final class ClusterGauge {
             this.digitPassed = digitPassed;
             this.digitIdle = digitIdle;
             this.unit = unit;
+        }
+
+        void setScale(boolean urban) {
+            if (arcBand != null && this.urban == urban) return;
+            this.urban = urban;
+            arcBand = new SweepGradient(0, 0, colors,
+                    speed ? new float[] {0.5f, urban ? .582f : .573f, 0.632f}
+                            : urban ? new float[] {.5f, .573f, .606f, .615f, .620f}
+                            : new float[] {0.5f, 0.555f, 0.598f, 0.61f, 0.616f});
+            verticalBand = new LinearGradient(0, 0, 0, -HEIGHT, colors,
+                    speed ? new float[] {0f, urban ? .62f : .55f, 1f}
+                            : urban ? new float[] {0f, .55f, .80f, .87f, .91f}
+                            : new float[] {0f, 0.42f, 0.74f, 0.83f, 0.88f}, Shader.TileMode.CLAMP);
         }
     }
 
@@ -95,6 +109,7 @@ final class ClusterGauge {
     private final Path taperedSegments = new Path();
     private final Path taperedRail = new Path();
     private final RectF arcBounds = new RectF();
+    private float redStart;
     private float shown = -1;
     private float peak = -1;
     private long peakHoldUntil;
@@ -280,23 +295,36 @@ final class ClusterGauge {
     }
 
     void draw(Canvas canvas, float value, SceneConfig config) {
-        draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle));
+        draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle), config.urbanScale);
     }
 
     void draw(Canvas canvas, float value, int style, int theme) {
-        draw(canvas, value, style, theme, false);
+        draw(canvas, value, style, theme, false, false);
     }
 
-    private void draw(Canvas canvas, float value, int style, int theme, boolean city) {
+    // Одинаковое преобразование для показания, удержанного пика и всех рисок.
+    float position(float value, boolean urban) {
+        if (value < 0) return -1;
+        float max = speed ? 240f : 7000f;
+        if (value >= max) return 1;
+        if (!urban) return value / max;
+        float split = speed ? 80f : 2000f;
+        float lower = speed ? .52f : .45f;
+        return value <= split ? lower * value / split
+                : lower + (1 - lower) * (value - split) / (max - split);
+    }
+
+    private void draw(Canvas canvas, float value, int style, int theme, boolean city, boolean urban) {
         Palette pal = palettes[theme >= 0 && theme < palettes.length ? theme : THEME_BLUE];
         boolean day = theme == THEME_COBALT || theme == THEME_CARMINE;
         boolean chrono = style == CHRONO;
         boolean vertical = style == VERTICAL || style == MATRIX || style == CHEVRON;
         boolean tapered = style == TAPERED;
-        float max = speed ? 240f : 7000f;
-        float level = value < 0 ? -1f : Math.min(1f, value / max);
-        float peakLevel = (!speed && level >= 0 && peak > value + 150) ? Math.min(1f, peak / max) : -1f;
-        boolean inRed = !speed && level >= 6f / 7f;
+        pal.setScale(urban);
+        float level = position(value, urban);
+        float peakLevel = !speed && level >= 0 && peak > value + 150 ? position(peak, urban) : -1f;
+        redStart = speed ? Float.POSITIVE_INFINITY : position(6000, urban);
+        boolean inRed = !speed && value >= 6000;
         int accentColor = inRed ? 0xffff4558 : pal.accent;
         Typeface digits = city ? ClusterFont.typeface(ClusterFont.REGULAR, Vehicle.CITYRAY)
                 : ClusterFont.typeface(ClusterFont.MEDIUM, Vehicle.G636);
@@ -342,14 +370,17 @@ final class ClusterGauge {
         }
 
         // 3. Чистые риски (основные + половинные) и реактивная подсветка цифр.
-        String[] labels = speed ? SPEED : RPM;
+        String[] labels = speed ? (urban ? URBAN_SPEED : SPEED) : RPM;
         int divisions = chrono ? 5 : 2;
         int steps = (labels.length - 1) * divisions;
         paint.setTypeface(digits);
         for (int i = 0; i <= steps; i++) {
-            float frac = i / (float) steps;
+            float tick = i / (float) divisions;
+            float reading = !speed ? tick * 1000 : !urban ? tick * 30
+                    : tick <= 4 ? tick * 20 : 80 + (tick - 4) * 40;
+            float frac = position(reading, urban);
             boolean major = i % divisions == 0;
-            boolean red = !speed && frac >= 6f / 7f - 0.001f;
+            boolean red = !speed && reading >= 6000;
             float proximity = level < 0 ? 0f : Math.max(0f, 1f - Math.abs(frac - level) * 6.5f);
             boolean passed = level >= 0 && frac <= level + 0.01f;
 
@@ -487,7 +518,7 @@ final class ClusterGauge {
         paint.setStyle(Paint.Style.STROKE);
         arc(canvas, 416, 0, 1, 10, day ? 0xb3ffffff : 0x99051522);
         arc(canvas, 416, 0, 1, 7, pal.railGlass);
-        if (!speed) arc(canvas, 416, 6f / 7f, 1f / 7f, 7, 0xe6ec2544);
+        if (!speed) arc(canvas, 416, redStart, 1f - redStart, 7, 0xe6ec2544);
         if (level > 0) {
             paint.setShader(pal.arcBand);
             arc(canvas, 416, 0, level, 7, 0xffffffff);
@@ -495,7 +526,7 @@ final class ClusterGauge {
         }
         if (peakLevel > 0) {
             arc(canvas, 416, peakLevel - 0.008f, 0.016f, 11,
-                    peakLevel >= 6f / 7f ? 0xffff4d5c : 0xff000000 | pal.peakRgb);
+                    peakLevel >= redStart ? 0xffff4d5c : 0xff000000 | pal.peakRgb);
         }
     }
 
@@ -512,7 +543,7 @@ final class ClusterGauge {
         canvas.clipPath(path);
         if (!speed) {
             paint.setColor(0x99ce203a);
-            canvas.drawRect(-424, -HEIGHT - 3, -290, -HEIGHT * 6f / 7f, paint);
+            canvas.drawRect(-424, -HEIGHT - 3, -290, -HEIGHT * redStart, paint);
         }
         if (level > 0) {
             paint.setColor(0xffffffff);
@@ -521,7 +552,7 @@ final class ClusterGauge {
             paint.setShader(null);
         }
         if (peakLevel > 0) {
-            paint.setColor(peakLevel >= 6f / 7f ? 0xffff4d5c : 0xff000000 | pal.peakRgb);
+            paint.setColor(peakLevel >= redStart ? 0xffff4d5c : 0xff000000 | pal.peakRgb);
             canvas.drawRect(-424, -HEIGHT * peakLevel - 4, -290, -HEIGHT * peakLevel + 4, paint);
         }
         canvas.restore();
@@ -536,7 +567,7 @@ final class ClusterGauge {
         canvas.drawRect(-432, -HEIGHT, -427, 0, paint);
         if (!speed) {
             paint.setColor(0xd8ff3b4d);
-            canvas.drawRect(-432, -HEIGHT, -427, -HEIGHT * 6f / 7f, paint);
+            canvas.drawRect(-432, -HEIGHT, -427, -HEIGHT * redStart, paint);
         }
         if (level > 0) {
             paint.setColor(0xffffffff);
@@ -552,7 +583,7 @@ final class ClusterGauge {
         canvas.drawRect(-424, -HEIGHT, right, 0, paint);
         if (!speed) {
             paint.setColor(0x88611c2b);
-            canvas.drawRect(-424, -HEIGHT, right, -HEIGHT * 6f / 7f, paint);
+            canvas.drawRect(-424, -HEIGHT, right, -HEIGHT * redStart, paint);
         }
         if (level > 0) {
             paint.setColor(0xffffffff);
@@ -567,7 +598,7 @@ final class ClusterGauge {
             int seg = Math.min(segments - 1, (int) (peakLevel * segments));
             float fade = Math.min(1f, (peakLevel - level) * 8f);
             int alpha = Math.round(230 * fade);
-            paint.setColor((alpha << 24) | (peakLevel >= 6f / 7f ? 0xff4d5c : pal.peakRgb));
+            paint.setColor((alpha << 24) | (peakLevel >= redStart ? 0xff4d5c : pal.peakRgb));
             canvas.drawRect(-424, -(seg + 1) * step + GAP_PX, right, -seg * step, paint);
         }
         canvas.restore();
@@ -583,7 +614,7 @@ final class ClusterGauge {
         canvas.save();
         canvas.clipPath(tapered ? taperedRail : straightRail);
         arc(canvas, 420, 0, 1, 44, pal.railGlass);
-        if (!speed) arc(canvas, 420, 6f / 7f, 1f / 7f, 44, 0xd8ff3b4d);
+        if (!speed) arc(canvas, 420, redStart, 1f - redStart, 44, 0xd8ff3b4d);
         if (level > 0) {
             paint.setShader(pal.arcBand);
             arc(canvas, 420, 0, level, 44, 0xffffffff);
@@ -594,7 +625,7 @@ final class ClusterGauge {
         canvas.save();
         canvas.clipPath(tapered ? taperedSegments : straightSegments);
         arc(canvas, 410, 0, 1, 68, pal.trackGlass);
-        if (!speed) arc(canvas, 410, 6f / 7f, 1f / 7f, 68, 0x88611c2b);
+        if (!speed) arc(canvas, 410, redStart, 1f - redStart, 68, 0x88611c2b);
         if (level > 0) {
             paint.setShader(pal.arcBand);
             arc(canvas, 410, 0, level, 68, 0xffffffff);
@@ -607,7 +638,7 @@ final class ClusterGauge {
             float fade = Math.min(1f, (peakLevel - level) * 8f);
             int alpha = Math.round(230 * fade);
             arc(canvas, 410, seg / (float) segments, 1f / segments, 68,
-                    (alpha << 24) | (peakLevel >= 6f / 7f ? 0xff4d5c : pal.peakRgb));
+                    (alpha << 24) | (peakLevel >= redStart ? 0xff4d5c : pal.peakRgb));
         }
         canvas.restore();
 

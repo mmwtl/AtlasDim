@@ -118,6 +118,7 @@ public final class MainActivity extends ScaledActivity {
     private int androidMask;
     private Button backgroundOutput;
     private Switch rpmGauge;
+    private Switch urbanScale;
     private int gaugeStyle;
     private int gaugeTheme;
     private SeekBar alpha;
@@ -541,6 +542,8 @@ public final class MainActivity extends ScaledActivity {
         gaugeTheme = prefs.getInt("gaugeTheme", ClusterGauge.THEME_BLUE);
         if (gaugeStyle < 0 || gaugeStyle >= styles.length) gaugeStyle = ClusterGauge.ARC;
         if (gaugeTheme < 0 || gaugeTheme >= themes.length) gaugeTheme = ClusterGauge.THEME_BLUE;
+        urbanScale = toggle(choices, R.string.urban_scale, prefs.getBoolean("urbanScale", false));
+        choices.addView(hint(R.string.urban_scale_hint));
         choices.addView(label(R.string.gauge_style));
         TextView[] forms = new TextView[styles.length];
         TextView[] colors = new TextView[themes.length];
@@ -1267,6 +1270,7 @@ public final class MainActivity extends ScaledActivity {
         config.clockFontFile = clockFont.file;
         config.grid = grid.isChecked();
         config.rpmGauge = rpmGauge.isChecked();
+        config.urbanScale = urbanScale.isChecked();
         config.gaugeStyle = gaugeStyle;
         config.gaugeTheme = gaugeTheme;
         if (config.background.enabled) {
@@ -1468,6 +1472,7 @@ public final class MainActivity extends ScaledActivity {
                 .putString("clockFontFile", clockFont.file)
                 .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
                 .putBoolean("rpmGauge", rpmGauge.isChecked())
+                .putBoolean("urbanScale", urbanScale.isChecked())
                 .putInt("gaugeStyle", gaugeStyle)
                 .putInt("gaugeTheme", gaugeTheme)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
