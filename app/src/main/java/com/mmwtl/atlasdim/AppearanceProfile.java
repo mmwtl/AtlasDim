@@ -103,7 +103,7 @@ enum AppearanceProfile {
         c.rpmGauge = true;
         c.gaugeStyle = style;
         c.gaugeTheme = theme;
-        c.gaugeTrail = c.gaugeWelcome = this != NIGHT;
+        c.maskShape = SceneConfig.defaultMaskShape(c.vehicle);
         c.urbanScale = this == CITY;
         c.grid = c.effectsOnly = false;
         c.alpha = 255;
@@ -135,8 +135,8 @@ enum AppearanceProfile {
             // Сохраняем раскладку полей и положение шкал при первом выборе.
             SceneConfig c = defaults(new SceneConfig());
             edit.putBoolean("rpmGauge", true).putBoolean("urbanScale", c.urbanScale)
-                    .putBoolean("gaugeTrail", c.gaugeTrail).putBoolean("gaugeWelcome", c.gaugeWelcome)
                     .putInt("gaugeStyle", style).putInt("gaugeTheme", theme)
+                    .putInt(Vehicle.cityray(c.vehicle) ? "cityMaskShape" : "atlasMaskShape", c.maskShape)
                     .putBoolean("grid", false).putString("alpha", "255")
                     .putBoolean("shadeEnabled", false).putBoolean("fogEnabled", false)
                     .putBoolean("snowEnabled", false).putBoolean("firefliesEnabled", false);

@@ -1,6 +1,7 @@
 package com.mmwtl.atlasdim;
 
 import android.graphics.Bitmap;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
@@ -348,11 +349,7 @@ final class ClusterGauge {
             Canvas canvas = new Canvas(image);
             if (Vehicle.cityray(config.vehicle)) canvas.clipOutRect(1815, 440, 1890, 532);
             for (int i = 0; i < 2; i++) {
-                ClusterGauge gauge = new ClusterGauge(i == 1);
-                gauge.contour = true;
-                gauge.slim = config.maskShape == SceneConfig.MASK_SLIM;
-                gauge.compact = gauge.slim || config.maskShape == SceneConfig.MASK_COMPACT;
-                gauge.draw(canvas, -1, config);
+                new ClusterGauge(i == 1).drawContour(canvas, config);
             }
             int[] row = new int[w];
             for (int y = 0; y < h; y++) {
@@ -370,20 +367,61 @@ final class ClusterGauge {
         }
     }
 
-    private boolean contour, compact, slim;
+    private boolean contour, compact, slim, wide;
+
+    private void drawContour(Canvas canvas, SceneConfig config) {
+        contour = true;
+        wide = config.maskShape == SceneConfig.MASK_WIDE;
+        slim = config.maskShape == SceneConfig.MASK_SLIM;
+        compact = slim || config.maskShape == SceneConfig.MASK_COMPACT;
+        draw(canvas, -1, config);
+    }
+
+    // В общей композиции подложка статична. Храним только альфу в границах одной шкалы.
+    private Bitmap backing;
+    private final Paint tint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private int backingStyle, backingShape, backingTheme;
+    private boolean backingUrban;
+    private final GaugeLayout backingLayout = new GaugeLayout(false);
+
+    private void drawBacking(Canvas canvas, SceneConfig config, GaugeLayout layout) {
+        int w = layout.halfWidth() + 48, h = layout.halfHeight() + 48;
+        int left = layout.center(speed) - w, top = layout.y - h;
+        if (backing == null || backingStyle != config.gaugeStyle || backingShape != config.maskShape
+                || backingTheme != config.gaugeTheme || backingUrban != config.urbanScale
+                || backingLayout.percent != layout.percent || backingLayout.horizontal != layout.horizontal
+                || backingLayout.flipped != layout.flipped || backingLayout.hideMarks != layout.hideMarks) {
+            backingStyle = config.gaugeStyle;
+            backingShape = config.maskShape;
+            backingTheme = config.gaugeTheme;
+            backingUrban = config.urbanScale;
+            backingLayout.copyFrom(layout);
+            backing = Bitmap.createBitmap(w * 2, h * 2, Bitmap.Config.ALPHA_8);
+            Canvas mask = new Canvas(backing);
+            mask.translate(-left, -top);
+            new ClusterGauge(speed).drawContour(mask, config);
+            tint.setColor(backingTheme == THEME_COBALT || backingTheme == THEME_CARMINE
+                    ? 0x99f4f8ff : 0x99030b18);
+        }
+        canvas.drawBitmap(backing, left, top, tint);
+    }
 
     void draw(Canvas canvas, float value, SceneConfig config, float sweep) {
         canvas.save();
         GaugeLayout layout = speed ? config.speedLayout : config.rpmLayout;
+        if (!contour && config.androidMask == SceneConfig.ANDROID_BACKGROUND
+                && config.maskShape != SceneConfig.MASK_EXACT) {
+            drawBacking(canvas, config, layout);
+        }
         layout.transform(canvas, speed);
         draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle),
-                config.urbanScale, config.gaugeTrail, sweep, layout,
+                config.urbanScale, sweep, layout,
                 config.maskShape == SceneConfig.MASK_EXACT && config.androidMask >= SceneConfig.LOCAL_GAUGES);
         canvas.restore();
     }
 
     void draw(Canvas canvas, float value, int style, int theme) {
-        draw(canvas, value, style, theme, false, false, false, -1, null, false);
+        draw(canvas, value, style, theme, false, false, -1, null, false);
     }
 
     // Одинаковое преобразование для показания, удержанного пика и всех рисок.
@@ -399,7 +437,7 @@ final class ClusterGauge {
     }
 
     private void draw(Canvas canvas, float value, int style, int theme, boolean city, boolean urban,
-            boolean showTrail, float sweep, GaugeLayout layout, boolean fixedDigits) {
+            float sweep, GaugeLayout layout, boolean fixedDigits) {
         boolean horizontal = layout != null && layout.horizontal;
         boolean flipped = layout != null && layout.flipped;
         Palette pal = palettes[theme >= 0 && theme < palettes.length ? theme : THEME_BLUE];
@@ -432,6 +470,23 @@ final class ClusterGauge {
             }
             canvas.translate(960 + (speed ? -1 : 1) * (vertical ? 56 : 40), 400);
             if (speed) canvas.scale(-1, 1);
+        }
+
+        // Широкую маску без обоев строит QNX. Здесь она нужна только поверх обоев Android.
+        if (wide) {
+            paint.setColor(0xffffffff);
+            paint.setMaskFilter(new BlurMaskFilter(7, BlurMaskFilter.Blur.NORMAL));
+            if (vertical) {
+                if (style == CHEVRON) canvas.skew(-44f / HEIGHT, 0);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawRoundRect(-446, -HEIGHT - 28, -304, 38, 22, 22, paint);
+            } else {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(134);
+                canvas.drawArc(-380, -380, 380, 380, 175, SWEEP + 10, false, paint);
+            }
+            canvas.restore();
+            return;
         }
 
         // Только при создании маски. Соседние штрихи перекрываются по всей траектории маркера.
@@ -485,7 +540,7 @@ final class ClusterGauge {
             drawArcTrack(canvas, pal, tapered, level, peakLevel);
         }
 
-        if (showTrail && level >= 0 && trailing()) {
+        if (level >= 0 && trailing()) {
             float end = position(trail, urban);
             if (end > level) drawBand(canvas, pal.trail, style, vertical, level, end);
         }

@@ -222,7 +222,7 @@ final class ClusterOverlay extends View {
     private void drawGauge(Canvas canvas, ClusterGauge gauge, GaugeCache cache, GaugeLayout layout,
             float value, float sweep, int alpha) {
         if (Build.VERSION.SDK_INT >= 29 && canvas.isHardwareAccelerated() && previous == null
-                && sweep < 0 && !gauge.animating() && !(config.gaugeTrail && gauge.trailing())) {
+                && sweep < 0 && !gauge.animating() && !gauge.trailing()) {
             if (cache.value == value) {
                 cache.draw(canvas, gauge, layout, config);
                 return;

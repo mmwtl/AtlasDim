@@ -127,7 +127,7 @@ final class SceneSession {
     }
 
     float sweep(long now, float kmh) {
-        return config.gaugeWelcome ? welcome.frame(connectedAt, now, kmh) : -1;
+        return welcome.frame(connectedAt, now, kmh);
     }
 
     QnxTelemetry.Sample telemetry(String host) {

@@ -49,7 +49,6 @@ final class SceneConfig {
     int androidMask;
     boolean rpmGauge;
     boolean urbanScale;
-    boolean gaugeTrail, gaugeWelcome;
     boolean switchingProfile; // Только текущий переход, не сохраняется в JSON.
     final GaugeLayout rpmLayout, speedLayout;
     int gaugeStyle;
@@ -194,6 +193,10 @@ final class SceneConfig {
      */
     static boolean singleLayer(String vehicle) {
         return Vehicle.cityray(vehicle);
+    }
+
+    static int defaultMaskShape(String vehicle) {
+        return singleLayer(vehicle) ? MASK_SLIM : MASK_EXACT;
     }
 
     /** z контрольных ламп EarlyTT на dpy-1: наши окна всегда ниже. */
@@ -375,6 +378,7 @@ final class SceneConfig {
     SceneConfig(String vehicle) {
         for (int i = 0; i < particles.length; i++) particles[i] = new Particles();
         this.vehicle = Vehicle.valid(vehicle);
+        maskShape = defaultMaskShape(this.vehicle);
         rpmLayout = new GaugeLayout(Vehicle.cityray(this.vehicle));
         speedLayout = new GaugeLayout(Vehicle.cityray(this.vehicle));
         for (Kind kind : Kind.values()) {
@@ -409,8 +413,6 @@ final class SceneConfig {
         androidMask = other.androidMask;
         rpmGauge = other.rpmGauge;
         urbanScale = other.urbanScale;
-        gaugeTrail = other.gaugeTrail;
-        gaugeWelcome = other.gaugeWelcome;
         switchingProfile = other.switchingProfile;
         rpmLayout.copyFrom(other.rpmLayout);
         speedLayout.copyFrom(other.speedLayout);
@@ -757,7 +759,6 @@ final class SceneConfig {
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("androidMask", androidMask).put("rpmGauge", rpmGauge)
                     .put("urbanScale", urbanScale)
-                    .put("gaugeTrail", gaugeTrail).put("gaugeWelcome", gaugeWelcome)
                     .put("rpmHideMarks", rpmLayout.hideMarks)
                     .put("rpmHorizontal", rpmLayout.horizontal).put("rpmFlipped", rpmLayout.flipped)
                     .put("rpmX", rpmLayout.x).put("rpmY", rpmLayout.y).put("rpmSize", rpmLayout.percent)
@@ -834,13 +835,12 @@ final class SceneConfig {
         config.speedLayout.flipped = json.optBoolean("speedFlipped");
         config.speedLayout.set(json.optInt("speedX", config.speedLayout.homeX),
                 json.optInt("speedY", config.speedLayout.homeY), json.optInt("speedSize", 100));
-        config.gaugeTrail = json.optBoolean("gaugeTrail", false);
-        config.gaugeWelcome = json.optBoolean("gaugeWelcome", false);
         config.urbanScale = json.optBoolean("urbanScale", false);
         // В старых профилях 2 означало точный контур на обеих моделях.
-        int oldShape = json.optInt("maskShape", json.optBoolean("preciseMask") ? 2 : MASK_WIDE);
+        int oldShape = json.optInt("maskShape", json.optBoolean("preciseMask") ? 2 : config.maskShape);
         config.maskShape = json.optInt("maskStyle",
                 oldShape == 2 && !singleLayer(config.vehicle) ? MASK_EXACT : oldShape);
+        if (singleLayer(config.vehicle) && config.maskShape == MASK_EXACT) config.maskShape = MASK_SLIM;
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // В прежних сценах без обоев шкалы могли передаваться по TCP.
         if (config.rpmGauge && config.effectsOnly && config.androidMask == 0) {

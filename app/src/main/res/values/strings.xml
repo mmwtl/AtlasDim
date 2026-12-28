@@ -196,19 +196,16 @@
     <string name="background_grid">Тестовая сетка 100 px</string>
     <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев. Для информации выберите z от 5 до 64 при включённых шкалах и от 5 до 100 без шкал.</string>
     <string name="tab_gauges">Шкалы</string>
-    <string name="gauge_trail">Световой след при снижении показаний</string>
-    <string name="gauge_welcome">Приветствие при запуске</string>
-    <string name="gauge_replay">Посмотреть</string>
-    <string name="gauge_welcome_hint">На стоянке свет пройдёт по обеим шкалам и вернётся. Маркеры продолжат показывать обороты и скорость.</string>
+    <string name="gauge_replay">Посмотреть приветствие</string>
     <string name="gauge_mask_shape">Подложка шкал</string>
     <string-array name="gauge_mask_shapes">
-        <item>Широкая</item>
-        <item>Компактная</item>
+        <item>Без подложки</item>
         <item>Узкая</item>
-        <item>Точная</item>
+        <item>Компактная</item>
+        <item>Широкая</item>
     </string-array>
     <string name="gauge_band_hint">Компактная и узкая подложки сохраняют сплошную полосу под маркером. У узкой меньше отступы вокруг цифр и рисок.</string>
-    <string name="gauge_mask_precise">Точная подложка повторяет контур цифр и делений. С включёнными обоями форма подложки не применяется.</string>
+    <string name="gauge_mask_precise">«Без подложки» оставляет только шкалы. Без обоев маска точно повторяет цифры и деления.</string>
     <string name="gauge_position">Положение и размер</string>
     <string name="gauge_link">Связать положение и размер при одинаковой ориентации</string>
     <string name="gauge_landscape">Горизонтально</string>
@@ -248,8 +245,8 @@
         <item>Кармин</item>
     </string-array>
     <string name="gauge_android">Шкалы на дисплее Android 4</string>
-    <string name="rpm_gauge_hint">Без обоев штатный фон может потемнеть под шкалами. С обоями нужен фон на весь экран dpy-2, прямой вывод Android включится автоматически. При потере данных маркер гаснет.</string>
-    <string name="gauge_cityray">Шкалы рисует Android на дисплее 4 без обоев. На Cityray проверьте видимость шкал и штатных индикаторов на стоянке.</string>
+    <string name="rpm_gauge_hint">Без обоев штатный фон может потемнеть под шкалами. При потере данных маркер гаснет.</string>
+    <string name="gauge_cityray">На Cityray подложка нужна для видимости шкал. Проверьте шкалы и штатные индикаторы на стоянке.</string>
     <string name="gauges_off">Включите шкалы, чтобы выбрать форму и цвет.</string>
     <string name="rpm_demo">Демонстрация шкал · штатные цифры на снимке не меняются</string>
     <string name="android_output">Вывод фона</string>

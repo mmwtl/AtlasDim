@@ -26,6 +26,7 @@ final class SettingsBackup {
     static final int MAX_BYTES = 256 * 1024;
     private static final Set<String> LOCAL = new HashSet<>(Arrays.asList(
             SceneService.KEY_SCENE, SceneService.KEY_ACTIVE, DimDaemon.KEY_LAUNCHED,
+            "gaugeTrail", "gaugeWelcome", "maskCount",
             "password", Vehicle.KEY, "unrestricted", "tab", "mainTab", "infoField"));
     private static final String[] LAYER_KEYS = {"enabled", "display", "z", "x", "y", "w", "h"};
 
@@ -86,6 +87,8 @@ final class SettingsBackup {
     SceneConfig legacyProfile() throws JSONException {
         JSONObject json = new JSONObject(settings.toString());
         json.put("vehicle", vehicle);
+        String shapeKey = Vehicle.cityray(vehicle) ? "cityMaskShape" : "atlasMaskShape";
+        if (settings.has(shapeKey)) json.put("maskStyle", settings.getInt(shapeKey));
         for (SceneConfig.Kind kind : SceneConfig.Kind.values()) {
             JSONObject layer = new JSONObject();
             String prefix = kind.id + ".";

@@ -829,7 +829,7 @@ public final class SceneTestRunner extends Instrumentation {
         applied.password = "active-password";
         applied.directCar = false;
         SceneConfig night = AppearanceProfile.NIGHT.resolve(draft, applied);
-        check(night.rpmGauge && !night.gaugeWelcome && night.gaugeStyle == ClusterGauge.CHRONO
+        check(night.rpmGauge && night.gaugeStyle == ClusterGauge.CHRONO
                 && night.effectsOnly == Vehicle.cityray(Vehicle.current()), "fresh preset for active model");
         SceneConfig old = AppearanceProfile.PERSONAL.resolve(draft, applied);
         check(old.clock.x == 155 && old.rpmLayout.percent == 83 && old.fill.equals("my-wallpaper"),
@@ -887,8 +887,6 @@ public final class SceneTestRunner extends Instrumentation {
         check(!c.rpmGauge && !SceneConfig.fromJson("{}").rpmGauge, "gauge opt-in");
         c.background.enabled = true;
         c.rpmGauge = true;
-        check(!c.gaugeTrail && !c.gaugeWelcome, "existing profiles keep animations off");
-        c.gaugeTrail = c.gaugeWelcome = true;
         c.urbanScale = true;
         c.gaugeStyle = ClusterGauge.VERTICAL;
         c.gaugeTheme = ClusterGauge.THEME_SPORT;
@@ -896,13 +894,18 @@ public final class SceneTestRunner extends Instrumentation {
         c.androidMask = SceneConfig.ANDROID_BACKGROUND;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
         copy.validate();
-        check(copy.rpmGauge && copy.gaugeTrail && copy.gaugeWelcome && copy.urbanScale
+        check(copy.rpmGauge && copy.urbanScale
                 && !SceneConfig.fromJson("{}").urbanScale
                 && copy.gaugeStyle == ClusterGauge.VERTICAL
                 && copy.gaugeTheme == ClusterGauge.THEME_SPORT, "gauges saved");
         c.background.w--;
         invalid(c, "clipped gauge");
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
+        check(copy.maskShape == SceneConfig.MASK_EXACT && city.maskShape == SceneConfig.MASK_SLIM,
+                "Atlas clean and Cityray slim defaults");
+        check(SceneConfig.fromJson(new org.json.JSONObject(city.toJson())
+                .put("maskStyle", SceneConfig.MASK_EXACT).toString()).maskShape == SceneConfig.MASK_SLIM,
+                "Cityray cannot select clean");
         city.background.enabled = city.rpmGauge = true;
         city.androidMask = SceneConfig.ANDROID_BACKGROUND;
         invalid(city, "direct gauge on Cityray");
@@ -993,7 +996,7 @@ public final class SceneTestRunner extends Instrumentation {
         turned.effectsOnly = true;
         turned.androidMask = SceneConfig.LOCAL_GAUGES;
         byte[] bounds = Gcp.backgroundBounds(turned);
-        check(bounds.length == 56 && intAt(bounds, 52) == 36 && intAt(bounds, 32) == 1 && intAt(bounds, 48) == 3, "mask orientations");
+        check(bounds.length == 56 + 1920 * 532 / 8 && intAt(bounds, 52) == 36 && intAt(bounds, 32) == 1 && intAt(bounds, 48) == 3, "mask orientations");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             turned.gaugeStyle = style;
             image.eraseColor(0);
@@ -1101,6 +1104,26 @@ public final class SceneTestRunner extends Instrumentation {
         check(welcome.frame(0, 0, 10) < 0 && welcome.frame(0, 100, 0) < 0, "moving at launch");
         check(new GaugeSweep().frame(0, 3000, 0) < 0, "no delayed welcome");
 
+        SceneConfig backed = new SceneConfig(copy);
+        int[] pixels = new int[1920 * 532];
+        for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
+            backed.gaugeStyle = style;
+            int lastArea = 0;
+            for (int shape = SceneConfig.MASK_EXACT; shape >= SceneConfig.MASK_WIDE; shape--) {
+                backed.maskShape = shape;
+                image.eraseColor(0);
+                gauge.draw(canvas, -1, backed);
+                speed.draw(canvas, -1, backed);
+                image.getPixels(pixels, 0, 1920, 0, 0, 1920, 532);
+                int area = 0;
+                for (int pixel : pixels) if ((pixel >>> 24) > 24) area++;
+                check(area > lastArea && image.getPixel(960, 266) == 0,
+                        "increasing backing area " + style + "/" + shape + ": " + area + " vs " + lastArea);
+                lastArea = area;
+            }
+        }
+        pass("Atlas wallpaper backing for all six styles and Cityray defaults");
+
         ClusterGauge falling = new ClusterGauge(true);
         falling.advance(160, 0);
         float reading = falling.advance(30, 75);
@@ -1111,14 +1134,11 @@ public final class SceneTestRunner extends Instrumentation {
             copy.gaugeStyle = style;
             plain.eraseColor(0);
             image.eraseColor(0);
-            copy.gaugeTrail = false;
-            falling.draw(reference, reading, copy);
-            copy.gaugeTrail = true;
+            speed.draw(reference, reading, copy);
             falling.draw(canvas, reading, copy);
             check(!image.sameAs(plain), "trail " + style);
             image.eraseColor(0);
-            copy.gaugeTrail = false;
-            falling.draw(canvas, reading, copy, .75f);
+            speed.draw(canvas, reading, copy, .75f);
             check(!image.sameAs(plain) && canvas.getSaveCount() == 1, "welcome " + style);
         }
         for (long t = 100; t <= 2000; t += 50) falling.advance(30, t);

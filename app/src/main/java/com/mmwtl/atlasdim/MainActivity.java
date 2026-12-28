@@ -121,7 +121,7 @@ public final class MainActivity extends ScaledActivity {
     private Button backgroundOutput;
     private Switch rpmGauge;
     private int maskShape;
-    private Switch urbanScale, gaugeTrail, gaugeWelcome;
+    private Switch urbanScale;
     private GaugeEditor gaugeEditor;
     private int gaugeStyle;
     private int gaugeTheme;
@@ -577,54 +577,18 @@ public final class MainActivity extends ScaledActivity {
     private void buildGauges(LinearLayout page, SharedPreferences prefs) {
         LinearLayout box = card(page, 0);
         rpmGauge = toggle(box, R.string.rpm_gauge, prefs.getBoolean("rpmGauge", false));
-        LinearLayout choices = column();
-        box.addView(choices);
+        rpmGauge.setTextSize(20);
+        rpmGauge.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        rpmGauge.setPadding(0, 0, 0, 0);
+        LinearLayout settings = column();
+        page.addView(settings);
+        LinearLayout choices = card(settings, R.string.gauge_style);
         String[] styles = getResources().getStringArray(R.array.gauge_styles);
         String[] themes = getResources().getStringArray(R.array.gauge_themes);
         gaugeStyle = prefs.getInt("gaugeStyle", ClusterGauge.ARC);
         gaugeTheme = prefs.getInt("gaugeTheme", ClusterGauge.THEME_BLUE);
         if (gaugeStyle < 0 || gaugeStyle >= styles.length) gaugeStyle = ClusterGauge.ARC;
         if (gaugeTheme < 0 || gaugeTheme >= themes.length) gaugeTheme = ClusterGauge.THEME_BLUE;
-        urbanScale = toggle(choices, R.string.urban_scale, prefs.getBoolean("urbanScale", false));
-        choices.addView(hint(R.string.urban_scale_hint));
-        gaugeTrail = toggle(choices, R.string.gauge_trail, prefs.getBoolean("gaugeTrail", false));
-        LinearLayout welcome = new LinearLayout(this);
-        welcome.setGravity(Gravity.CENTER_VERTICAL);
-        choices.addView(welcome, margin(6));
-        gaugeWelcome = toggle(welcome, R.string.gauge_welcome, prefs.getBoolean("gaugeWelcome", false));
-        Button replay = Ui.button(this, R.string.gauge_replay);
-        replay.setOnClickListener(v -> preview.playSweep());
-        welcome.addView(replay);
-        choices.addView(hint(R.string.gauge_welcome_hint));
-        gaugeWelcome.setOnCheckedChangeListener((v, checked) -> {
-            refreshPreview();
-            if (checked) preview.playSweep();
-        });
-        boolean city = SceneConfig.singleLayer(Vehicle.current());
-        String[] shapes = getResources().getStringArray(R.array.gauge_mask_shapes);
-        int lastShape = city ? SceneConfig.MASK_SLIM : SceneConfig.MASK_EXACT;
-        maskShape = prefs.getInt(city ? "cityMaskShape" : "atlasMaskShape",
-                prefs.getBoolean("preciseMask", false) ? lastShape : SceneConfig.MASK_WIDE);
-        choices.addView(label(R.string.gauge_mask_shape));
-        LinearLayout shapeRow = new LinearLayout(this);
-        choices.addView(shapeRow, margin(8));
-        for (int i = 0; i <= lastShape; i++) {
-            int index = i;
-            TextView segment = Ui.segment(this, shapes[i]);
-            Ui.setSegmentSelected(this, segment, index == maskShape);
-            segment.setOnClickListener(v -> {
-                maskShape = index;
-                for (int j = 0; j < shapeRow.getChildCount(); j++) {
-                    Ui.setSegmentSelected(this, (TextView) shapeRow.getChildAt(j), j == index);
-                }
-                refreshPreview();
-            });
-            Ui.addSegment(shapeRow, segment);
-        }
-        choices.addView(hint(R.string.gauge_band_hint));
-        if (!city) choices.addView(hint(R.string.gauge_mask_precise));
-        gaugeEditor = new GaugeEditor(choices, prefs);
-        choices.addView(label(R.string.gauge_style));
         TextView[] forms = new TextView[styles.length];
         TextView[] colors = new TextView[themes.length];
         Runnable select = () -> {
@@ -664,11 +628,47 @@ public final class MainActivity extends ScaledActivity {
             Ui.addSegment(row, colors[i]);
         }
         select.run();
-        box.addView(hint(backgroundOutput == null ? R.string.gauge_cityray : R.string.rpm_gauge_hint));
+
+        boolean city = SceneConfig.singleLayer(Vehicle.current());
+        String[] shapes = getResources().getStringArray(R.array.gauge_mask_shapes);
+        int defaultShape = SceneConfig.defaultMaskShape(Vehicle.current());
+        maskShape = prefs.getInt(city ? "cityMaskShape" : "atlasMaskShape", defaultShape);
+        if (maskShape < SceneConfig.MASK_WIDE || maskShape > defaultShape) maskShape = defaultShape;
+        choices.addView(label(R.string.gauge_mask_shape));
+        LinearLayout shapeRow = new LinearLayout(this);
+        choices.addView(shapeRow, margin(8));
+        // Порядок в интерфейсе обратный сохранённым идентификаторам.
+        for (int i = 0; i < shapes.length; i++) {
+            int index = SceneConfig.MASK_EXACT - i;
+            TextView segment = Ui.segment(this, shapes[i]);
+            Ui.setSegmentSelected(this, segment, index == maskShape);
+            if (city && index == SceneConfig.MASK_EXACT) {
+                segment.setEnabled(false);
+                segment.setAlpha(.38f);
+            }
+            segment.setOnClickListener(v -> {
+                maskShape = index;
+                for (int j = 0; j < shapeRow.getChildCount(); j++) {
+                    Ui.setSegmentSelected(this, (TextView) shapeRow.getChildAt(j), SceneConfig.MASK_EXACT - j == index);
+                }
+                refreshPreview();
+            });
+            Ui.addSegment(shapeRow, segment);
+        }
+        choices.addView(hint(R.string.gauge_band_hint));
+        if (!city) choices.addView(hint(R.string.gauge_mask_precise));
+        urbanScale = toggle(choices, R.string.urban_scale, prefs.getBoolean("urbanScale", false));
+        choices.addView(hint(R.string.urban_scale_hint));
+        Button replay = Ui.button(this, R.string.gauge_replay);
+        replay.setOnClickListener(v -> preview.playSweep());
+        choices.addView(replay, margin(6));
+        LinearLayout position = card(settings, R.string.gauge_position);
+        gaugeEditor = new GaugeEditor(position, prefs);
+        settings.addView(hint(city ? R.string.gauge_cityray : R.string.rpm_gauge_hint));
         String[] modes = getResources().getStringArray(R.array.background_outputs);
         Runnable update = () -> {
             boolean on = rpmGauge.isChecked();
-            choices.setVisibility(on ? View.VISIBLE : View.GONE);
+            settings.setVisibility(on ? View.VISIBLE : View.GONE);
             if (backgroundOutput != null) {
                 backgroundOutput.setEnabled(!on);
                 backgroundOutput.setText(on ? getString(R.string.gauge_android) : modes[androidMask == 0 ? 0 : 1]);
@@ -700,16 +700,15 @@ public final class MainActivity extends ScaledActivity {
             speed.flipped = prefs.getBoolean("speedFlipped", false);
             speed.set(prefs.getInt("speedX", speed.homeX), prefs.getInt("speedY", speed.homeY),
                     prefs.getInt("speedSize", 100));
-            parent.addView(label(R.string.gauge_position));
-            linked = toggle(parent, R.string.gauge_link,
-                    rpm.horizontal == speed.horizontal && prefs.getBoolean("gaugeLinked", false));
-            parent.addView(hint(R.string.gauge_drag));
             LinearLayout sides = new LinearLayout(MainActivity.this);
             parent.addView(sides, margin(8));
             left = Ui.segment(MainActivity.this, R.string.gauge_left);
             right = Ui.segment(MainActivity.this, R.string.gauge_right);
             Ui.addSegment(sides, left);
             Ui.addSegment(sides, right);
+            linked = toggle(parent, R.string.gauge_link,
+                    rpm.horizontal == speed.horizontal && prefs.getBoolean("gaugeLinked", false));
+            parent.addView(hint(R.string.gauge_drag));
             landscape = toggle(parent, R.string.gauge_landscape, false);
             flip = toggle(parent, R.string.gauge_flip, false);
             marks = toggle(parent, R.string.gauge_marks, true);
@@ -1518,8 +1517,6 @@ public final class MainActivity extends ScaledActivity {
         config.grid = grid.isChecked();
         config.rpmGauge = rpmGauge.isChecked();
         config.urbanScale = urbanScale.isChecked();
-        config.gaugeTrail = gaugeTrail.isChecked();
-        config.gaugeWelcome = gaugeWelcome.isChecked();
         config.rpmLayout.copyFrom(gaugeEditor.rpm);
         config.speedLayout.copyFrom(gaugeEditor.speed);
         config.gaugeStyle = gaugeStyle;
@@ -1731,7 +1728,6 @@ public final class MainActivity extends ScaledActivity {
                 .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
                 .putBoolean("rpmGauge", rpmGauge.isChecked())
                 .putBoolean("urbanScale", urbanScale.isChecked())
-                .putBoolean("gaugeTrail", gaugeTrail.isChecked()).putBoolean("gaugeWelcome", gaugeWelcome.isChecked())
                 .putInt("gaugeStyle", gaugeStyle)
                 .putInt("gaugeTheme", gaugeTheme)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())
