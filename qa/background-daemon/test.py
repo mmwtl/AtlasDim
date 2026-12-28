@@ -112,31 +112,27 @@ def direct_masks(exe):
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, TEST_DIRECT='1', UBSAN_OPTIONS='halt_on_error=1'))
     try:
-        for mode, alphas in enumerate(([120], [120]*4, [120, 96, 78, 66], [120], [120], [120, 0],
-                                   [120, 96, 78, 66, 57, 51, 46, 42],
-                                   [120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24]), 1):
+        alphas = [255, 120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24,
+                  23, 22, 21, 20, 19, 18, 18, 17, 17, 16, 16, 15, 15, 14, 14, 13, 13, 12, 12, 11]
+        for end in ('frame', 'timeout', 'eof', 'bye'):
             with connect() as s:
-                send(s, 0x44, bounds + struct.pack('<i', mode), READY)
-                for z, alpha in enumerate([255, *alphas]):
-                    center = mode == 6 and z == 2
-                    rect = '480 133 960 266' if center else '0 0 1920 532'
-                    alpha_mode = mode - 4 if z == 1 and mode in (4, 5) else -1
-                    buffer = '1 1' if mode == 8 else ' '.join(rect.split()[2:])
-                    expected = f'MASK {z} {rect} {buffer} {0 if center else 3} {alpha_mode} {alpha}'
+                send(s, 0x44, bounds + struct.pack('<i', 8), READY)
+                for z, alpha in enumerate(alphas):
+                    expected = f'MASK {z} 0 0 1920 532 1 1 {0 if z == 0 else 3} -1 {alpha}'
                     assert server.stdout.readline().strip() == expected
                 send(s, 3, reply=4)
-                if mode == 1:
+                if end == 'frame':
                     send(s, BASE, reply=None)
-                elif mode == 2:
-                    assert not s.recv(1)  # Timeout without heartbeat.
-                elif mode != 3:
+                elif end == 'timeout':
+                    assert not s.recv(1)
+                elif end == 'bye':
                     send(s, 5, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
-        for mode in (0, 15):
+        for mode in (*range(8), 15):
             with connect() as s:
                 send(s, 0x44, bounds + struct.pack('<i', mode) + (bytes(36) if mode == 15 else b''), None)
             assert server.stdout.readline().strip() == 'CLOSE'
-        print('PASS direct masks, geometry, alpha modes, SOURCE, no frames, EOF, timeout, invalid mode', flush=True)
+        print('PASS direct masks, geometry, 36 layers, SOURCE, no frames, EOF, timeout, invalid mode', flush=True)
     finally:
         server.terminate()
         server.wait()
@@ -150,7 +146,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/17'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/18'
     direct_masks(exe)
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, TEST_LOCAL='1', UBSAN_OPTIONS='halt_on_error=1'))
@@ -190,7 +186,7 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         for style in range(6):
             with connect() as s:
-                send(s, 0x44, bounds + struct.pack('<10i', 9+style, 606, 285, 100, 0, 153, 485, 100, 1, -16 if style % 2 else 16), READY)
+                send(s, 0x44, bounds + struct.pack('<10i', 9+style, 606, 285, 100, 0, 153, 485, 100, 1, 16), READY)
                 send(s, BASE)
                 send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100, bottom=True))
                 assert server.stdout.readline().split()[1] == '0'
@@ -200,16 +196,16 @@ with tempfile.TemporaryDirectory() as tmp:
         bits = bytearray(1920*532//8)
         for x, y in [(400, 200), (415, 207), (1820, 460)]:
             bits[y*240+x//8] |= 1 << (x % 8)
-        for count, contour in [(0, b''), (4, bits), (16, bits), (-2, bits), (-4, bits), (-16, bits)]:
+        for count, contour in [(0, b''), (4, bits), (16, bits)]:
             with connect() as s:
                 send(s, 0x44, bounds + struct.pack('<10i', 9, 606, 285, 100, 0, 153, 485, 100, 1, count) + contour, READY)
                 send(s, BASE)
                 send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100, bottom=True))
-                first = 20 if not count else 4 if count > 0 else 3 + count
-                assert server.stdout.readline().strip() == f'LAYERS {abs(count)} {first}'
+                first = 20 if not count else 4
+                assert server.stdout.readline().strip() == f'LAYERS {count} {first}'
                 send(s, 5, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
-        for invalid in (17, -17, -2147483648):
+        for invalid in (17, -1, -16, -2147483648):
             with connect() as s:
                 send(s, 0x44, bounds + struct.pack('<10i', 9, 606, 285, 100, 0, 153, 485, 100, 1, invalid), None)
             assert server.stdout.readline().strip() == 'CLOSE'

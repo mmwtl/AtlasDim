@@ -300,7 +300,7 @@ final class SceneSession {
 
     private static boolean sameMasks(SceneConfig a, SceneConfig b) {
         return a.androidMask == b.androidMask && (a.androidMask < SceneConfig.LOCAL_GAUGES
-                || (a.maskCount == b.maskCount && a.masksBelow == b.masksBelow && a.maskShape == b.maskShape
+                || (a.maskCount == b.maskCount && a.maskShape == b.maskShape
                 && (a.maskShape == SceneConfig.MASK_WIDE || a.urbanScale == b.urbanScale && a.gaugeTheme == b.gaugeTheme)
                 && a.rpmLayout.same(b.rpmLayout) && a.speedLayout.same(b.speedLayout)));
     }

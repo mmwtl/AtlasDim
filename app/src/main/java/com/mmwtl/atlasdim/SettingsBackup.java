@@ -111,7 +111,7 @@ final class SettingsBackup {
         if (!settings.optBoolean("shadeEnabled")) json.put("edgeShade", 0);
         SceneConfig c = SceneConfig.fromJson(json.toString());
         if (!c.background.enabled) c.androidMask = 0;
-        else if (c.rpmGauge) c.androidMask = SceneConfig.SIXTEEN;
+        else if (c.rpmGauge) c.androidMask = SceneConfig.ANDROID_BACKGROUND;
         c.prepareBackground();
         return c;
     }

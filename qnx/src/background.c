@@ -788,7 +788,7 @@ static void session(int fd) {
             if (direct && (local ? h.length < local_size : h.length != 20)) return;
             const uint8_t *bits = h.length == sizeof request ? request.bits : NULL;
             if (!select_display() || (direct && !open_masks(request.mode, request.places, request.count, bits)) ||
-                    ((!direct || local) && !create_plane(&overlay, box, local ? z+MASK_PLANES : z+1, 3, -1, 0))) {
+                    ((!direct || local) && !create_plane(&overlay, box, local ? z+LOCAL_MASKS+1 : z+1, 3, 0))) {
                 log_status("Screen: window setup failed\n");
                 return;
             }
@@ -814,7 +814,7 @@ static void session(int fd) {
                 if (screen_destroy_window(base.handle)) return;
                 base = (Plane){0};
             }
-            if (need_base && !base.handle && !create_plane(&base, box, z, 3, -1, 0)) return;
+            if (need_base && !base.handle && !create_plane(&base, box, z, 3, 0)) return;
             if (need_base && (!active || fx.shade != old.shade || fx.width != old.width ||
                     fx.sides != old.sides || fx.alpha != old.alpha) && !post_frame(&base, 0)) {
                 log_status("Screen: background post failed\n");
@@ -859,7 +859,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/17\n";
+        const char version[] = "atlasdim-background/18\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

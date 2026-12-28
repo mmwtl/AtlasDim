@@ -53,7 +53,7 @@ final class Gcp {
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    // Расширение atlasdim-background/17, см. qnx/src/background.c.
+    // Расширение atlasdim-background/18, см. qnx/src/background.c.
     static final int T_OPEN = 0x40;
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
@@ -68,9 +68,7 @@ final class Gcp {
         ByteBuffer packet = le(56 + (contour ? SceneConfig.WIDTH * SceneConfig.HEIGHT / 8 : 0));
         packet.put(rect).putInt(rpm.x).putInt(rpm.y).putInt(rpm.percent).putInt(orientation(rpm))
                 .putInt(speed.x).putInt(speed.y).putInt(speed.percent).putInt(orientation(speed))
-                // Отрицательное число размещает маски под штатным окном Cityray.
-                .putInt(config.masksBelow && SceneConfig.singleLayer(config.vehicle)
-                        ? -config.maskCount : config.maskCount);
+                .putInt(config.maskCount);
         if (contour) ClusterGauge.writeContour(config, packet);
         return packet.array();
     }

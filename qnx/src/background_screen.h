@@ -1,7 +1,7 @@
 /* QNX Screen ABI on G636, verified against the calls in ghudbridgelited-dim.
  * Use the same properties in the host test with a mock Screen implementation. */
 enum {
-    ALPHA_MODE = 1, BUFFER_SIZE = 5, DISPLAY = 11, FORMAT = 14, POINTER = 34, POSITION = 35,
+    BUFFER_SIZE = 5, DISPLAY = 11, FORMAT = 14, POINTER = 34, POSITION = 35,
     RENDER_BUFFERS = 37, SIZE = 40, STRIDE = 44, TRANSPARENCY = 46, USAGE = 48,
     VISIBLE = 51, ZORDER = 54, DISPLAY_COUNT = 59, DISPLAYS = 60, DISPLAY_ID = 87
 };
@@ -24,7 +24,7 @@ int screen_destroy_context(void *);
 typedef struct { void *handle; int visible; } Plane;
 static void *context, *selected;
 static Plane base, overlay;
-enum { MASK_PLANES = 17 }; // Black backing, then up to sixteen static windows on dpy-2.
+enum { MASK_PLANES = 37, LOCAL_MASKS = 16 };
 static Plane masks[MASK_PLANES];
 static void render_background(uint8_t *buffer, int stride);
 static void render_effects(uint8_t *buffer, int stride, double seconds);
@@ -41,7 +41,7 @@ static void close_windows(void) {
     context = selected = NULL;
 }
 
-static int create_plane(Plane *plane, Bounds area, int order, int transparency, int alpha_mode,
+static int create_plane(Plane *plane, Bounds area, int order, int transparency,
         int scale) {
     int size[] = {area.w, area.h}, position[] = {area.x, area.y}, actual[2];
     int pixel[] = {area.w, area.h};
@@ -52,7 +52,6 @@ static int create_plane(Plane *plane, Bounds area, int order, int transparency, 
     if (screen_set_window_property_iv(window, USAGE, &(int){6}) ||
         screen_set_window_property_iv(window, FORMAT, &(int){8}) ||
         screen_set_window_property_iv(window, TRANSPARENCY, &transparency) ||
-        (alpha_mode >= 0 && screen_set_window_property_iv(window, ALPHA_MODE, &alpha_mode)) ||
         screen_set_window_property_pv(window, DISPLAY, &selected) ||
         (scale && screen_set_window_property_iv(window, BUFFER_SIZE, pixel)) ||
         screen_set_window_property_iv(window, SIZE, size) ||
@@ -63,8 +62,6 @@ static int create_plane(Plane *plane, Bounds area, int order, int transparency, 
                 actual[0] != area.w || actual[1] != area.h)) ||
         screen_get_window_property_iv(window, BUFFER_SIZE, actual) ||
         actual[0] != pixel[0] || actual[1] != pixel[1]) return 0;
-    if (alpha_mode >= 0 && (screen_get_window_property_iv(window, ALPHA_MODE, actual) ||
-            actual[0] != alpha_mode)) return 0;
     if (transparency == 0 && (screen_get_window_property_iv(window, TRANSPARENCY, actual) ||
             actual[0] != transparency)) return 0;
     return 1;
@@ -192,20 +189,13 @@ static int post_frame(Plane *plane, double seconds) {
     return post_plane(plane, box, -1, -1, seconds);
 }
 
-/* Wire IDs match SceneConfig. No OVERLAY usage or explicit hardware pipeline.
- * SOURCE is confined to the middle half, with the control visible around it. */
+// Mode 8 is the sole Android wallpaper mode. Local gauge masks use 9…14.
 static int open_masks(int mode, const GaugePlacement *places, int layers, const uint8_t *bits) {
-    enum { SINGLE = 1, FOUR, TUNED, STRAIGHT, PREMULTIPLIED, SOURCE_CENTER, EIGHT, SIXTEEN };
-    static const int tuned[] = {255, 120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24};
+    static const int tuned[] = {255, 120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24,
+        23, 22, 21, 20, 19, 18, 18, 17, 17, 16, 16, 15, 15, 14, 14, 13, 13, 12, 12, 11};
     if (mode >= LOCAL_FIRST && mode <= LOCAL_LAST) {
         if (display != 2 || (z != 0 && z != 3) || box.w != MAX_W || box.h != MAX_H) return 0;
-        if (layers <= -MASK_PLANES || layers >= MASK_PLANES || (!layers && bits)) return 0;
-        int first = z + 1;
-        if (layers < 0) {
-            if (z != 3) return 0;
-            first = z + layers; // Cityray: last mask immediately below the stock window.
-            layers = -layers;
-        }
+        if (layers < 0 || layers > LOCAL_MASKS || (!layers && bits)) return 0;
         contour = bits;
         gauge_area = z == 3 ? box : (Bounds){548, 48, 824, 400};
         for (int i = 0; i < 2; ++i) {
@@ -220,37 +210,16 @@ static int open_masks(int mode, const GaugePlacement *places, int layers, const 
         int divisor = contour ? 1 : SCALE;
         Bounds buffer = {0, 0, gauge_area.w/divisor, gauge_area.h/divisor};
         for (int i = 1; i <= layers; ++i) {
-            if (!create_plane(&masks[i], gauge_area, first+i-1, 3, -1, contour ? 0 : SCALE) ||
+            if (!create_plane(&masks[i], gauge_area, z+i, 3, contour ? 0 : SCALE) ||
                     !post_plane(&masks[i], buffer, tuned[i], mode-LOCAL_FIRST, 0)) return 0;
         }
         return 1;
     }
-    int count = 2;
-    if (mode == FOUR || mode == TUNED) count = 5;
-    if (mode == SOURCE_CENTER) count = 3;
-    if (mode == EIGHT) count = 9;
-    if (mode == SIXTEEN) count = MASK_PLANES;
-    if (display != 2 || mode < SINGLE || mode > SIXTEEN || z + count - 1 > 100 ||
-            (mode == SOURCE_CENTER && (box.w < 2 || box.h < 2))) return 0;
-    for (int i = 0; i < count; ++i) {
-        Bounds area = box;
-        int source_center = mode == SOURCE_CENTER && i == 2;
-        int alpha = mode == TUNED || mode == EIGHT || mode == SIXTEEN
-                ? tuned[i] : i == 0 ? 255 : 120;
-        int alpha_mode = i == 1 && (mode == STRAIGHT || mode == PREMULTIPLIED)
-                ? mode - STRAIGHT : -1;
-        if (source_center) {
-            area.w /= 2;
-            area.h /= 2;
-            area.x += (box.w - area.w)/2;
-            area.y += (box.h - area.h)/2;
-            alpha = 0;
-        }
-        if (!create_plane(&masks[i], area, z+i, source_center ? 0 : 3, alpha_mode,
-                mode == SIXTEEN)) return 0;
-        // Screen scales the single pixel to SIZE. Only the buffer belongs in the dirty rect.
-        if (mode == SIXTEEN) area.w = area.h = 1;
-        if (!post_plane(&masks[i], area, alpha, -1, 0)) return 0;
+    if (display != 2 || mode != 8 || z + MASK_PLANES - 1 > 100) return 0;
+    // SOURCE covers the stock background. Only the upper layers reduce alpha.
+    for (int i = 0; i < MASK_PLANES; i++) {
+        if (!create_plane(&masks[i], box, z+i, i == 0 ? 0 : 3, 1) ||
+                !post_plane(&masks[i], (Bounds){0, 0, 1, 1}, tuned[i], -1, 0)) return 0;
     }
     return 1;
 }

@@ -201,8 +201,6 @@
     <string name="gauge_replay">Посмотреть</string>
     <string name="gauge_welcome_hint">На стоянке свет пройдёт по обеим шкалам и вернётся. Маркеры продолжат показывать обороты и скорость.</string>
     <string name="gauge_mask_count">Количество масок QNX без обоев</string>
-    <string name="gauge_masks_below">Маски под штатной приборкой</string>
-    <string name="gauge_masks_below_hint">Выключено — над приборкой. Для проверки под приборкой установите прозрачный фон в штатном приложении. Если шкалы пропадут, выключите этот режим и примените снова.</string>
     <string name="gauge_mask_shape">Подложка шкал</string>
     <string-array name="gauge_mask_shapes">
         <item>Широкая</item>
@@ -252,24 +250,17 @@
         <item>Кармин</item>
     </string-array>
     <string name="gauge_android">Шкалы на дисплее Android 4</string>
-    <string name="rpm_gauge_hint">Без обоев штатный фон может потемнеть под шкалами. С обоями нужен фон на весь экран dpy-2, режим 8 включится автоматически. При потере данных маркер гаснет.</string>
+    <string name="rpm_gauge_hint">Без обоев штатный фон может потемнеть под шкалами. С обоями нужен фон на весь экран dpy-2, прямой вывод Android включится автоматически. При потере данных маркер гаснет.</string>
     <string name="gauge_cityray">Шкалы рисует Android на дисплее 4 без обоев. На Cityray проверьте видимость шкал и штатных индикаторов на стоянке.</string>
     <string name="gauges_off">Включите шкалы, чтобы выбрать форму и цвет.</string>
     <string name="rpm_demo">Демонстрация шкал · штатные цифры на снимке не меняются</string>
     <string name="android_output">Вывод фона</string>
     <string name="android_permission">Разрешите Atlas Dim показывать окна поверх других приложений и снова нажмите «Показать / применить».</string>
     <string name="android_no_display">Нет дисплея Android 4 размером 1920 × 532. Прямой вывод недоступен.</string>
-    <string name="android_hint">Прямой вывод Android экспериментальный. Включите фон на dpy-2 и проверяйте на стоянке. Яркость зависит от маски. Тестовая сетка добавит движущуюся полосу. Осадки накапливаются вдоль нижнего края за 10 минут.</string>
+    <string name="android_hint">Для вывода через Android используются 36 масок. Включите фон на dpy-2 и проверяйте на стоянке. Тестовая сетка добавит движущуюся полосу. Осадки накапливаются вдоль нижнего края за 10 минут.</string>
     <string-array name="background_outputs">
         <item>QNX · обычный режим</item>
-        <item>Android · 1. один слой 120</item>
-        <item>Android · 2. четыре слоя по 120</item>
-        <item>Android · 3. слои 120, 96, 78, 66</item>
-        <item>Android · 4. прямая альфа 120</item>
-        <item>Android · 5. предумноженная альфа 120</item>
-        <item>Android · 6. SOURCE в центре</item>
-        <item>Android · 7. восемь слоёв 120…42</item>
-        <item>Android · 8. 16 масок 1×1</item>
+        <item>Android · 36 масок 1×1</item>
     </string-array>
     <string name="background_hint">Фон на dpy-2: поверх штатного фона, под приборами. Штатный слой приборов может частично его закрывать.</string>
     <string name="background_delete">Удалить картинку из списка?</string>

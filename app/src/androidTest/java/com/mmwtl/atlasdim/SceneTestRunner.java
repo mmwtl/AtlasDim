@@ -893,7 +893,7 @@ public final class SceneTestRunner extends Instrumentation {
         c.gaugeStyle = ClusterGauge.VERTICAL;
         c.gaugeTheme = ClusterGauge.THEME_SPORT;
         invalid(c, "gauge requires Android");
-        c.androidMask = SceneConfig.SIXTEEN;
+        c.androidMask = SceneConfig.ANDROID_BACKGROUND;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
         copy.validate();
         check(copy.rpmGauge && copy.gaugeTrail && copy.gaugeWelcome && copy.urbanScale
@@ -904,7 +904,7 @@ public final class SceneTestRunner extends Instrumentation {
         invalid(c, "clipped gauge");
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
         city.background.enabled = city.rpmGauge = true;
-        city.androidMask = SceneConfig.SIXTEEN;
+        city.androidMask = SceneConfig.ANDROID_BACKGROUND;
         invalid(city, "direct gauge on Cityray");
         for (String vehicle : Vehicle.ALL) {
             SceneConfig overlay = new SceneConfig(vehicle);
@@ -1186,16 +1186,15 @@ public final class SceneTestRunner extends Instrumentation {
         byte[] empty = Gcp.backgroundBounds(c);
         check(empty.length == 56 && intAt(empty, 52) == 0, "zero masks skip contour");
         c.maskCount = 4;
-        c.masksBelow = true;
         c.speedLayout.horizontal = true;
         c.speedLayout.set(153, 485, 100);
         c = SceneConfig.fromJson(c.toJson());
-        check(c.masksBelow && c.maskShape == SceneConfig.MASK_SLIM && c.maskCount == 4, "mask controls restored");
+        check(c.maskShape == SceneConfig.MASK_SLIM && c.maskCount == 4, "mask controls restored");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             c.gaugeStyle = style;
             c.prepareBackground();
             byte[] bits = Gcp.backgroundBounds(c);
-            check(bits.length == 56 + 1920 * 532 / 8 && intAt(bits, 52) == -4, "contour packet");
+            check(bits.length == 56 + 1920 * 532 / 8 && intAt(bits, 52) == 4, "contour packet");
             int ink = 0;
             for (int i = 56; i < bits.length; i++) ink += Integer.bitCount(bits[i] & 255);
             check(ink > 500 && ink < 60000, "sparse contour " + style);
@@ -1225,9 +1224,6 @@ public final class SceneTestRunner extends Instrumentation {
                 check(bg.mask == SceneConfig.LOCAL_GAUGES && bg.frame.length == 0 && bg.effects == 1
                         && intAt(bg.params, 132) == 32, "Cityray transparent overlay with PRND protection");
                 SceneConfig changed = new SceneConfig(c);
-                changed.masksBelow = false;
-                check(!session.update(changed), "reopen masks on layer change");
-                changed.masksBelow = true;
                 changed.maskCount = 0;
                 check(!session.update(changed), "reopen masks on count change");
                 changed.maskCount = c.maskCount;
@@ -1256,11 +1252,12 @@ public final class SceneTestRunner extends Instrumentation {
         c.clock.enabled = false;
         c.background.enabled = true;
         check(!c.nativeBackground(), "regular output by default");
-        for (int mode = SceneConfig.SINGLE; mode <= SceneConfig.SIXTEEN; ++mode) {
+        for (int mode = 1; mode <= SceneConfig.ANDROID_BACKGROUND; ++mode) {
             c.androidMask = mode;
             SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
             copy.validate();
-            check(copy.androidMask == mode && copy.nativeBackground(), "direct mode saved");
+            check(copy.androidMask == SceneConfig.ANDROID_BACKGROUND && copy.nativeBackground(), "direct mode saved");
+            if (mode != SceneConfig.ANDROID_BACKGROUND) continue;
             try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
                 SceneSession session = new SceneSession(getTargetContext(), copy, s -> { });
                 session.start();
@@ -1306,7 +1303,7 @@ public final class SceneTestRunner extends Instrumentation {
                 check(intAt(request, 36) == 700 && intAt(request, 40) == 290 && intAt(request, 44) == 90,
                         "Atlas mask placement");
                 gauges.effectsOnly = false;
-                gauges.androidMask = SceneConfig.SIXTEEN;
+                gauges.androidMask = SceneConfig.ANDROID_BACKGROUND;
                 check(!session.update(gauges), "wallpaper needs full masks");
             } finally {
                 session.stop();
@@ -1314,14 +1311,14 @@ public final class SceneTestRunner extends Instrumentation {
             check(bg.closed.await(2, TimeUnit.SECONDS) && bg.frames == 1 && bg.frame.length == 0 && bg.effects == 2
                     && bg.failure == null && bg.bye, "Atlas gauges send no pixels");
         }
-        c.androidMask = SceneConfig.SIXTEEN;
-        c.background.z = 85;
-        invalid(c, "sixteen mask stack overflow");
-        c.background.z = 84;
+        c.androidMask = SceneConfig.ANDROID_BACKGROUND;
+        c.background.z = 65;
+        invalid(c, "36 mask stack overflow");
+        c.background.z = 64;
         c.validate();
-        c.androidMask = SceneConfig.TUNED;
-        c.background.z = 97;
-        invalid(c, "mask stack overflow");
+        c.androidMask = 3;
+        invalid(c, "retired mode");
+        c.androidMask = SceneConfig.ANDROID_BACKGROUND;
         c.background.z = 0;
         c.clock.enabled = true;
         c.information.display = 2;
@@ -1334,9 +1331,9 @@ public final class SceneTestRunner extends Instrumentation {
         SceneConfig city = new SceneConfig(Vehicle.CITYRAY);
         city.snow = 10;
         city.prepareBackground();
-        city.androidMask = SceneConfig.SINGLE;
+        city.androidMask = SceneConfig.ANDROID_BACKGROUND;
         invalid(city, "direct on Cityray");
-        pass("eight direct modes, no image transmission, placement limits");
+        pass("direct mode migration, no image transmission, placement limits");
     }
 
     private void backgroundOnly() throws Exception {

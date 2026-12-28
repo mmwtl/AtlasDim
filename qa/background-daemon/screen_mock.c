@@ -8,7 +8,7 @@ typedef struct {
     int width, height, buffer_w, buffer_h, index, shown, x, y, z, transparency, alpha_mode;
     uint8_t buffers[2][532][1920*4+32];
 } Window;
-static Window windows[18];
+static Window windows[37];
 static int opened, overlay_only, direct, local, exact;
 static char displays[2];
 int screen_create_context(void **out, int flags) {
@@ -38,7 +38,7 @@ int screen_get_display_property_iv(void *d, int key, int *out) {
 }
 int screen_create_window(void **out, void *ctx) {
     assert(ctx);
-    assert(opened < (local ? 18 : direct ? 17 : overlay_only ? 1 : 2));
+    assert(opened < (local ? 18 : direct ? 37 : overlay_only ? 1 : 2));
     windows[opened].buffer_w = windows[opened].buffer_h = 0;
     windows[opened].alpha_mode = -1;
     *out = &windows[opened++];
@@ -108,7 +108,7 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
         return 0;
     }
     if (local && overlay_only && win->z == 20 && opened > 1)
-        assert(windows[0].z == 4 || windows[opened-2].z == 2);
+        assert(windows[0].z == 4);
     if (local && opened <= 16) {
         if (overlay_only && width == 16) {
             assert(height == 8 && win->x == 400 && win->y == 200 && win->z == windows[0].z + opened - 1);

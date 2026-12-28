@@ -119,7 +119,7 @@ public final class MainActivity extends ScaledActivity {
     private Switch grid;
     private int androidMask;
     private Button backgroundOutput;
-    private Switch rpmGauge, masksBelow;
+    private Switch rpmGauge;
     private int maskShape;
     private SeekBar maskCount;
     private Switch urbanScale, gaugeTrail, gaugeWelcome;
@@ -558,14 +558,14 @@ public final class MainActivity extends ScaledActivity {
             LinearLayout output = card(page, R.string.android_output);
             String[] modes = getResources().getStringArray(R.array.background_outputs);
             androidMask = prefs.getInt("androidMask", 0);
-            if (androidMask < 0 || androidMask >= modes.length) androidMask = 0;
+            androidMask = androidMask > 0 ? SceneConfig.ANDROID_BACKGROUND : 0;
             Button select = Ui.button(this, R.string.android_output);
             backgroundOutput = select;
             select.setOnClickListener(v -> sized(new AlertDialog.Builder(this,
                     android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle(R.string.android_output)
-                    .setSingleChoiceItems(modes, androidMask, (dialog, index) -> {
-                        androidMask = index;
+                    .setSingleChoiceItems(modes, androidMask == 0 ? 0 : 1, (dialog, index) -> {
+                        androidMask = index == 0 ? 0 : SceneConfig.ANDROID_BACKGROUND;
                         select.setText(modes[index]);
                         dialog.dismiss();
                         refreshPreview();
@@ -625,12 +625,7 @@ public final class MainActivity extends ScaledActivity {
             Ui.addSegment(shapeRow, segment);
         }
         choices.addView(hint(R.string.gauge_band_hint));
-        if (city) {
-            masksBelow = toggle(choices, R.string.gauge_masks_below, prefs.getBoolean("masksBelow", false));
-            choices.addView(hint(R.string.gauge_masks_below_hint));
-        } else {
-            choices.addView(hint(R.string.gauge_mask_precise));
-        }
+        if (!city) choices.addView(hint(R.string.gauge_mask_precise));
         choices.addView(hint(R.string.gauge_mask_hint));
         gaugeEditor = new GaugeEditor(choices, prefs);
         choices.addView(label(R.string.gauge_style));
@@ -680,7 +675,7 @@ public final class MainActivity extends ScaledActivity {
             choices.setVisibility(on ? View.VISIBLE : View.GONE);
             if (backgroundOutput != null) {
                 backgroundOutput.setEnabled(!on);
-                backgroundOutput.setText(on ? getString(R.string.gauge_android) : modes[androidMask]);
+                backgroundOutput.setText(on ? getString(R.string.gauge_android) : modes[androidMask == 0 ? 0 : 1]);
             }
             refreshPreview();
         };
@@ -1534,10 +1529,9 @@ public final class MainActivity extends ScaledActivity {
         config.gaugeStyle = gaugeStyle;
         config.maskCount = maskCount.getProgress();
         config.maskShape = maskShape;
-        config.masksBelow = masksBelow != null && masksBelow.isChecked();
         config.gaugeTheme = gaugeTheme;
         if (config.background.enabled) {
-            config.androidMask = config.rpmGauge ? SceneConfig.SIXTEEN : androidMask;
+            config.androidMask = config.rpmGauge ? SceneConfig.ANDROID_BACKGROUND : androidMask;
         }
         config.fill = fill;
         config.alpha = alpha.getProgress();
@@ -1702,11 +1696,7 @@ public final class MainActivity extends ScaledActivity {
         edit.putString("password", password.getText().toString());
         edit.putBoolean(SceneService.KEY_BOOT, boot.isChecked());
         edit.putBoolean(KEY_UNRESTRICTED, unrestricted.isChecked());
-        if (masksBelow != null) {
-            edit.putBoolean("masksBelow", masksBelow.isChecked()).putInt("cityMaskShape", maskShape);
-        } else {
-            edit.putInt("atlasMaskShape", maskShape);
-        }
+        edit.putInt(SceneConfig.singleLayer(Vehicle.current()) ? "cityMaskShape" : "atlasMaskShape", maskShape);
         edit.putBoolean(KEY_DIRECT_CAR, !useGib.isChecked());
         informationPlacement.save(edit);
         gaugeEditor.save(edit);

@@ -115,7 +115,7 @@ enum AppearanceProfile {
         if (!Vehicle.cityray(c.vehicle) && !Vehicle.cityray(Vehicle.detect())) {
             c.background.enabled = true;
             c.fill = Backgrounds.ASSET + wallpaper + ".webp";
-            c.androidMask = SceneConfig.SIXTEEN;
+            c.androidMask = SceneConfig.ANDROID_BACKGROUND;
         }
         c.prepareBackground();
         return c;

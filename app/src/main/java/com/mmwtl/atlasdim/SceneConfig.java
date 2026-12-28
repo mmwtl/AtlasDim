@@ -40,16 +40,13 @@ final class SceneConfig {
     /** Окно фона открыто только для эффектов или шкал, картинка и сетка отключены. */
     boolean effectsOnly;
     boolean grid = true;
-    // 0 — обычный вывод, 1…8 — режимы open_masks() в background_screen.h.
-    static final int SINGLE = 1, FOUR = 2, TUNED = 3, STRAIGHT = 4, PREMULTIPLIED = 5, SOURCE_CENTER = 6, EIGHT = 7,
-            SIXTEEN = 8;
+    static final int ANDROID_BACKGROUND = 8, BACKGROUND_MASKS = 36;
     // 9…14 — статические маски по форме ClusterGauge, без сплошной подложки.
     static final int LOCAL_GAUGES = 9;
     static final int GAUGE_MASKS = 16;
     int maskCount = GAUGE_MASKS;
     static final int MASK_WIDE = 0, MASK_COMPACT = 1, MASK_SLIM = 2, MASK_EXACT = 3;
     int maskShape;
-    boolean masksBelow;
     int androidMask;
     boolean rpmGauge;
     boolean urbanScale;
@@ -421,7 +418,6 @@ final class SceneConfig {
         gaugeStyle = other.gaugeStyle;
         maskCount = other.maskCount;
         maskShape = other.maskShape;
-        masksBelow = other.masksBelow;
         gaugeTheme = other.gaugeTheme;
         color = other.color;
         alpha = other.alpha;
@@ -639,7 +635,7 @@ final class SceneConfig {
         }
         int topZ = single ? background.z : background.z + 1;
         if (rpmGauge && (!background.enabled || background.display != 2
-                || androidMask != (effectsOnly ? LOCAL_GAUGES + gaugeStyle : SIXTEEN) || background.x != 0 || background.y != 0
+                || androidMask != (effectsOnly ? LOCAL_GAUGES + gaugeStyle : ANDROID_BACKGROUND) || background.x != 0 || background.y != 0
                 || background.w != WIDTH || background.h != HEIGHT)) {
             throw new IllegalArgumentException("Для шкал разверните фон на весь экран dpy-2 или выключите обои");
         }
@@ -656,17 +652,11 @@ final class SceneConfig {
             }
             topZ += GAUGE_MASKS;
         } else if (androidMask != 0) {
-            if (androidMask < SINGLE || androidMask > SIXTEEN || single || !background.enabled
+            if (androidMask != ANDROID_BACKGROUND || single || !background.enabled
                     || effectsOnly || background.display != 2) {
                 throw new IllegalArgumentException("Для вывода с Android включите фон Atlas на dpy-2");
             }
-            if (androidMask == SOURCE_CENTER && (background.w < 2 || background.h < 2)) {
-                throw new IllegalArgumentException("Для SOURCE нужен фон от 2 × 2 пикселей");
-            }
-            if (androidMask == FOUR || androidMask == TUNED) topZ = background.z + 4;
-            if (androidMask == EIGHT) topZ = background.z + 8;
-            if (androidMask == SIXTEEN) topZ = background.z + 16;
-            if (androidMask == SOURCE_CENTER) topZ = background.z + 2;
+            topZ = background.z + BACKGROUND_MASKS;
         }
         if (single && background.enabled && (!effectsOnly || (!rpmGauge && !animatedBackground())
                 || background.display != 2 || background.z != CLUSTER_Z + 1 || grid || edgeShade != 0)) {
@@ -780,7 +770,6 @@ final class SceneConfig {
                     .put("speedHorizontal", speedLayout.horizontal).put("speedFlipped", speedLayout.flipped)
                     .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
                     .put("maskCount", maskCount).put("maskStyle", maskShape)
-                    .put("masksBelow", masksBelow)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
@@ -836,6 +825,9 @@ final class SceneConfig {
         config.fuelFontFile = json.optString("fuelFontFile", config.fuelFontFile);
         config.effectsOnly = json.optBoolean("effectsOnly", false);
         config.androidMask = json.optInt("androidMask", 0);
+        if (config.androidMask > 0 && config.androidMask < ANDROID_BACKGROUND) {
+            config.androidMask = ANDROID_BACKGROUND;
+        }
         config.rpmGauge = json.optBoolean("rpmGauge", false);
         config.rpmLayout.horizontal = json.optBoolean("rpmHorizontal");
         config.rpmLayout.hideMarks = json.optBoolean("rpmHideMarks");
@@ -855,7 +847,6 @@ final class SceneConfig {
         int oldShape = json.optInt("maskShape", json.optBoolean("preciseMask") ? 2 : MASK_WIDE);
         config.maskShape = json.optInt("maskStyle",
                 oldShape == 2 && !singleLayer(config.vehicle) ? MASK_EXACT : oldShape);
-        config.masksBelow = singleLayer(config.vehicle) && json.optBoolean("masksBelow");
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // В прежних сценах без обоев шкалы могли передаваться по TCP.
         if (config.rpmGauge && config.effectsOnly && config.androidMask == 0) {
