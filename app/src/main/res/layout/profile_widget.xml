@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/panel" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:padding="10dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:id="@+id/open_dim" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/active_profile" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textStyle="bold" android:textSize="16sp"
+                    android:maxLines="1" android:ellipsize="end" android:text="@string/app_name" />
+                <TextView android:id="@+id/mode_hint" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textSize="12sp"
+                    android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <TextView android:id="@+id/automatic" android:layout_width="wrap_content"
+                android:layout_height="40dp" android:gravity="center" android:textStyle="bold"
+                android:paddingHorizontal="8dp" android:textSize="14sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/profile_buttons" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="6dp"
+            android:orientation="horizontal"/>
+    </LinearLayout>
+</FrameLayout>

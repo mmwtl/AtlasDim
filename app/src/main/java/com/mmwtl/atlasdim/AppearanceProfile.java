@@ -1,6 +1,9 @@
 package com.mmwtl.atlasdim;
 
+import android.content.Context;
 import android.content.SharedPreferences;
+
+import org.json.JSONException;
 
 /** Открытый профиль редактируется обычными полями. Снимок нужен только при уходе из него. */
 enum AppearanceProfile {
@@ -24,9 +27,98 @@ enum AppearanceProfile {
     }
 
     static AppearanceProfile current(SharedPreferences prefs) {
-        String name = prefs.getString(SELECTED, "");
+        AppearanceProfile profile = find(prefs.getString(SELECTED, ""));
+        return profile == null ? PERSONAL : profile;
+    }
+
+    static AppearanceProfile find(String name) {
         for (AppearanceProfile profile : values()) if (profile.name().equals(name)) return profile;
-        return PERSONAL;
+        return null;
+    }
+
+    String label(Context context) {
+        return SceneService.prefs(context).getString(PREFIX + "name." + name(), context.getString(title));
+    }
+
+    void rename(SharedPreferences prefs, String text) {
+        prefs.edit().putString(PREFIX + "name." + name(), text).apply();
+    }
+
+    String image(SharedPreferences prefs) {
+        if (current(prefs) == this) return prefs.getString("fill", Backgrounds.COLOR);
+        String saved = prefs.getString(PREFIX + name(), null);
+        SettingsBackup backup = saved == null ? null : SettingsBackup.parse(saved);
+        if (backup != null) return backup.settings.optString("fill", Backgrounds.COLOR);
+        return wallpaper == null ? Backgrounds.COLOR : Backgrounds.ASSET + wallpaper + ".webp";
+    }
+
+    private String sceneKey() {
+        return PREFIX + "scene." + name();
+    }
+
+    void initialize(SharedPreferences prefs, SceneConfig config) {
+        if (!prefs.contains(sceneKey())) save(prefs, config, false);
+    }
+
+    // Снимок для быстрого применения отделён от черновика и не содержит реквизитов ГУ.
+    void save(SharedPreferences prefs, SceneConfig config, boolean copy) {
+        SceneConfig saved = new SceneConfig(config);
+        saved.host = saved.password = "";
+        SharedPreferences.Editor edit = prefs.edit().putString(sceneKey(), saved.toJson());
+        if (copy && this != current(prefs)) {
+            edit.putString(PREFIX + name(), SettingsBackup.snapshot(prefs, "", true));
+        }
+        edit.apply();
+    }
+
+    SceneConfig resolve(SharedPreferences prefs, SceneConfig applied) throws JSONException {
+        String json = prefs.getString(sceneKey(), null);
+        SceneConfig next;
+        if (json == null) {
+            String stored = prefs.getString(PREFIX + name(), null);
+            if (stored != null) {
+                SettingsBackup backup = SettingsBackup.parse(stored);
+                if (backup == null) return null;
+                next = backup.legacyProfile();
+            } else {
+                if (this == PERSONAL) return null;
+                next = defaults(applied);
+            }
+        } else {
+            next = SceneConfig.fromJson(json);
+        }
+        if (!next.vehicle.equals(applied.vehicle) || !next.vehicle.equals(Vehicle.current())) return null;
+        next.host = applied.host;
+        next.password = applied.password;
+        next.directCar = applied.directCar;
+        next.unrestricted = applied.unrestricted;
+        next.fuelMultiplier = applied.fuelMultiplier;
+        next.fuelOffset = applied.fuelOffset;
+        next.validate();
+        return next.anyEnabled() ? next : null;
+    }
+
+    private SceneConfig defaults(SceneConfig base) {
+        SceneConfig c = new SceneConfig(base);
+        c.rpmGauge = true;
+        c.gaugeStyle = style;
+        c.gaugeTheme = theme;
+        c.gaugeTrail = c.gaugeWelcome = this != NIGHT;
+        c.urbanScale = this == CITY;
+        c.grid = c.effectsOnly = false;
+        c.alpha = 255;
+        c.edgeShade = c.fog = c.snow = c.fireflies = 0;
+        for (SceneConfig.Particles particles : c.particles) particles.density = 0;
+        if (this == NIGHT) c.particles[SceneConfig.ParticleKind.STARS.ordinal()].density = 12;
+        c.background.copyFrom(new SceneConfig.Layer(SceneConfig.Kind.BACKGROUND, c.vehicle));
+        c.androidMask = 0;
+        if (!Vehicle.cityray(c.vehicle) && !Vehicle.cityray(Vehicle.detect())) {
+            c.background.enabled = true;
+            c.fill = Backgrounds.ASSET + wallpaper + ".webp";
+            c.androidMask = SceneConfig.SIXTEEN;
+        }
+        c.prepareBackground();
+        return c;
     }
 
     boolean select(SharedPreferences prefs) {
@@ -41,8 +133,9 @@ enum AppearanceProfile {
             target.restore(prefs, edit, true);
         } else if (this != PERSONAL) {
             // Сохраняем раскладку полей и положение шкал при первом выборе.
-            edit.putBoolean("rpmGauge", true).putBoolean("urbanScale", this == CITY)
-                    .putBoolean("gaugeTrail", this != NIGHT).putBoolean("gaugeWelcome", this != NIGHT)
+            SceneConfig c = defaults(new SceneConfig());
+            edit.putBoolean("rpmGauge", true).putBoolean("urbanScale", c.urbanScale)
+                    .putBoolean("gaugeTrail", c.gaugeTrail).putBoolean("gaugeWelcome", c.gaugeWelcome)
                     .putInt("gaugeStyle", style).putInt("gaugeTheme", theme)
                     .putBoolean("grid", false).putString("alpha", "255")
                     .putBoolean("shadeEnabled", false).putBoolean("fogEnabled", false)
@@ -51,8 +144,8 @@ enum AppearanceProfile {
                 edit.putBoolean(kind.key + "Enabled", false);
             }
             if (this == NIGHT) edit.putBoolean("starsEnabled", true).putInt("stars", 12);
-            if (!Vehicle.cityray(Vehicle.current()) && !Vehicle.cityray(Vehicle.detect())) {
-                edit.putString("fill", Backgrounds.ASSET + wallpaper + ".webp")
+            if (!c.effectsOnly) {
+                edit.putString("fill", c.fill)
                         .putBoolean("background.enabled", true).putString("background.display", "2")
                         .putString("background.z", "0").putString("background.x", "0")
                         .putString("background.y", "0").putString("background.w", "1920")

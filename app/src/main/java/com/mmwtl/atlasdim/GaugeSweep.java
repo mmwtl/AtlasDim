@@ -4,7 +4,11 @@ package com.mmwtl.atlasdim;
 final class GaugeSweep {
     static final int DURATION = 1500;
     private long started = -1;
-    private boolean finished;
+    private volatile boolean finished;
+
+    void finish() {
+        finished = true;
+    }
 
     float frame(long connected, long now, float kmh) {
         if (finished || connected < 0) return -1;

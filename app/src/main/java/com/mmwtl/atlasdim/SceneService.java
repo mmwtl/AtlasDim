@@ -50,7 +50,12 @@ public final class SceneService extends Service {
 
     /** Сохраняет применённую композицию и поднимает сервис. Только с главного потока. */
     static void apply(Context context, SceneConfig config) {
-        prefs(context).edit().putString(KEY_SCENE, config.toJson())
+        SharedPreferences prefs = prefs(context);
+        AppearanceProfile profile = AppearanceProfile.current(prefs);
+        profile.save(prefs, config, false);
+        prefs.edit().putString(KEY_SCENE, config.toJson())
+                .putString(DriveProfiles.APPLIED, profile.name())
+                .putBoolean(DriveMode.key("manual"), DriveProfiles.enabled(prefs) && isActive(context))
                 .putBoolean(KEY_ACTIVE, true).apply();
         start(context);
     }
@@ -60,6 +65,15 @@ public final class SceneService extends Service {
         prefs(context).edit().putBoolean(KEY_ACTIVE, false).apply();
         if (instance != null) {
             instance.halt();
+        }
+    }
+
+    static void switchProfile(Context context) {
+        if (instance == null) {
+            start(context);
+        } else {
+            instance.main.removeCallbacks(instance.retry);
+            instance.applySaved(true);
         }
     }
 
@@ -138,6 +152,10 @@ public final class SceneService extends Service {
     }
 
     private void applySaved() {
+        applySaved(false);
+    }
+
+    private void applySaved(boolean switching) {
         SharedPreferences prefs = prefs(this);
         String json = prefs.getString(KEY_SCENE, null);
         if (!prefs.getBoolean(KEY_ACTIVE, false) || json == null) {
@@ -159,6 +177,8 @@ public final class SceneService extends Service {
             halt();
             return;
         }
+        config.switchingProfile = switching;
+        DriveProfiles.service(this, config);
         if (config.androidMask != 0) {
             try {
                 if (!Vehicle.G636.equals(Vehicle.current()) || Vehicle.cityray(Vehicle.detect())) {
@@ -186,6 +206,7 @@ public final class SceneService extends Service {
         sensors = updateSensors(sensors, config.directCar, config.fuel.enabled || config.temp.enabled, false);
         speedSensors = updateSensors(speedSensors, config.directCar, config.rpmGauge, true);
         if (session != null) {
+            if (switching) session.skipWelcome();
             // Только рисунок — кадр уходит в открытые окна, демоны не трогаем.
             if (session.update(config)) {
                 setState("Рисунок обновлён без перезапуска");
@@ -201,6 +222,7 @@ public final class SceneService extends Service {
         }
         Watch watch = new Watch();
         session = watch.session = new SceneSession(this, config, watch);
+        if (switching) session.skipWelcome();
         running++;
         setState("Запускаю композицию…");
         session.start();
@@ -291,6 +313,7 @@ public final class SceneService extends Service {
     }
 
     private void stopSensors() {
+        DriveProfiles.service(this, null);
         if (sensors != null) sensors.stop();
         if (speedSensors != null) speedSensors.stop();
         sensors = speedSensors = null;

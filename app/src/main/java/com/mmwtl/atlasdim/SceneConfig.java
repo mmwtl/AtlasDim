@@ -49,6 +49,7 @@ final class SceneConfig {
     boolean rpmGauge;
     boolean urbanScale;
     boolean gaugeTrail, gaugeWelcome;
+    boolean switchingProfile; // Только текущий переход, не сохраняется в JSON.
     final GaugeLayout rpmLayout, speedLayout;
     int gaugeStyle;
     int gaugeTheme;
@@ -409,6 +410,7 @@ final class SceneConfig {
         urbanScale = other.urbanScale;
         gaugeTrail = other.gaugeTrail;
         gaugeWelcome = other.gaugeWelcome;
+        switchingProfile = other.switchingProfile;
         rpmLayout.copyFrom(other.rpmLayout);
         speedLayout.copyFrom(other.speedLayout);
         gaugeStyle = other.gaugeStyle;

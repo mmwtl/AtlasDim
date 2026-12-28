@@ -1,6 +1,7 @@
 package com.mmwtl.atlasdim;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -23,7 +24,9 @@ final class ClusterOverlay extends View {
     private final ClusterGauge speedometer = new ClusterGauge(true);
     private final Paint marker = new Paint();
     private final WindowManager manager;
-    private SceneConfig config;
+    private SceneConfig config, previous;
+    private Bitmap oldBackground;
+    private long fadeStart;
     private Runnable onLost;
 
     static Display display(Context context) {
@@ -73,6 +76,21 @@ final class ClusterOverlay extends View {
     }
 
     void update(SceneConfig next) {
+        previous = null;
+        oldBackground = null;
+        // Прозрачные окна зависят от геометрии масок QNX. Не рисуем за их пределами.
+        if (next.switchingProfile && config != null && config.androidMask == next.androidMask
+                && (next.androidMask < SceneConfig.LOCAL_GAUGES
+                || config.rpmLayout.same(next.rpmLayout) && config.speedLayout.same(next.speedLayout))) {
+            previous = config;
+            if (next.androidMask < SceneConfig.LOCAL_GAUGES) {
+                oldBackground = Bitmap.createBitmap(SceneConfig.WIDTH, SceneConfig.HEIGHT, Bitmap.Config.ARGB_8888);
+                Canvas old = new Canvas(oldBackground);
+                old.drawColor(Color.BLACK);
+                SceneRenderer.drawAt(old, config, config.background, "", 0, 0);
+            }
+            fadeStart = -1;
+        }
         config = next;
         deposits.update(next, SystemClock.uptimeMillis());
         invalidate();
@@ -99,6 +117,17 @@ final class ClusterOverlay extends View {
             SceneRenderer.drawAt(canvas, config, layer, "", 0, 0);
             deposits.draw(canvas, layer, SystemClock.uptimeMillis());
         }
+        long time = SystemClock.uptimeMillis();
+        if (fadeStart < 0) fadeStart = time;
+        int alpha = previous == null ? 255 : ClusterGauge.blend(time - fadeStart);
+        if (alpha == 255) {
+            previous = null;
+            oldBackground = null;
+        } else if (oldBackground != null) {
+            marker.setAlpha(255 - alpha);
+            canvas.drawBitmap(oldBackground, 0, 0, marker);
+            marker.setAlpha(255);
+        }
         if (config.grid) {
             canvas.save();
             canvas.translate(layer.x, layer.y);
@@ -111,16 +140,16 @@ final class ClusterOverlay extends View {
             canvas.drawText("Android 4 · маска " + config.androidMask, 16, 70, marker);
             canvas.restore();
         }
-        if (config.rpmGauge) {
+        if (config.rpmGauge || previous != null && previous.rpmGauge) {
             long now = SystemClock.elapsedRealtime();
             float rpm = SceneService.telemetry(config.host).rpm(now);
             float speed = CarSensors.speedKmh(now);
             float shownRpm = tachometer.advance(rpm, now);
             float shownSpeed = speedometer.advance(speed, now);
             float sweep = SceneService.sweep(now, speed);
-            tachometer.draw(canvas, shownRpm, config, sweep);
-            speedometer.draw(canvas, shownSpeed, config, sweep);
+            tachometer.transition(canvas, shownRpm, config, sweep, previous, alpha);
+            speedometer.transition(canvas, shownSpeed, config, sweep, previous, alpha);
         }
-        if (config.rpmGauge || config.grid || config.animatedBackground()) postInvalidateOnAnimation();
+        if (previous != null || config.rpmGauge || config.grid || config.animatedBackground()) postInvalidateOnAnimation();
     }
 }

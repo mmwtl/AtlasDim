@@ -312,6 +312,31 @@ final class ClusterGauge {
         draw(canvas, value, config, -1);
     }
 
+    static final int TRANSITION_MS = 350;
+
+    static int blend(long elapsed) {
+        float t = Math.max(0, Math.min(1, elapsed / (float) TRANSITION_MS));
+        return Math.round(255 * t * t * (3 - 2 * t));
+    }
+
+    void transition(Canvas canvas, float value, SceneConfig config, float sweep, SceneConfig previous, int alpha) {
+        if (previous != null && previous.rpmGauge && alpha < 255) {
+            faded(canvas, value, previous, -1, 255 - alpha);
+        }
+        if (config.rpmGauge) faded(canvas, value, config, sweep, alpha);
+    }
+
+    private void faded(Canvas canvas, float value, SceneConfig config, float sweep, int alpha) {
+        if (alpha <= 0) return;
+        if (alpha < 255) {
+            GaugeLayout layout = speed ? config.speedLayout : config.rpmLayout;
+            int x = layout.center(speed), w = layout.halfWidth() + 24, h = layout.halfHeight() + 24;
+            canvas.saveLayerAlpha(x - w, layout.y - h, x + w, layout.y + h, alpha);
+        }
+        draw(canvas, value, config, sweep);
+        if (alpha < 255) canvas.restore();
+    }
+
     void draw(Canvas canvas, float value, SceneConfig config, float sweep) {
         canvas.save();
         (speed ? config.speedLayout : config.rpmLayout).transform(canvas, speed);

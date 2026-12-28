@@ -325,4 +325,6 @@
 
     <string name="notification_channel">Приборка</string>
     <string name="notification_text">Окна на приборке</string>
+    <string name="profiles_wide">Atlas Dim · Профили</string>
+    <string name="profiles_compact">Atlas Dim · Профили мини</string>
 </resources>

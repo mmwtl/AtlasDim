@@ -24,11 +24,24 @@ final class GaugeFrame {
     private final ByteBuffer packet = ByteBuffer.allocate(Gcp.HEADER_SIZE + 32 + (WIDTH + 1) * HEIGHT * 8)
             .order(ByteOrder.LITTLE_ENDIAN);
     private final IntBuffer rows = packet.asIntBuffer();
+    private SceneConfig lastConfig, fading;
+    private long fadeStart;
+    private int alpha;
     private float lastRpm = -1, lastSpeed = -1, lastSweep = -1;
 
     /** Полный кадр при открытии и смене настроек, затем разницы в порядке TCP. */
     int render(SceneConfig config, float value, float kmh, long now, boolean changed, int sequence, float sweep) {
-        boolean both = changed || sweep != lastSweep;
+        if (changed) {
+            fading = config.switchingProfile && lastConfig != null && config.rpmLayout.same(lastConfig.rpmLayout)
+                    && config.speedLayout.same(lastConfig.speedLayout)
+                    && (config.gaugeStyle != lastConfig.gaugeStyle || config.gaugeTheme != lastConfig.gaugeTheme
+                    || config.urbanScale != lastConfig.urbanScale) ? lastConfig : null;
+            lastConfig = config;
+            fadeStart = now;
+        }
+        boolean both = changed || sweep != lastSweep || fading != null;
+        alpha = fading == null ? 255 : ClusterGauge.blend(now - fadeStart);
+        if (alpha == 255) fading = null;
         lastSweep = sweep;
         boolean left = both || rpm.animating() || (config.gaugeTrail && rpm.trailing());
         boolean right = both || (config.gaugeTrail && speed.trailing());
@@ -75,7 +88,7 @@ final class GaugeFrame {
         image.eraseColor(Color.TRANSPARENT);
         canvas.save();
         canvas.translate(-rect.left, -rect.top);
-        gauge.draw(canvas, value, config, lastSweep);
+        gauge.transition(canvas, value, config, lastSweep, fading, alpha);
         canvas.restore();
         image.getPixels(pixels, 0, width, 0, 0, width, height);
         for (int start = 0; start < width * height; start += width) {

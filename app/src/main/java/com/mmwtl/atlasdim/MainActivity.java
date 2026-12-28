@@ -84,6 +84,8 @@ public final class MainActivity extends ScaledActivity {
     private boolean ready;
     private boolean syncing;
     private boolean dirty;
+    private TextView profile;
+    private ProfileDialog profileDialog;
     private SceneConfig previewConfig;
     private ScrollView scroll;
     private View stage;
@@ -219,6 +221,7 @@ public final class MainActivity extends ScaledActivity {
         showTab(prefs.getInt("mainTab", legacyTab == 3 ? TAB_BACKGROUND
                 : legacyTab == 4 ? TAB_SYSTEM : TAB_INFO));
         refreshPreview();
+        if (previewError == null) AppearanceProfile.current(prefs).initialize(prefs, previewConfig);
         dirty = savedInstanceState != null && savedInstanceState.getBoolean(STATE_DIRTY, false)
                 && SceneService.isActive(this);
         setPill(getString(dirty ? R.string.pill_dirty : R.string.pill_idle),
@@ -273,6 +276,10 @@ public final class MainActivity extends ScaledActivity {
     protected void onStop() {
         SceneService.setListener(null);
         sensors.stop();
+        if (profileDialog != null) {
+            profileDialog.dismiss();
+            profileDialog = null;
+        }
         super.onStop();
     }
 
@@ -291,8 +298,10 @@ public final class MainActivity extends ScaledActivity {
                 Ui.TEXT_SECONDARY);
         versionView.setPadding(dp(8), dp(6), 0, 0);
         titleRow.addView(versionView, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView profile = Ui.segment(this, getString(AppearanceProfile.current(prefs()).title) + "  ▾");
-        profile.setContentDescription(getString(R.string.profile_title) + " · " + profile.getText());
+        profile = Ui.segment(this, "");
+        profile.setMaxWidth(dp(155));
+        profile.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        updateProfileLabel();
         profile.setOnClickListener(v -> chooseProfile());
         LinearLayout.LayoutParams profileParams = new LinearLayout.LayoutParams(-2, -2);
         profileParams.rightMargin = dp(10);
@@ -337,29 +346,26 @@ public final class MainActivity extends ScaledActivity {
     }
 
     /** Предпросмотр: окна выбираются и двигаются пальцем, угол — размер. */
+    void updateProfileLabel() {
+        String text = AppearanceProfile.current(prefs()).label(this) + "  ▾";
+        profile.setText(text);
+        profile.setContentDescription(getString(R.string.profile_title) + " · " + profile.getText());
+    }
+
+    void profileChanged() {
+        dirty = SceneService.isActive(this);
+        Toast.makeText(this, R.string.profile_hint, Toast.LENGTH_SHORT).show();
+        recreate();
+    }
+
     private void chooseProfile() {
-        AppearanceProfile[] profiles = AppearanceProfile.values();
-        AppearanceProfile current = AppearanceProfile.current(prefs());
-        String[] labels = new String[profiles.length];
-        for (int i = 0; i < profiles.length; i++) labels[i] = getString(profiles[i].title);
-        sized(new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle(R.string.profile_title)
-                .setSingleChoiceItems(labels, current.ordinal(), (dialog, index) -> {
-                    dialog.dismiss();
-                    if (profiles[index] == current) return;
-                    if (previewError != null) {
-                        Toast.makeText(this, previewError, Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    saveConfig();
-                    if (!profiles[index].select(prefs())) {
-                        Toast.makeText(this, R.string.profile_error, Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    dirty = SceneService.isActive(this);
-                    Toast.makeText(this, R.string.profile_hint, Toast.LENGTH_SHORT).show();
-                    recreate();
-                }).show());
+        if (previewError != null) {
+            Toast.makeText(this, previewError, Toast.LENGTH_LONG).show();
+            return;
+        }
+        saveConfig();
+        profileDialog = new ProfileDialog(this, previewConfig);
+        profileDialog.show();
     }
 
     private View buildStage() {
@@ -1579,6 +1585,10 @@ public final class MainActivity extends ScaledActivity {
 
     /** Состояние сервиса — на главном потоке. */
     private void onSceneState(String state) {
+        AppearanceProfile applied = DriveProfiles.applied(prefs());
+        if (SceneService.isActive(this) && applied != null && applied != AppearanceProfile.current(prefs())) {
+            state = state + " · На приборке «" + applied.label(this) + "»";
+        }
         status.setText(state);
         // Шрифт приборки мог только что загрузиться с QNX.
         paintFonts();
@@ -2684,7 +2694,7 @@ public final class MainActivity extends ScaledActivity {
     }
 
     /** Масштаб Activity расширяет диалоги за край экрана. */
-    private void sized(AlertDialog dialog) {
+    void sized(AlertDialog dialog) {
         int screen = getResources().getDisplayMetrics().widthPixels;
         dialog.getWindow().setLayout(Math.min(screen - dp(48), dp(640)),
                 ViewGroup.LayoutParams.WRAP_CONTENT);

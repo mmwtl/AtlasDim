@@ -82,6 +82,40 @@ final class SettingsBackup {
         }
     }
 
+    /** В первой версии профилей сохранён только черновик. Переводим его в формат SceneConfig. */
+    SceneConfig legacyProfile() throws JSONException {
+        JSONObject json = new JSONObject(settings.toString());
+        json.put("vehicle", vehicle);
+        for (SceneConfig.Kind kind : SceneConfig.Kind.values()) {
+            JSONObject layer = new JSONObject();
+            String prefix = kind.id + ".";
+            Iterator<String> keys = settings.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (!key.startsWith(prefix)) continue;
+                String field = key.substring(prefix.length());
+                layer.put(field, settings.get(key));
+                // Общие параметры топлива и температуры в сцене записаны как fuelLiters, tempCabin и т.д.
+                if ((kind == SceneConfig.Kind.FUEL || kind == SceneConfig.Kind.TEMP) && !field.isEmpty()) {
+                    json.put(kind.id + Character.toUpperCase(field.charAt(0)) + field.substring(1), settings.get(key));
+                }
+            }
+            json.put(kind.id, layer);
+        }
+        for (SceneConfig.ParticleKind kind : SceneConfig.ParticleKind.values()) {
+            if (!settings.optBoolean(kind.key + "Enabled")) json.put(kind.key, 0);
+        }
+        for (String key : new String[] {"snow", "fireflies", "fog"}) {
+            if (!settings.optBoolean(key + "Enabled")) json.put(key, 0);
+        }
+        if (!settings.optBoolean("shadeEnabled")) json.put("edgeShade", 0);
+        SceneConfig c = SceneConfig.fromJson(json.toString());
+        if (!c.background.enabled) c.androidMask = 0;
+        else if (c.rpmGauge) c.androidMask = SceneConfig.SIXTEEN;
+        c.prepareBackground();
+        return c;
+    }
+
     int size() {
         return settings.length();
     }

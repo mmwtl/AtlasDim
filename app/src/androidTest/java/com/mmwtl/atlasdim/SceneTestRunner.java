@@ -782,7 +782,7 @@ public final class SceneTestRunner extends Instrumentation {
         return count;
     }
 
-    void profiles() {
+    void profiles() throws Exception {
         android.content.SharedPreferences draft = getTargetContext().getSharedPreferences("profile-test", 0);
         draft.edit().clear().putString("fill", "my-wallpaper").putInt("rpmSize", 83)
                 .putString("clock.x", "155").putString("host", "test-host")
@@ -806,6 +806,43 @@ public final class SceneTestRunner extends Instrumentation {
                 "custom city restored");
         check("new-host".equals(draft.getString("host", "")) && "2".equals(draft.getString("fuel.offset", ""))
                 && "active-scene".equals(draft.getString(SceneService.KEY_SCENE, "")), "shared settings unchanged");
+        check(DriveMode.decode(2) == DriveMode.COMFORT && DriveMode.decode(570491139) == DriveMode.SPORT
+                && DriveMode.decode(570491145) == DriveMode.SNOW && DriveMode.decode(570491152) == DriveMode.ECO
+                && DriveMode.decode(255) == null && DriveMode.decode(-1) == null, "drive mode codes");
+        check(!DriveProfiles.enabled(draft) && DriveMode.COMFORT.assigned(draft) == AppearanceProfile.CITY
+                && DriveMode.SNOW.assigned(draft) == null, "opt-in automatic profiles");
+        DriveMode.COMFORT.received(draft);
+        draft.edit().putBoolean(DriveMode.key("manual"), true)
+                .putString(DriveMode.key("SPORT"), AppearanceProfile.HIGHWAY.name()).apply();
+        DriveMode.COMFORT.received(draft);
+        check(DriveProfiles.manual(draft), "same signal keeps manual profile");
+        DriveMode.SPORT.received(draft);
+        check(!DriveProfiles.manual(draft) && DriveMode.SPORT.assigned(draft) == AppearanceProfile.HIGHWAY,
+                "mode change clears manual selection");
+        draft.edit().putString(DriveMode.key("SPORT"), "").apply();
+        check(DriveMode.SPORT.assigned(draft) == null, "explicit no change overrides default assignment");
+        DriveMode.remember(draft, java.util.EnumSet.of(DriveMode.COMFORT, DriveMode.SPORT));
+        check(DriveMode.known(draft).size() == 2, "detected modes");
+        SceneConfig applied = new SceneConfig();
+        applied.host = "active-host";
+        applied.password = "active-password";
+        applied.directCar = false;
+        SceneConfig night = AppearanceProfile.NIGHT.resolve(draft, applied);
+        check(night.rpmGauge && !night.gaugeWelcome && night.gaugeStyle == ClusterGauge.CHRONO
+                && night.effectsOnly == Vehicle.cityray(Vehicle.current()), "fresh preset for active model");
+        SceneConfig old = AppearanceProfile.PERSONAL.resolve(draft, applied);
+        check(old.clock.x == 155 && old.rpmLayout.percent == 83 && old.fill.equals("my-wallpaper"),
+                "read profile from previous release");
+        night.rpmLayout.set(505, 275, 84);
+        AppearanceProfile.SPORT.save(draft, night, true);
+        AppearanceProfile.SPORT.rename(draft, "Test");
+        SceneConfig mapped = AppearanceProfile.SPORT.resolve(draft, applied);
+        check(mapped.rpmLayout.same(night.rpmLayout) && mapped.host.equals(applied.host) && !mapped.directCar
+                && mapped.password.equals(applied.password) && !draft.getAll().toString().contains(applied.password),
+                "copied profile uses active connection");
+        check(AppearanceProfile.current(draft) == AppearanceProfile.CITY
+                && !SettingsBackup.export(draft, "test").contains(AppearanceProfile.PREFIX),
+                "switching display does not replace editor or export private profiles");
         pass("Independent appearance profiles, export and applied scene isolation");
     }
 
@@ -1038,6 +1075,17 @@ public final class SceneTestRunner extends Instrumentation {
         int delta = packet.render(c, 2100, 60, 33, false, 2, -1);
         check(delta > Gcp.HEADER_SIZE && delta < full && new Gcp.Header(packet.data()).type == Gcp.T_GAUGE_DELTA,
                 "changed pixels only");
+        SceneConfig switched = new SceneConfig(c);
+        switched.switchingProfile = true;
+        switched.gaugeTheme = ClusterGauge.THEME_ECO;
+        GaugeFrame fade = new GaugeFrame();
+        fade.render(c, 2000, 60, 0, true, 1, -1);
+        fade.render(switched, 2000, 60, 16, true, 2, -1);
+        check(ClusterGauge.blend(0) == 0 && ClusterGauge.blend(175) == 128 && ClusterGauge.blend(350) == 255
+                && fade.render(switched, 2000, 60, 191, false, 3, -1) > 0
+                && fade.render(switched, 2000, 60, 366, false, 4, -1) > 0
+                && fade.render(switched, 2000, 60, 383, false, 5, -1) == 0
+                && !SceneConfig.fromJson(switched.toJson()).switchingProfile, "350 ms fade settles");
         c.rpmLayout.set(420, 200, 75);
         c.speedLayout.set(740, 266, 150);
         packet.render(c, 2100, 60, 50, true, 3, -1);
@@ -1411,6 +1459,10 @@ public final class SceneTestRunner extends Instrumentation {
                 editor.putBoolean(entry.getKey(), (Boolean) value);
             } else if (value instanceof Integer) {
                 editor.putInt(entry.getKey(), (Integer) value);
+            } else if (value instanceof java.util.Set<?> set) {
+                java.util.Set<String> names = new java.util.HashSet<>();
+                for (Object name : set) names.add((String) name);
+                editor.putStringSet(entry.getKey(), names);
             }
         }
         editor.commit();

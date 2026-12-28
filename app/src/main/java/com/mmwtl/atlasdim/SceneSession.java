@@ -124,6 +124,10 @@ final class SceneSession {
                 && next.password.equals(current.password);
     }
 
+    void skipWelcome() {
+        welcome.finish();
+    }
+
     float sweep(long now, float kmh) {
         return config.gaugeWelcome ? welcome.frame(connectedAt, now, kmh) : -1;
     }
