@@ -200,6 +200,9 @@
     <string name="gauge_welcome">Приветствие при запуске</string>
     <string name="gauge_replay">Посмотреть</string>
     <string name="gauge_welcome_hint">На стоянке свет пройдёт по обеим шкалам и вернётся. Маркеры продолжат показывать обороты и скорость.</string>
+    <string name="gauge_mask_count">Количество масок QNX без обоев</string>
+    <string name="gauge_mask_precise">Точный контур шкал</string>
+    <string name="gauge_mask_hint">0 — без масок, шкалы могут исчезнуть. 16 — исходное количество. Точный контур оставляет просветы между делениями. Результат виден на приборке после применения.</string>
     <string name="gauge_position">Положение и размер</string>
     <string name="gauge_link">Связать положение и размер при одинаковой ориентации</string>
     <string name="gauge_landscape">Горизонтально</string>

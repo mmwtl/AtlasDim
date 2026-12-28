@@ -9,10 +9,11 @@ typedef struct {
     uint8_t buffers[2][532][1920*4+32];
 } Window;
 static Window windows[18];
-static int opened, overlay_only, direct, local;
+static int opened, overlay_only, direct, local, exact;
 static char displays[2];
 int screen_create_context(void **out, int flags) {
     assert(!flags && !opened);
+    exact = 0;
     overlay_only = getenv("TEST_OVERLAY") != NULL;
     local = getenv("TEST_LOCAL") != NULL;
     direct = getenv("TEST_DIRECT") != NULL;
@@ -61,7 +62,7 @@ int screen_set_window_property_pv(void *w, int key, void **d) {
     return 0;
 }
 int screen_create_window_buffers(void *w, int count) {
-    assert(w && count == (direct || (local && opened <= 16) ? 1 : 2));
+    assert(w && (local ? (count == 1 || count == 2) : count == (direct ? 1 : 2)));
     Window *win = w;
     if (!win->buffer_w) {
         win->buffer_w = win->width;
@@ -101,7 +102,19 @@ int screen_post_window(void *w, void *b, int n, const int *rect, int flags) {
     uint8_t (*pixels)[1920*4+32] = win->buffers[win->index];
     assert(opened && win->shown && b == pixels && n == 1 && !rect[0] && !rect[1] && rect[2] == width &&
            rect[3] == height && !flags);
+    if (local && overlay_only && win->z == 20 && (opened == 1 || exact)) {
+        printf("LAYERS %d\n", opened-1);
+        fflush(stdout);
+        return 0;
+    }
     if (local && opened <= 16) {
+        if (overlay_only && width == 16) {
+            assert(height == 8 && win->x == 400 && win->y == 200 && win->z == 3 + opened);
+            for (int y = 0; y < 8; ++y) for (int x = 0; x < 16; ++x)
+                assert(!!pixels[y][4*x+3] == ((!x && !y) || (x == 15 && y == 7)));
+            exact = 1;
+            return 0;
+        }
         if (overlay_only) {
             assert(win->z == 3 + opened && win->transparency == 3 && width == 480 && height == 133);
             assert(pixels[70][145*4+3] && pixels[121][444*4+3]);

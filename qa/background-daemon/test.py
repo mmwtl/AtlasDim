@@ -134,7 +134,7 @@ def direct_masks(exe):
             assert server.stdout.readline().strip() == 'CLOSE'
         for mode in (0, 15):
             with connect() as s:
-                send(s, 0x44, bounds + struct.pack('<i', mode) + (bytes(32) if mode == 15 else b''), None)
+                send(s, 0x44, bounds + struct.pack('<i', mode) + (bytes(36) if mode == 15 else b''), None)
             assert server.stdout.readline().strip() == 'CLOSE'
         print('PASS direct masks, geometry, alpha modes, SOURCE, no frames, EOF, timeout, invalid mode', flush=True)
     finally:
@@ -150,14 +150,14 @@ with tempfile.TemporaryDirectory() as tmp:
                         'qa/background-daemon/screen_mock.c', '-lm', '-o', exe], check=True)
         if source.endswith('deposits.c'):
             subprocess.run([exe], check=True, env=dict(os.environ, UBSAN_OPTIONS='halt_on_error=1'))
-    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/15'
+    assert subprocess.check_output([exe, '--version']).strip() == b'atlasdim-background/16'
     direct_masks(exe)
     server = subprocess.Popen([exe, '2', '0', '127', '0', '0', '1'], stdout=subprocess.PIPE,
                               text=True, env=dict(os.environ, TEST_LOCAL='1', UBSAN_OPTIONS='halt_on_error=1'))
     try:
         for style in range(6):
             with connect() as s:
-                send(s, 0x44, bounds + struct.pack('<9i', 9+style, 676, 254, 100, 0, 676, 254, 100, 0), READY)
+                send(s, 0x44, bounds + struct.pack('<10i', 9+style, 676, 254, 100, 0, 676, 254, 100, 0, 16), READY)
                 send(s, BASE)
                 send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100))
                 assert server.stdout.readline().split()[1] == '0'
@@ -168,17 +168,17 @@ with tempfile.TemporaryDirectory() as tmp:
                     pass
             assert server.stdout.readline().strip() == 'CLOSE'
         with connect() as s:
-            send(s, 0x44, bounds + struct.pack('<9i', 9, 430, 200, 75, 0, 710, 266, 150, 0), READY)
+            send(s, 0x44, bounds + struct.pack('<10i', 9, 430, 200, 75, 0, 710, 266, 150, 0, 16), READY)
             send(s, 5, reply=None)
         assert server.stdout.readline().strip() == 'CLOSE'
         for style in range(6):
             with connect() as s:
-                send(s, 0x44, bounds + struct.pack('<9i', 9+style, 696, 382, 100, 1, 525, 45, 100, 3), READY)
+                send(s, 0x44, bounds + struct.pack('<10i', 9+style, 696, 382, 100, 1, 525, 45, 100, 3, 16), READY)
                 send(s, 5, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
             with connect() as s:
                 # RPM across the centre, speed to its left.
-                send(s, 0x44, bounds + struct.pack('<9i', 9+style, 1000, 120, 100, 1, 1400, 300, 100, 1), READY)
+                send(s, 0x44, bounds + struct.pack('<10i', 9+style, 1000, 120, 100, 1, 1400, 300, 100, 1, 16), READY)
                 send(s, 5, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
         print('PASS local gauge masks, all styles, clear centre, no opaque base', flush=True)
@@ -190,13 +190,27 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         for style in range(6):
             with connect() as s:
-                send(s, 0x44, bounds + struct.pack('<9i', 9+style, 606, 285, 100, 0, 153, 485, 100, 1), READY)
+                send(s, 0x44, bounds + struct.pack('<10i', 9+style, 606, 285, 100, 0, 153, 485, 100, 1, 16), READY)
                 send(s, BASE)
                 send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100, bottom=True))
                 assert server.stdout.readline().split()[1] == '0'
                 send(s, 3, reply=4)
                 send(s, 5, reply=None)
             assert server.stdout.readline().strip() == 'CLOSE'
+        bits = bytearray(1920*532//8)
+        for x, y in [(400, 200), (415, 207), (1820, 460)]:
+            bits[y*240+x//8] |= 1 << (x % 8)
+        for count, contour in [(0, b''), (4, bits), (16, bits)]:
+            with connect() as s:
+                send(s, 0x44, bounds + struct.pack('<10i', 9, 606, 285, 100, 0, 153, 485, 100, 1, count) + contour, READY)
+                send(s, BASE)
+                send(s, EFFECTS, effects(0, 100, 100, 0, 0, 0, 255, 0, 100, 100, 0, 100, bottom=True))
+                assert server.stdout.readline().strip() == 'LAYERS ' + str(count)
+                send(s, 5, reply=None)
+            assert server.stdout.readline().strip() == 'CLOSE'
+        with connect() as s:
+            send(s, 0x44, bounds + struct.pack('<10i', 9, 606, 285, 100, 0, 153, 485, 100, 1, 17), None)
+        assert server.stdout.readline().strip() == 'CLOSE'
         print('PASS Cityray DIRECT 9-14 masks, transparent effects and PRND cutout', flush=True)
     finally:
         server.terminate()

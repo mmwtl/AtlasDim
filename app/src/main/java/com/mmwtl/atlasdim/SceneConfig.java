@@ -45,7 +45,9 @@ final class SceneConfig {
             SIXTEEN = 8;
     // 9…14 — статические маски по форме ClusterGauge, без сплошной подложки.
     static final int LOCAL_GAUGES = 9;
-    private static final int GAUGE_MASKS = 16;
+    static final int GAUGE_MASKS = 16;
+    int maskCount = GAUGE_MASKS;
+    boolean preciseMask;
     int androidMask;
     boolean rpmGauge;
     boolean urbanScale;
@@ -415,6 +417,8 @@ final class SceneConfig {
         rpmLayout.copyFrom(other.rpmLayout);
         speedLayout.copyFrom(other.speedLayout);
         gaugeStyle = other.gaugeStyle;
+        maskCount = other.maskCount;
+        preciseMask = other.preciseMask;
         gaugeTheme = other.gaugeTheme;
         color = other.color;
         alpha = other.alpha;
@@ -641,6 +645,9 @@ final class SceneConfig {
                     || background.z != (single ? CLUSTER_Z + 1 : 0) || grid) {
                 throw new IllegalArgumentException("Для локальных масок нужны шкалы без обоев на штатной позиции dpy-2");
             }
+            if (maskCount < 0 || maskCount > GAUGE_MASKS) {
+                throw new IllegalArgumentException("Число масок должно быть от 0 до 16");
+            }
             topZ += GAUGE_MASKS;
         } else if (androidMask != 0) {
             if (androidMask < SINGLE || androidMask > SIXTEEN || single || !background.enabled
@@ -766,6 +773,7 @@ final class SceneConfig {
                     .put("speedHideMarks", speedLayout.hideMarks)
                     .put("speedHorizontal", speedLayout.horizontal).put("speedFlipped", speedLayout.flipped)
                     .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
+                    .put("maskCount", maskCount).put("preciseMask", preciseMask)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
                     .put("effectsOnly", effectsOnly)
                     .put("color", color).put("alpha", alpha).put("fill", fill)
@@ -835,6 +843,8 @@ final class SceneConfig {
         config.gaugeTrail = json.optBoolean("gaugeTrail", false);
         config.gaugeWelcome = json.optBoolean("gaugeWelcome", false);
         config.urbanScale = json.optBoolean("urbanScale", false);
+        config.maskCount = json.optInt("maskCount", GAUGE_MASKS);
+        config.preciseMask = json.optBoolean("preciseMask");
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // В прежних сценах без обоев шкалы могли передаваться по TCP.
         if (config.rpmGauge && config.effectsOnly && config.androidMask == 0) {

@@ -993,7 +993,7 @@ public final class SceneTestRunner extends Instrumentation {
         turned.effectsOnly = true;
         turned.androidMask = SceneConfig.LOCAL_GAUGES;
         byte[] bounds = Gcp.backgroundBounds(turned);
-        check(bounds.length == 52 && intAt(bounds, 32) == 1 && intAt(bounds, 48) == 3, "mask orientations");
+        check(bounds.length == 56 && intAt(bounds, 52) == 16 && intAt(bounds, 32) == 1 && intAt(bounds, 48) == 3, "mask orientations");
         for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
             turned.gaugeStyle = style;
             image.eraseColor(0);
@@ -1165,6 +1165,29 @@ public final class SceneTestRunner extends Instrumentation {
         c.validate();
         check(c.androidMask == SceneConfig.LOCAL_GAUGES && c.window(SceneConfig.Kind.INFORMATION).z == 21,
                 "upgrade Cityray saved scene once");
+        c.preciseMask = true;
+        c.maskCount = 0;
+        byte[] empty = Gcp.backgroundBounds(c);
+        check(empty.length == 56 && intAt(empty, 52) == 0, "zero masks skip contour");
+        c.maskCount = 4;
+        c.speedLayout.horizontal = true;
+        c.speedLayout.set(153, 485, 100);
+        c = SceneConfig.fromJson(c.toJson());
+        check(c.preciseMask && c.maskCount == 4, "mask controls restored");
+        for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
+            c.gaugeStyle = style;
+            c.prepareBackground();
+            byte[] bits = Gcp.backgroundBounds(c);
+            check(bits.length == 56 + 1920 * 532 / 8 && intAt(bits, 52) == 4, "contour packet");
+            int ink = 0;
+            for (int i = 56; i < bits.length; i++) ink += Integer.bitCount(bits[i] & 255);
+            check(ink > 500 && ink < 60000, "sparse contour " + style);
+            for (int y = 440; y < 532; y++) for (int x = 1815; x < 1890; x++) {
+                check((bits[56 + 240 * y + x / 8] & (1 << (x % 8))) == 0, "contour PRND");
+            }
+        }
+        c.gaugeStyle = ClusterGauge.ARC;
+        c.prepareBackground();
         c.clock.enabled = false;
         try (FakeDaemon bg = new FakeDaemon(50211, 0, false)) {
             SceneSession session = new SceneSession(getTargetContext(), c, s -> { });
@@ -1173,6 +1196,12 @@ public final class SceneTestRunner extends Instrumentation {
                 await(() -> bg.pings >= 1, 3000, "Cityray direct heartbeat");
                 check(bg.mask == SceneConfig.LOCAL_GAUGES && bg.frame.length == 0 && bg.effects == 1
                         && intAt(bg.params, 132) == 32, "Cityray transparent overlay with PRND protection");
+                SceneConfig changed = new SceneConfig(c);
+                changed.maskCount = 0;
+                check(!session.update(changed), "reopen masks on count change");
+                changed.maskCount = c.maskCount;
+                changed.preciseMask = false;
+                check(!session.update(changed), "reopen masks on contour change");
                 c.snow = 25;
                 check(session.update(c), "update Cityray snow");
                 await(() -> bg.effects == 2, 3000, "Cityray effects update");
@@ -1656,7 +1685,8 @@ public final class SceneTestRunner extends Instrumentation {
                         check(Gcp.crc(body, 0, body.length) == intAt(head, 16), "wire CRC");
                         int reply;
                         if (header.type == Gcp.T_DIRECT) {
-                            int length = intAt(body, 16) >= SceneConfig.LOCAL_GAUGES ? 52 : 20;
+                            int length = intAt(body, 16) >= SceneConfig.LOCAL_GAUGES ? 56 : 20;
+                            if (length == 56 && body.length > length) length += 1920 * 532 / 8;
                             check(body.length == length && intAt(body, 0) == 0 && intAt(body, 4) == 0
                                     && intAt(body, 8) == 1920 && intAt(body, 12) == 532, "mask bounds");
                             mask = intAt(body, 16);

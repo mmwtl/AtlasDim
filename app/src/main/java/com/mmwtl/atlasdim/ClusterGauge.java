@@ -1,5 +1,6 @@
 package com.mmwtl.atlasdim;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
@@ -10,6 +11,8 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.graphics.Typeface;
+
+import java.nio.ByteBuffer;
 
 /** Зеркальные шкалы между карточками и дорогой приборок Atlas и Cityray 1920×532. */
 final class ClusterGauge {
@@ -337,17 +340,48 @@ final class ClusterGauge {
         if (alpha < 255) canvas.restore();
     }
 
+    /** Один бит на пиксель при открытии DIRECT. Без маркера, теней и анимации. */
+    static void writeContour(SceneConfig config, ByteBuffer out) {
+        int w = SceneConfig.WIDTH, h = SceneConfig.HEIGHT;
+        Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        try {
+            Canvas canvas = new Canvas(image);
+            if (Vehicle.cityray(config.vehicle)) canvas.clipOutRect(1815, 440, 1890, 532);
+            for (int i = 0; i < 2; i++) {
+                ClusterGauge gauge = new ClusterGauge(i == 1);
+                gauge.contour = true;
+                gauge.draw(canvas, -1, config);
+            }
+            int[] row = new int[w];
+            for (int y = 0; y < h; y++) {
+                image.getPixels(row, 0, w, 0, y, w, 1);
+                for (int x = 0; x < w; x += 8) {
+                    int bits = 0;
+                    for (int bit = 0; bit < 8; bit++) {
+                        if ((row[x + bit] >>> 24) >= 12) bits |= 1 << bit;
+                    }
+                    out.put((byte) bits);
+                }
+            }
+        } finally {
+            image.recycle();
+        }
+    }
+
+    private boolean contour;
+
     void draw(Canvas canvas, float value, SceneConfig config, float sweep) {
         canvas.save();
         GaugeLayout layout = speed ? config.speedLayout : config.rpmLayout;
         layout.transform(canvas, speed);
         draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle),
-                config.urbanScale, config.gaugeTrail, sweep, layout);
+                config.urbanScale, config.gaugeTrail, sweep, layout,
+                config.preciseMask && config.maskCount > 0 && config.androidMask >= SceneConfig.LOCAL_GAUGES);
         canvas.restore();
     }
 
     void draw(Canvas canvas, float value, int style, int theme) {
-        draw(canvas, value, style, theme, false, false, false, -1, null);
+        draw(canvas, value, style, theme, false, false, false, -1, null, false);
     }
 
     // Одинаковое преобразование для показания, удержанного пика и всех рисок.
@@ -363,7 +397,7 @@ final class ClusterGauge {
     }
 
     private void draw(Canvas canvas, float value, int style, int theme, boolean city, boolean urban,
-            boolean showTrail, float sweep, GaugeLayout layout) {
+            boolean showTrail, float sweep, GaugeLayout layout, boolean fixedDigits) {
         boolean horizontal = layout != null && layout.horizontal;
         boolean flipped = layout != null && layout.flipped;
         Palette pal = palettes[theme >= 0 && theme < palettes.length ? theme : THEME_BLUE];
@@ -472,7 +506,7 @@ final class ClusterGauge {
                 paint.setColor(0xddffffff);
                 canvas.drawLine(tickStart, 0, tickEnd, 0, paint);
             } else {
-                paint.setShadowLayer(4, 0, 1, 0xd0000916);
+                if (!contour) paint.setShadowLayer(4, 0, 1, 0xd0000916);
             }
             paint.setStrokeWidth(width);
             int tickColor;
@@ -494,7 +528,7 @@ final class ClusterGauge {
                     canvas.scale(1, (flipped ? -1 : 1) * GaugeLayout.HORIZONTAL_X / GaugeLayout.HORIZONTAL_Y);
                 } else if (speed != flipped) canvas.scale(-1, 1);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setTextSize(horizontal ? (speed ? 15f : 18f) : (speed ? 20f : 24f) + proximity * 2.5f);
+                paint.setTextSize(horizontal ? (speed ? 15f : 18f) : (speed ? 20f : 24f) + (fixedDigits ? 0 : proximity * 2.5f));
                 if (day) {
                     paint.setColor(red ? 0xffa50020 : proximity > 0.2f ? pal.accent
                             : passed ? pal.digitPassed : pal.digitIdle);
@@ -502,7 +536,7 @@ final class ClusterGauge {
                     paint.setShadowLayer(8 * proximity + 2, 0, 0, red ? 0xffff384c : pal.digitGlow);
                     paint.setColor(red ? 0xffff7a84 : 0xffffffff);
                 } else {
-                    paint.setShadowLayer(4, 0, 1, 0xd0000916);
+                    if (!contour) paint.setShadowLayer(4, 0, 1, 0xd0000916);
                     if (red) paint.setColor(passed ? 0xffff6874 : 0xb8ff5463);
                     else paint.setColor(passed ? pal.digitPassed : pal.digitIdle);
                 }
@@ -517,7 +551,7 @@ final class ClusterGauge {
             // 4. Компактная подпись единиц аккуратно под нулём.
             paint.setTypeface(fallbackTypeface);
             paint.setStyle(Paint.Style.FILL);
-            if (!day) paint.setShadowLayer(3, 0, 1, 0xd0000916);
+            if (!day && !contour) paint.setShadowLayer(3, 0, 1, 0xd0000916);
             paint.setTextSize(13f);
             paint.setColor(pal.unit);
             paint.setLetterSpacing(0.08f);

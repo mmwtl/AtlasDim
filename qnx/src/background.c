@@ -769,16 +769,25 @@ static void session(int fd) {
             h.header_crc != crc(&h, 20) || h.flags) return;
         unsigned reply = ACK;
         if (!opened) {
-            struct { Bounds bounds; int32_t mode; GaugePlacement places[2]; } request = {0};
+            static struct {
+                Bounds bounds;
+                int32_t mode;
+                GaugePlacement places[2];
+                uint32_t count;
+                uint8_t bits[MAX_W * MAX_H / 8];
+            } request;
+            unsigned local_size = sizeof request - sizeof request.bits;
             direct = h.type == DIRECT;
-            if ((!direct && h.type != OPEN) || (h.length != (direct ? 20 : sizeof box) && !(direct && h.length == sizeof request)) ||
+            if ((!direct && h.type != OPEN) || (h.length != (direct ? 20 : sizeof box) &&
+                    !(direct && (h.length == local_size || h.length == sizeof request))) ||
                     !receive(fd, &request, h.length, deadline) || h.crc != crc(&request, h.length)) return;
             box = request.bounds;
             if (box.w < 1 || box.w > MAX_W || box.h < 1 || box.h > MAX_H ||
                     box.x < 0 || box.x > MAX_W-box.w || box.y < 0 || box.y > MAX_H-box.h) return;
             local = direct && request.mode >= LOCAL_FIRST;
-            if (direct && h.length != (local ? sizeof request : 20)) return;
-            if (!select_display() || (direct && !open_masks(request.mode, request.places)) ||
+            if (direct && (local ? h.length < local_size : h.length != 20)) return;
+            const uint8_t *bits = h.length == sizeof request ? request.bits : NULL;
+            if (!select_display() || (direct && !open_masks(request.mode, request.places, request.count, bits)) ||
                     ((!direct || local) && !create_plane(&overlay, box, local ? z+MASK_PLANES : z+1, 3, -1, 0))) {
                 log_status("Screen: window setup failed\n");
                 return;
@@ -850,7 +859,7 @@ static int number(const char *s) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strlen(argv[1]) == 9 && !memcmp(argv[1], "--version", 9)) {
-        const char version[] = "atlasdim-background/15\n";
+        const char version[] = "atlasdim-background/16\n";
         write(1, version, sizeof version - 1);
         return 0;
     }

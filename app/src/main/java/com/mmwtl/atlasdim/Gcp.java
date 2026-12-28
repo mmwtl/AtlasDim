@@ -53,7 +53,7 @@ final class Gcp {
         b.putInt(crc(b.array(), 0, 20));
     }
 
-    // Расширение atlasdim-background/15, см. qnx/src/background.c.
+    // Расширение atlasdim-background/16, см. qnx/src/background.c.
     static final int T_OPEN = 0x40;
     static final int T_BASE = 0x41;
     static final int T_EFFECTS = 0x42;
@@ -64,8 +64,13 @@ final class Gcp {
         byte[] rect = bounds(config.background, config.androidMask);
         if (config.androidMask < SceneConfig.LOCAL_GAUGES) return rect;
         GaugeLayout rpm = config.rpmLayout, speed = config.speedLayout;
-        return le(52).put(rect).putInt(rpm.x).putInt(rpm.y).putInt(rpm.percent).putInt(orientation(rpm))
-                .putInt(speed.x).putInt(speed.y).putInt(speed.percent).putInt(orientation(speed)).array();
+        boolean contour = config.preciseMask && config.maskCount > 0;
+        ByteBuffer packet = le(56 + (contour ? SceneConfig.WIDTH * SceneConfig.HEIGHT / 8 : 0));
+        packet.put(rect).putInt(rpm.x).putInt(rpm.y).putInt(rpm.percent).putInt(orientation(rpm))
+                .putInt(speed.x).putInt(speed.y).putInt(speed.percent).putInt(orientation(speed))
+                .putInt(config.maskCount);
+        if (contour) ClusterGauge.writeContour(config, packet);
+        return packet.array();
     }
 
     private static int orientation(GaugeLayout layout) {

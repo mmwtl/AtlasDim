@@ -119,7 +119,8 @@ public final class MainActivity extends ScaledActivity {
     private Switch grid;
     private int androidMask;
     private Button backgroundOutput;
-    private Switch rpmGauge;
+    private Switch rpmGauge, preciseMask;
+    private SeekBar maskCount;
     private Switch urbanScale, gaugeTrail, gaugeWelcome;
     private GaugeEditor gaugeEditor;
     private int gaugeStyle;
@@ -599,6 +600,10 @@ public final class MainActivity extends ScaledActivity {
             refreshPreview();
             if (checked) preview.playSweep();
         });
+        maskCount = backgroundSlider(choices, R.string.gauge_mask_count, 0, SceneConfig.GAUGE_MASKS,
+                prefs.getInt("maskCount", SceneConfig.GAUGE_MASKS));
+        preciseMask = toggle(choices, R.string.gauge_mask_precise, prefs.getBoolean("preciseMask", false));
+        choices.addView(hint(R.string.gauge_mask_hint));
         gaugeEditor = new GaugeEditor(choices, prefs);
         choices.addView(label(R.string.gauge_style));
         TextView[] forms = new TextView[styles.length];
@@ -970,7 +975,7 @@ public final class MainActivity extends ScaledActivity {
 
     private static String backgroundValue(SeekBar bar, int title) {
         int value = bar.getProgress();
-        if (title == R.string.firefly_count) return String.valueOf(value);
+        if (title == R.string.firefly_count || title == R.string.gauge_mask_count) return String.valueOf(value);
         return (bar.getMax() == 255 ? Math.round(value * 100f / 255) : value) + "%";
     }
 
@@ -1499,6 +1504,8 @@ public final class MainActivity extends ScaledActivity {
         config.rpmLayout.copyFrom(gaugeEditor.rpm);
         config.speedLayout.copyFrom(gaugeEditor.speed);
         config.gaugeStyle = gaugeStyle;
+        config.maskCount = maskCount.getProgress();
+        config.preciseMask = preciseMask.isChecked();
         config.gaugeTheme = gaugeTheme;
         if (config.background.enabled) {
             config.androidMask = config.rpmGauge ? SceneConfig.SIXTEEN : androidMask;
@@ -1706,6 +1713,7 @@ public final class MainActivity extends ScaledActivity {
                 .putBoolean("rpmGauge", rpmGauge.isChecked())
                 .putBoolean("urbanScale", urbanScale.isChecked())
                 .putBoolean("gaugeTrail", gaugeTrail.isChecked()).putBoolean("gaugeWelcome", gaugeWelcome.isChecked())
+                .putInt("maskCount", maskCount.getProgress()).putBoolean("preciseMask", preciseMask.isChecked())
                 .putInt("gaugeStyle", gaugeStyle)
                 .putInt("gaugeTheme", gaugeTheme)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())

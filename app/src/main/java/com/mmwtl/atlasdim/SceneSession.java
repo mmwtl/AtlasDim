@@ -300,7 +300,9 @@ final class SceneSession {
 
     private static boolean sameMasks(SceneConfig a, SceneConfig b) {
         return a.androidMask == b.androidMask && (a.androidMask < SceneConfig.LOCAL_GAUGES
-                || (a.rpmLayout.same(b.rpmLayout) && a.speedLayout.same(b.speedLayout)));
+                || (a.maskCount == b.maskCount && a.preciseMask == b.preciseMask
+                && (!a.preciseMask || a.urbanScale == b.urbanScale && a.gaugeTheme == b.gaugeTheme)
+                && a.rpmLayout.same(b.rpmLayout) && a.speedLayout.same(b.speedLayout)));
     }
 
     /** Поток сессии: telnet только ради новых окон, неизменные окна не закрываются. */

@@ -89,6 +89,31 @@ enum { LOCAL_FIRST = 9, LOCAL_LAST = 14, SCALE = 4 };
 typedef struct { int32_t x, y, percent, orientation; } GaugePlacement;
 static GaugePlacement placements[2];
 static Bounds gauge_area;
+static const uint8_t *contour;
+
+static int contour_pixel(int x, int y) {
+    if (z == 3 && x >= CITYRAY_PRND_X && x < CITYRAY_PRND_X + CITYRAY_PRND_W && y >= CITYRAY_PRND_Y) return 0;
+    int index = y * MAX_W + x;
+    return (contour[index / 8] >> (index % 8)) & 1;
+}
+
+// Only allocate full-resolution buffers over the occupied rectangle.
+static int contour_bounds(void) {
+    int left = MAX_W, right = -1, top = MAX_H, bottom = -1;
+    for (int y = 0; y < MAX_H; ++y) {
+        for (int x = 0; x < MAX_W; ++x) {
+            if (!contour_pixel(x, y)) continue;
+            if (x < left) left = x;
+            if (x > right) right = x;
+            if (y < top) top = y;
+            bottom = y;
+        }
+    }
+    if (right < left) return 0;
+    gauge_area = (Bounds){left, top, right-left+1, bottom-top+1};
+    return 1;
+}
+
 static float smaller(float a, float b) { return a < b ? a : b; }
 static int gauge_coverage(int style, float x, float y, int alpha, int speed) {
     GaugePlacement p = placements[speed];
@@ -128,6 +153,7 @@ static int gauge_coverage(int style, float x, float y, int alpha, int speed) {
 }
 
 static int gauge_alpha(int style, float x, float y, int alpha) {
+    if (contour) return contour_pixel(gauge_area.x + (int)x, gauge_area.y + (int)y) ? alpha : 0;
     x = gauge_area.x + SCALE*x + SCALE/2;
     y = gauge_area.y + SCALE*y + SCALE/2;
     // Include a texel of padding for bilinear filtering on the PRND boundary.
@@ -168,11 +194,13 @@ static int post_frame(Plane *plane, double seconds) {
 
 /* Wire IDs match SceneConfig. No OVERLAY usage or explicit hardware pipeline.
  * SOURCE is confined to the middle half, with the control visible around it. */
-static int open_masks(int mode, const GaugePlacement *places) {
+static int open_masks(int mode, const GaugePlacement *places, unsigned layers, const uint8_t *bits) {
     enum { SINGLE = 1, FOUR, TUNED, STRAIGHT, PREMULTIPLIED, SOURCE_CENTER, EIGHT, SIXTEEN };
     static const int tuned[] = {255, 120, 96, 78, 66, 57, 51, 46, 42, 38, 35, 32, 30, 28, 27, 25, 24};
     if (mode >= LOCAL_FIRST && mode <= LOCAL_LAST) {
         if (display != 2 || (z != 0 && z != 3) || box.w != MAX_W || box.h != MAX_H) return 0;
+        if (layers >= MASK_PLANES || (!layers && bits)) return 0;
+        contour = bits;
         gauge_area = z == 3 ? box : (Bounds){548, 48, 824, 400};
         for (int i = 0; i < 2; ++i) {
             GaugePlacement p = places[i];
@@ -182,9 +210,11 @@ static int open_masks(int mode, const GaugePlacement *places) {
             if (p.x != 676 || p.y != 254 || p.percent != 100 || p.orientation) gauge_area = box;
         }
         // No opaque backing. The stock wallpaper remains outside the two gauge contours.
-        Bounds buffer = {0, 0, gauge_area.w/SCALE, gauge_area.h/SCALE};
-        for (int i = 1; i < MASK_PLANES; ++i) {
-            if (!create_plane(&masks[i], gauge_area, z+i, 3, -1, SCALE) ||
+        if (contour && !contour_bounds()) return 1;
+        int divisor = contour ? 1 : SCALE;
+        Bounds buffer = {0, 0, gauge_area.w/divisor, gauge_area.h/divisor};
+        for (unsigned i = 1; i <= layers; ++i) {
+            if (!create_plane(&masks[i], gauge_area, z+i, 3, -1, contour ? 0 : SCALE) ||
                     !post_plane(&masks[i], buffer, tuned[i], mode-LOCAL_FIRST, 0)) return 0;
         }
         return 1;
