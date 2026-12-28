@@ -76,6 +76,11 @@ public final class SceneService extends Service {
         return instance != null;
     }
 
+    static float sweep(long now, float kmh) {
+        SceneSession current = instance == null ? null : instance.session;
+        return current == null ? -1 : current.sweep(now, kmh);
+    }
+
     static QnxTelemetry.Sample telemetry(String host) {
         SceneSession current = instance == null ? null : instance.session;
         return current == null ? QnxTelemetry.Sample.EMPTY : current.telemetry(host);

@@ -24,15 +24,18 @@ final class GaugeFrame {
     private final ByteBuffer packet = ByteBuffer.allocate(Gcp.HEADER_SIZE + 32 + (WIDTH + 1) * HEIGHT * 8)
             .order(ByteOrder.LITTLE_ENDIAN);
     private final IntBuffer rows = packet.asIntBuffer();
-    private float lastRpm = -1, lastSpeed = -1;
+    private float lastRpm = -1, lastSpeed = -1, lastSweep = -1;
 
     /** Полный кадр при открытии и смене настроек, затем разницы в порядке TCP. */
-    int render(SceneConfig config, float value, float kmh, long now, boolean changed, int sequence) {
-        boolean movingPeak = rpm.animating();
+    int render(SceneConfig config, float value, float kmh, long now, boolean changed, int sequence, float sweep) {
+        boolean both = changed || sweep != lastSweep;
+        lastSweep = sweep;
+        boolean left = both || rpm.animating() || (config.gaugeTrail && rpm.trailing());
+        boolean right = both || (config.gaugeTrail && speed.trailing());
         float r = rpm.advance(value, now);
         float s = speed.advance(kmh, now);
-        boolean left = changed || r != lastRpm || movingPeak;
-        boolean right = changed || s != lastSpeed;
+        left |= r != lastRpm;
+        right |= s != lastSpeed;
         if (!left && !right && !config.animatedBackground()) return 0;
         lastRpm = r;
         lastSpeed = s;
@@ -72,7 +75,7 @@ final class GaugeFrame {
         image.eraseColor(Color.TRANSPARENT);
         canvas.save();
         canvas.translate(-rect.left, -rect.top);
-        gauge.draw(canvas, value, config);
+        gauge.draw(canvas, value, config, lastSweep);
         canvas.restore();
         image.getPixels(pixels, 0, width, 0, 0, width, height);
         for (int start = 0; start < width * height; start += width) {

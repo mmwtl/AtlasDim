@@ -814,6 +814,8 @@ public final class SceneTestRunner extends Instrumentation {
         check(!c.rpmGauge && !SceneConfig.fromJson("{}").rpmGauge, "gauge opt-in");
         c.background.enabled = true;
         c.rpmGauge = true;
+        check(!c.gaugeTrail && !c.gaugeWelcome, "existing profiles keep animations off");
+        c.gaugeTrail = c.gaugeWelcome = true;
         c.urbanScale = true;
         c.gaugeStyle = ClusterGauge.VERTICAL;
         c.gaugeTheme = ClusterGauge.THEME_SPORT;
@@ -821,7 +823,8 @@ public final class SceneTestRunner extends Instrumentation {
         c.androidMask = SceneConfig.SIXTEEN;
         SceneConfig copy = SceneConfig.fromJson(new SceneConfig(c).toJson());
         copy.validate();
-        check(copy.rpmGauge && copy.urbanScale && !SceneConfig.fromJson("{}").urbanScale
+        check(copy.rpmGauge && copy.gaugeTrail && copy.gaugeWelcome && copy.urbanScale
+                && !SceneConfig.fromJson("{}").urbanScale
                 && copy.gaugeStyle == ClusterGauge.VERTICAL
                 && copy.gaugeTheme == ClusterGauge.THEME_SPORT, "gauges saved");
         c.background.w--;
@@ -952,6 +955,46 @@ public final class SceneTestRunner extends Instrumentation {
             }
         }
         // Peak-hold держит пик оборотов и плавно гаснет после паузы.
+        GaugeSweep welcome = new GaugeSweep();
+        check(welcome.frame(-1, 0, 0) < 0 && welcome.frame(0, 200, -1) < 0, "wait for speed");
+        check(welcome.frame(0, 500, 0) == 0 && welcome.frame(0, 1250, 0) == 1
+                && welcome.frame(0, 2000, 0) < 0 && welcome.frame(0, 2100, 0) < 0, "single sweep");
+        for (float value : new float[] {1, -1}) {
+            welcome = new GaugeSweep();
+            check(welcome.frame(0, 0, 0) == 0 && welcome.frame(0, 200, value) < 0
+                    && welcome.frame(0, 300, 0) < 0, "cancel on movement or signal loss");
+        }
+        welcome = new GaugeSweep();
+        check(welcome.frame(0, 0, 10) < 0 && welcome.frame(0, 100, 0) < 0, "moving at launch");
+        check(new GaugeSweep().frame(0, 3000, 0) < 0, "no delayed welcome");
+
+        ClusterGauge falling = new ClusterGauge(true);
+        falling.advance(160, 0);
+        float reading = falling.advance(30, 75);
+        check(falling.trailing(), "falling speed leaves trail");
+        Bitmap plain = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
+        Canvas reference = new Canvas(plain);
+        for (int style = ClusterGauge.ARC; style <= ClusterGauge.MATRIX; style++) {
+            copy.gaugeStyle = style;
+            plain.eraseColor(0);
+            image.eraseColor(0);
+            copy.gaugeTrail = false;
+            falling.draw(reference, reading, copy);
+            copy.gaugeTrail = true;
+            falling.draw(canvas, reading, copy);
+            check(!image.sameAs(plain), "trail " + style);
+            image.eraseColor(0);
+            copy.gaugeTrail = false;
+            falling.draw(canvas, reading, copy, .75f);
+            check(!image.sameAs(plain) && canvas.getSaveCount() == 1, "welcome " + style);
+        }
+        for (long t = 100; t <= 2000; t += 50) falling.advance(30, t);
+        check(!falling.trailing(), "trail settles");
+        falling.advance(110, 2050);
+        check(!falling.trailing(), "rising speed has no trail");
+        falling.advance(10, 2100);
+        falling.advance(-1, 2150);
+        check(!falling.trailing(), "missing sample clears trail");
         ClusterGauge peakTest = new ClusterGauge(false);
         peakTest.advance(6000, 0);
         peakTest.advance(3000, 100);
@@ -986,15 +1029,18 @@ public final class SceneTestRunner extends Instrumentation {
         c.rpmGauge = true;
         c.prepareBackground();
         GaugeFrame packet = new GaugeFrame();
-        int full = packet.render(c, 2000, 60, 0, true, 1);
+        int full = packet.render(c, 2000, 60, 0, true, 1, -1);
         check(full > Gcp.HEADER_SIZE && new Gcp.Header(packet.data()).type == Gcp.T_GAUGES, "baseline");
-        check(packet.render(c, 2000, 60, 16, false, 2) == 0, "idle gauges");
-        int delta = packet.render(c, 2100, 60, 33, false, 2);
+        check(packet.render(c, 2000, 60, 16, false, 2, -1) == 0, "idle gauges");
+        check(packet.render(c, 2000, 60, 20, false, 2, .5f) > 0
+                && packet.render(c, 2000, 60, 25, false, 3, -1) > 0
+                && packet.render(c, 2000, 60, 30, false, 4, -1) == 0, "sweep redraw and clean up");
+        int delta = packet.render(c, 2100, 60, 33, false, 2, -1);
         check(delta > Gcp.HEADER_SIZE && delta < full && new Gcp.Header(packet.data()).type == Gcp.T_GAUGE_DELTA,
                 "changed pixels only");
         c.rpmLayout.set(420, 200, 75);
         c.speedLayout.set(740, 266, 150);
-        packet.render(c, 2100, 60, 50, true, 3);
+        packet.render(c, 2100, 60, 50, true, 3, -1);
         int start = Gcp.HEADER_SIZE;
         check(intAt(packet.data(), start) == 308 && intAt(packet.data(), start + 4) == 56
                 && intAt(packet.data(), start + 8) == 224 && intAt(packet.data(), start + 12) == 288

@@ -38,6 +38,7 @@ final class ScenePreview extends View {
     private EditListener listener;
     private SceneConfig.Kind selected = SceneConfig.Kind.CLOCK;
     private SceneConfig.Layer dragging;
+    private long sweepStart = -GaugeSweep.DURATION;
     private boolean resizing;
     private boolean editingGauges, draggingGauge, linkedGauges, speedSelected;
     private final RectF gaugeRect = new RectF();
@@ -221,13 +222,15 @@ final class ScenePreview extends View {
         if (layer.background) deposits.draw(canvas, layer, SystemClock.uptimeMillis());
         if (layer.background && config.rpmGauge) {
             long now = getDrawingTime();
-            double phase = now % 6000 * Math.PI / 3000;
+            long demoTime = Math.max(0, now - sweepStart - GaugeSweep.DURATION);
+            double phase = demoTime % 6000 * Math.PI / 3000;
             float demoRpm = tachometer.advance((float) (3700 - 2900 * Math.cos(phase)), now);
             float demoSpeed = speedometer.advance((float) (90 - 90 * Math.cos(phase)), now);
             canvas.save();
             if (Vehicle.cityray(config.vehicle)) canvas.clipOutRect(1815, 440, 1890, 532);
-            tachometer.draw(canvas, demoRpm, config);
-            speedometer.draw(canvas, demoSpeed, config);
+            float sweep = GaugeSweep.position(now - sweepStart);
+            tachometer.draw(canvas, demoRpm, config, sweep);
+            speedometer.draw(canvas, demoSpeed, config, sweep);
             canvas.restore();
         }
     }
@@ -268,6 +271,14 @@ final class ScenePreview extends View {
         canvas.drawRoundRect(new RectF(tx, ty, tx + tw, ty + th), 4 * px, 4 * px, paint);
         paint.setColor(Ui.BACKGROUND);
         canvas.drawText(text, tx + 6 * px, ty + 14.5f * px, paint);
+    }
+
+    void playSweep() {
+        sweepStart = SystemClock.uptimeMillis();
+        // Запуск на холостом ходу без следа от предыдущего цикла демонстрации.
+        tachometer.advance(-1, sweepStart);
+        speedometer.advance(-1, sweepStart);
+        invalidate();
     }
 
     void editGauges(boolean enabled) {

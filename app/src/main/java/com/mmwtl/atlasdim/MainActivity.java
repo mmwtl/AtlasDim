@@ -118,7 +118,7 @@ public final class MainActivity extends ScaledActivity {
     private int androidMask;
     private Button backgroundOutput;
     private Switch rpmGauge;
-    private Switch urbanScale;
+    private Switch urbanScale, gaugeTrail, gaugeWelcome;
     private GaugeEditor gaugeEditor;
     private int gaugeStyle;
     private int gaugeTheme;
@@ -580,6 +580,19 @@ public final class MainActivity extends ScaledActivity {
         if (gaugeTheme < 0 || gaugeTheme >= themes.length) gaugeTheme = ClusterGauge.THEME_BLUE;
         urbanScale = toggle(choices, R.string.urban_scale, prefs.getBoolean("urbanScale", false));
         choices.addView(hint(R.string.urban_scale_hint));
+        gaugeTrail = toggle(choices, R.string.gauge_trail, prefs.getBoolean("gaugeTrail", false));
+        LinearLayout welcome = new LinearLayout(this);
+        welcome.setGravity(Gravity.CENTER_VERTICAL);
+        choices.addView(welcome, margin(6));
+        gaugeWelcome = toggle(welcome, R.string.gauge_welcome, prefs.getBoolean("gaugeWelcome", false));
+        Button replay = Ui.button(this, R.string.gauge_replay);
+        replay.setOnClickListener(v -> preview.playSweep());
+        welcome.addView(replay);
+        choices.addView(hint(R.string.gauge_welcome_hint));
+        gaugeWelcome.setOnCheckedChangeListener((v, checked) -> {
+            refreshPreview();
+            if (checked) preview.playSweep();
+        });
         gaugeEditor = new GaugeEditor(choices, prefs);
         choices.addView(label(R.string.gauge_style));
         TextView[] forms = new TextView[styles.length];
@@ -1432,6 +1445,8 @@ public final class MainActivity extends ScaledActivity {
         config.grid = grid.isChecked();
         config.rpmGauge = rpmGauge.isChecked();
         config.urbanScale = urbanScale.isChecked();
+        config.gaugeTrail = gaugeTrail.isChecked();
+        config.gaugeWelcome = gaugeWelcome.isChecked();
         config.rpmLayout.copyFrom(gaugeEditor.rpm);
         config.speedLayout.copyFrom(gaugeEditor.speed);
         config.gaugeStyle = gaugeStyle;
@@ -1637,6 +1652,7 @@ public final class MainActivity extends ScaledActivity {
                 .putBoolean("grid", grid.isChecked()).putInt("androidMask", androidMask)
                 .putBoolean("rpmGauge", rpmGauge.isChecked())
                 .putBoolean("urbanScale", urbanScale.isChecked())
+                .putBoolean("gaugeTrail", gaugeTrail.isChecked()).putBoolean("gaugeWelcome", gaugeWelcome.isChecked())
                 .putInt("gaugeStyle", gaugeStyle)
                 .putInt("gaugeTheme", gaugeTheme)
                 .putBoolean("shadeEnabled", shadeEnabled.isChecked())

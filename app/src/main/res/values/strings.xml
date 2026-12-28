@@ -196,6 +196,10 @@
     <string name="background_grid">Тестовая сетка 100 px</string>
     <string name="effects_cityray">Эффекты выводятся поверх штатной приборки без обоев на дисплее 2, z=4. Для информации выберите z от 5.</string>
     <string name="tab_gauges">Шкалы</string>
+    <string name="gauge_trail">Световой след при снижении показаний</string>
+    <string name="gauge_welcome">Приветствие при запуске</string>
+    <string name="gauge_replay">Посмотреть</string>
+    <string name="gauge_welcome_hint">На стоянке свет пройдёт по обеим шкалам и вернётся. Маркеры продолжат показывать обороты и скорость.</string>
     <string name="gauge_position">Положение и размер</string>
     <string name="gauge_link">Связать шкалы</string>
     <string name="gauge_drag">Перетащите шкалу в предпросмотре. Для изменения размера потяните за круг в углу рамки.</string>

@@ -32,6 +32,8 @@ final class SceneSession {
     private volatile boolean running;
     /** Все окна открыты, композиция работает. */
     private volatile boolean live;
+    private final GaugeSweep welcome = new GaugeSweep();
+    private volatile long connectedAt = -1;
     private volatile String lostReason;
     private volatile QnxShell shell;
     private volatile QnxTelemetry telemetry;
@@ -120,6 +122,10 @@ final class SceneSession {
         SceneConfig current = config;
         return !next.password.isEmpty() && next.host.equals(current.host)
                 && next.password.equals(current.password);
+    }
+
+    float sweep(long now, float kmh) {
+        return config.gaugeWelcome ? welcome.frame(connectedAt, now, kmh) : -1;
     }
 
     QnxTelemetry.Sample telemetry(String host) {
@@ -217,6 +223,7 @@ final class SceneSession {
                 }
                 openLinks(false);
             }
+            connectedAt = android.os.SystemClock.elapsedRealtime();
             live = true;
             while (running) {
                 SceneConfig next = pending;
@@ -527,8 +534,9 @@ final class SceneSession {
         private void updateGauges(SceneConfig current, boolean changed) throws IOException {
             if (gauges == null) gauges = new GaugeFrame();
             long now = android.os.SystemClock.elapsedRealtime();
-            int length = gauges.render(current, telemetry(current.host).rpm(now), CarSensors.speedKmh(now),
-                    now, changed, sequence + 1);
+            float kmh = CarSensors.speedKmh(now);
+            int length = gauges.render(current, telemetry(current.host).rpm(now), kmh,
+                    now, changed, sequence + 1, sweep(now, kmh));
             if (length > 0) {
                 out.write(gauges.data(), 0, length);
                 out.flush();

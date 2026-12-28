@@ -2,6 +2,7 @@ package com.mmwtl.atlasdim;
 
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -33,6 +34,7 @@ final class ClusterGauge {
         private boolean urban;
         SweepGradient arcBand;
         LinearGradient verticalBand;
+        final LinearGradient trail, welcome;
         final RadialGradient glow;
         final RadialGradient ambient;
         final int trackGlass;
@@ -54,6 +56,11 @@ final class ClusterGauge {
             this.colors = colors;
             this.speed = speed;
             setScale(false);
+            int clear = accent & 0xffffff;
+            trail = new LinearGradient(0, 0, 0, -1, 0xba000000 | clear, clear, Shader.TileMode.CLAMP);
+            welcome = new LinearGradient(0, 0, 0, -1,
+                    new int[] {clear, accent, 0xfff0ffff, accent, clear},
+                    new float[] {0, .38f, .5f, .62f, 1}, Shader.TileMode.CLAMP);
             this.glow = new RadialGradient(0, 0, 34, glowCenter, 0x00000000, Shader.TileMode.CLAMP);
             this.ambient = new RadialGradient(0, 0, 54, ambientCenter, 0x00000000, Shader.TileMode.CLAMP);
             this.trackGlass = trackGlass;
@@ -110,6 +117,8 @@ final class ClusterGauge {
     private final Path taperedRail = new Path();
     private final RectF arcBounds = new RectF();
     private float redStart;
+    private final Matrix bandMatrix = new Matrix();
+    private float trail = -1;
     private float shown = -1;
     private float peak = -1;
     private long peakHoldUntil;
@@ -269,11 +278,12 @@ final class ClusterGauge {
         long dt = now - lastFrame;
         lastFrame = now;
         if (value < 0 || shown < 0 || dt > 350) {
-            shown = value;
-            peak = value;
+            shown = trail = peak = value;
         } else {
             shown += (value - shown) * (float) -Math.expm1(-dt / 52.0);
             if (Math.abs(shown - value) < (speed ? 0.02f : 1)) shown = value;
+            trail = shown + Math.max(0, trail - shown) * (float) Math.exp(-dt / 260.0);
+            if (!trailing()) trail = shown;
             if (!speed) {
                 if (shown >= peak) {
                     peak = shown;
@@ -286,6 +296,10 @@ final class ClusterGauge {
         return shown;
     }
 
+    boolean trailing() {
+        return shown >= 0 && trail - shown > (speed ? .4f : 12f);
+    }
+
     boolean animating() {
         return !speed && peak > shown + 1;
     }
@@ -295,14 +309,19 @@ final class ClusterGauge {
     }
 
     void draw(Canvas canvas, float value, SceneConfig config) {
+        draw(canvas, value, config, -1);
+    }
+
+    void draw(Canvas canvas, float value, SceneConfig config, float sweep) {
         canvas.save();
         (speed ? config.speedLayout : config.rpmLayout).transform(canvas, speed);
-        draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle), config.urbanScale);
+        draw(canvas, value, config.gaugeStyle, config.gaugeTheme, Vehicle.cityray(config.vehicle),
+                config.urbanScale, config.gaugeTrail, sweep);
         canvas.restore();
     }
 
     void draw(Canvas canvas, float value, int style, int theme) {
-        draw(canvas, value, style, theme, false, false);
+        draw(canvas, value, style, theme, false, false, false, -1);
     }
 
     // Одинаковое преобразование для показания, удержанного пика и всех рисок.
@@ -317,7 +336,8 @@ final class ClusterGauge {
                 : lower + (1 - lower) * (value - split) / (max - split);
     }
 
-    private void draw(Canvas canvas, float value, int style, int theme, boolean city, boolean urban) {
+    private void draw(Canvas canvas, float value, int style, int theme, boolean city, boolean urban,
+            boolean showTrail, float sweep) {
         Palette pal = palettes[theme >= 0 && theme < palettes.length ? theme : THEME_BLUE];
         boolean day = theme == THEME_COBALT || theme == THEME_CARMINE;
         boolean chrono = style == CHRONO;
@@ -370,6 +390,15 @@ final class ClusterGauge {
             drawVerticalTrack(canvas, pal, level, peakLevel);
         } else {
             drawArcTrack(canvas, pal, tapered, level, peakLevel);
+        }
+
+        if (showTrail && level >= 0 && trailing()) {
+            float end = position(trail, urban);
+            if (end > level) drawBand(canvas, pal.trail, style, vertical, level, end);
+        }
+        if (sweep >= 0) {
+            float center = sweep * 1.28f - .14f;
+            drawBand(canvas, pal.welcome, style, vertical, center - .14f, center + .14f);
         }
 
         // 3. Чистые риски (основные + половинные) и реактивная подсветка цифр.
@@ -515,6 +544,47 @@ final class ClusterGauge {
             paint.setColor(color);
         }
         canvas.drawText(label, 0, baseline, paint);
+    }
+
+    /** Подсветка ограничена исходной формой шкалы, включая зазоры между сегментами. */
+    private void drawBand(Canvas canvas, LinearGradient gradient, int style, boolean vertical, float from, float to) {
+        canvas.save();
+        if (style != CHRONO) {
+            Path path = switch (style) {
+                case MATRIX -> matrix;
+                case CHEVRON -> chevrons;
+                case VERTICAL -> verticalSegments;
+                case TAPERED -> taperedSegments;
+                default -> straightSegments;
+            };
+            canvas.clipPath(path);
+        }
+        paint.setColor(0xffffffff);
+        if (vertical) {
+            bandMatrix.setScale(1, HEIGHT * (to - from));
+            bandMatrix.postTranslate(0, -HEIGHT * from);
+        } else {
+            // Градиент вдоль хорды между текущей отметкой и концом следа.
+            float radius = style == CHRONO ? 416 : 400;
+            double start = Math.toRadians(from * SWEEP);
+            double angle = Math.toRadians((to - from) * SWEEP);
+            bandMatrix.setScale(1, 2 * radius * (float) Math.sin(angle / 2));
+            bandMatrix.postRotate((from + to) * SWEEP / 2);
+            bandMatrix.postTranslate(-radius * (float) Math.cos(start), -radius * (float) Math.sin(start));
+        }
+        gradient.setLocalMatrix(bandMatrix);
+        paint.setShader(gradient);
+        if (vertical) {
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawRect(-435, -HEIGHT * to, -290, -HEIGHT * from, paint);
+        } else {
+            paint.setStyle(Paint.Style.STROKE);
+            boolean chrono = style == CHRONO;
+            float start = Math.max(0, from);
+            arc(canvas, chrono ? 416 : 410, start, Math.min(1, to) - start, chrono ? 7 : 68, 0xffffffff);
+        }
+        paint.setShader(null);
+        canvas.restore();
     }
 
     private void drawChrono(Canvas canvas, Palette pal, float level, float peakLevel, boolean day) {

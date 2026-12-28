@@ -48,6 +48,7 @@ final class SceneConfig {
     int androidMask;
     boolean rpmGauge;
     boolean urbanScale;
+    boolean gaugeTrail, gaugeWelcome;
     final GaugeLayout rpmLayout, speedLayout;
     int gaugeStyle;
     int gaugeTheme;
@@ -406,6 +407,8 @@ final class SceneConfig {
         androidMask = other.androidMask;
         rpmGauge = other.rpmGauge;
         urbanScale = other.urbanScale;
+        gaugeTrail = other.gaugeTrail;
+        gaugeWelcome = other.gaugeWelcome;
         rpmLayout.copyFrom(other.rpmLayout);
         speedLayout.copyFrom(other.speedLayout);
         gaugeStyle = other.gaugeStyle;
@@ -740,6 +743,7 @@ final class SceneConfig {
                     .put("snowSize", snowSize).put("snowSpeed", snowSpeed)
                     .put("androidMask", androidMask).put("rpmGauge", rpmGauge)
                     .put("urbanScale", urbanScale)
+                    .put("gaugeTrail", gaugeTrail).put("gaugeWelcome", gaugeWelcome)
                     .put("rpmX", rpmLayout.x).put("rpmY", rpmLayout.y).put("rpmSize", rpmLayout.percent)
                     .put("speedX", speedLayout.x).put("speedY", speedLayout.y).put("speedSize", speedLayout.percent)
                     .put("gaugeStyle", gaugeStyle).put("gaugeTheme", gaugeTheme)
@@ -802,6 +806,8 @@ final class SceneConfig {
                 json.optInt("rpmY", config.rpmLayout.homeY), json.optInt("rpmSize", 100));
         config.speedLayout.set(json.optInt("speedX", config.speedLayout.homeX),
                 json.optInt("speedY", config.speedLayout.homeY), json.optInt("speedSize", 100));
+        config.gaugeTrail = json.optBoolean("gaugeTrail", false);
+        config.gaugeWelcome = json.optBoolean("gaugeWelcome", false);
         config.urbanScale = json.optBoolean("urbanScale", false);
         config.gaugeStyle = json.optInt("gaugeStyle", ClusterGauge.ARC);
         // Старые сцены без обоев отправляли шкалы Atlas по TCP.

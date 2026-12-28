@@ -42,6 +42,7 @@ enum AppearanceProfile {
         } else if (this != PERSONAL) {
             // Сохраняем раскладку полей и положение шкал при первом выборе.
             edit.putBoolean("rpmGauge", true).putBoolean("urbanScale", this == CITY)
+                    .putBoolean("gaugeTrail", this != NIGHT).putBoolean("gaugeWelcome", this != NIGHT)
                     .putInt("gaugeStyle", style).putInt("gaugeTheme", theme)
                     .putBoolean("grid", false).putString("alpha", "255")
                     .putBoolean("shadeEnabled", false).putBoolean("fogEnabled", false)
