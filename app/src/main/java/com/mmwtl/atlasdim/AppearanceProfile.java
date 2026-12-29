@@ -139,8 +139,22 @@ enum AppearanceProfile {
         GaugeLayout layout = c.rpmLayout;
         layout.horizontal = layout.flipped = layout.hideMarks = false;
         switch (this) {
-            case CITY -> layout.set(cityray ? 582 : 683, cityray ? 248 : 247, 97);
-            case HIGHWAY -> layout.set(cityray ? 598 : 660, cityray ? 263 : 255, 97);
+            case CITY -> {
+                layout.set(cityray ? 582 : 683, cityray ? 248 : 247, 97);
+                SceneConfig.Particles cyber = c.particles[SceneConfig.ParticleKind.CYBER.ordinal()];
+                cyber.density = 12;
+                cyber.size = 75;
+                cyber.speed = 70;
+                c.cyberColor = 0;
+                c.cyberLength = 65;
+            }
+            case HIGHWAY -> {
+                layout.set(cityray ? 598 : 660, cityray ? 263 : 255, 97);
+                SceneConfig.Particles rain = c.particles[SceneConfig.ParticleKind.RAIN.ordinal()];
+                rain.density = 18;
+                rain.size = 85;
+                rain.speed = 90;
+            }
             case SPORT -> {
                 layout.set(cityray ? 589 : 672, cityray ? 248 : 254, 104);
                 SceneConfig.Particles sparks = c.particles[SceneConfig.ParticleKind.SPARKS.ordinal()];
@@ -214,6 +228,7 @@ enum AppearanceProfile {
                         .putInt(kind.key + "Speed", effect.speed);
             }
         }
+        if (this == CITY) edit.putInt("cyberColor", c.cyberColor).putInt("cyberLength", c.cyberLength);
         edit.putBoolean("background.enabled", !c.effectsOnly);
         if (!c.effectsOnly) {
             String z = "2".equals(prefs.getString("background.display", "2"))

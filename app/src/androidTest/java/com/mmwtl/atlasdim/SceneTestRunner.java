@@ -819,11 +819,25 @@ public final class SceneTestRunner extends Instrumentation {
             base.rpmLayout.horizontal = base.speedLayout.flipped = true;
             base.speedLayout.hideMarks = true;
             base.clock.x = 155;
+            base.cyberColor = 2;
+            base.cyberLength = 180;
+            base.particles[SceneConfig.ParticleKind.SAKURA.ordinal()].density = 50;
             java.util.Set<Integer> styles = new java.util.HashSet<>(), themes = new java.util.HashSet<>();
             for (AppearanceProfile profile : AppearanceProfile.values()) {
                 if (profile == AppearanceProfile.PERSONAL) continue;
                 SceneConfig preset = profile.defaults(base);
                 preset.validate();
+                SceneConfig.ParticleKind effect = switch (profile) {
+                    case CITY -> SceneConfig.ParticleKind.CYBER;
+                    case HIGHWAY -> SceneConfig.ParticleKind.RAIN;
+                    case SPORT -> SceneConfig.ParticleKind.SPARKS;
+                    case NIGHT -> SceneConfig.ParticleKind.STARS;
+                    default -> throw new AssertionError(profile);
+                };
+                for (SceneConfig.ParticleKind kind : SceneConfig.ParticleKind.values()) {
+                    check((preset.particles[kind.ordinal()].density > 0) == (kind == effect),
+                            "independent preset effect " + vehicle + "/" + profile);
+                }
                 check(preset.rpmGauge && preset.rpmLayout.same(preset.speedLayout)
                         && !preset.rpmLayout.horizontal && !preset.rpmLayout.flipped && !preset.rpmLayout.hideMarks
                         && preset.clock.x == 155 && styles.add(preset.gaugeStyle) && themes.add(preset.gaugeTheme),
@@ -842,9 +856,13 @@ public final class SceneTestRunner extends Instrumentation {
         check(AppearanceProfile.CITY.select(draft) && draft.getBoolean("urbanScale", false)
                 && draft.getInt("rpmSize", 0) == 97 && !draft.getBoolean("rpmHorizontal", true)
                 && !draft.getBoolean("speedFlipped", true), "city starts with its own layout");
+        check(draft.getBoolean("cyberEnabled", false) && draft.getInt("cyberColor", -1) == 0
+                && draft.getInt("cyberLength", 0) == 65, "city teal trails in editor");
         draft.edit().putString("clock.x", "234").putInt("rpmSize", 72).putBoolean("snowEnabled", true)
                 .putString("host", "new-host").putString("fuel.offset", "2").apply();
-        check(AppearanceProfile.SPORT.select(draft) && !draft.getBoolean("snowEnabled", true),
+        check(AppearanceProfile.SPORT.select(draft) && !draft.getBoolean("snowEnabled", true)
+                && !draft.getBoolean("cyberEnabled", true) && draft.getBoolean("sparksEnabled", false)
+                && draft.getInt("sparks", 0) == 10,
                 "sport has independent effects");
         String exported = SettingsBackup.export(draft, "test");
         check(!exported.contains(AppearanceProfile.PREFIX) && !exported.contains("test-only"),
