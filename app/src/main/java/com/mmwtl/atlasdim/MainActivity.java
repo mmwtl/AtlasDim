@@ -1548,6 +1548,13 @@ public final class MainActivity extends ScaledActivity {
             config.fuelDigits = number(fuelDigits, "Топливо: знаков после запятой");
             config.fuelGapH = number(fuelGapH, "Топливо: разбежка в строку");
             config.fuelGapV = number(fuelGapV, "Топливо: разбежка в столбик");
+        } else {
+            double multiplier = Fuel.parse(fuelMultiplier.getText().toString(), config.fuelMultiplier);
+            double offset = Fuel.parse(fuelOffset.getText().toString(), config.fuelOffset);
+            if (Fuel.isValid(multiplier, offset)) {
+                config.fuelMultiplier = multiplier;
+                config.fuelOffset = offset;
+            }
         }
         config.seconds = seconds.isChecked();
         config.plate = plate.isChecked();
@@ -2391,11 +2398,10 @@ public final class MainActivity extends ScaledActivity {
                 geometryHead.setOnClickListener(v -> setExpanded(geometryHead, geometryBody,
                         getString(R.string.layer_geometry), geometryBody.getVisibility() != View.VISIBLE));
                 geometryParent = geometryBody;
-                boolean customRect = allowBackgroundWindow
-                        && (parse(prefs.getString(key + "x", null), defaults.x) != 0
+                boolean customRect = parse(prefs.getString(key + "x", null), defaults.x) != 0
                         || parse(prefs.getString(key + "y", null), defaults.y) != 0
                         || parse(prefs.getString(key + "w", null), defaults.w) != SceneConfig.WIDTH
-                        || parse(prefs.getString(key + "h", null), defaults.h) != SceneConfig.HEIGHT);
+                        || parse(prefs.getString(key + "h", null), defaults.h) != SceneConfig.HEIGHT;
                 setExpanded(geometryHead, geometryBody, getString(R.string.layer_geometry), customRect);
                 advanced.setVisibility(allowBackgroundWindow ? View.VISIBLE : View.GONE);
             } else {
@@ -2457,14 +2463,6 @@ public final class MainActivity extends ScaledActivity {
             Ui.addSegment(quick, chip(R.string.place_reset, this::reset));
             geometryParent.addView(quick, margin(10));
             geometryParent.addView(hint(R.string.layer_nudge_step));
-            if (defaults.background && !allowBackgroundWindow) {
-                syncing = true;
-                x.setText("0");
-                y.setText("0");
-                w.setText(String.valueOf(SceneConfig.WIDTH));
-                h.setText(String.valueOf(SceneConfig.HEIGHT));
-                syncing = false;
-            }
             if (defaults.kind.telemetry()) {
                 LinearLayout appearance = card(parent, R.string.telemetry_style);
                 driveGearOnly = defaults.kind == SceneConfig.Kind.GEAR

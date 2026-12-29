@@ -65,7 +65,10 @@ final class DriveModeSource {
         } else if (thread != null) {
             thread.quit();
         }
-        if (registered) context.unregisterReceiver(receiver);
+        if (registered) {
+            registered = false;
+            context.unregisterReceiver(receiver);
+        }
     }
 
     private void read() {
@@ -76,25 +79,28 @@ final class DriveModeSource {
                 get = Class.forName(API + "base.ICarFunction").getMethod("getFunctionValue", int.class, int.class);
                 polls = 0;
                 gotSupported = false;
-                watch();
             }
             if (functions != null) {
                 int value = (int) get.invoke(functions, DriveMode.PROPERTY, DriveMode.AREA);
+                watch();
                 int[] supported = polls % (gotSupported ? 30 : 5) == 0 ? supported() : null;
                 if (supported != null && supported.length > 0) gotSupported = true;
                 polls++;
                 main.post(() -> report(DriveMode.decode(value), supported));
             }
         } catch (ClassNotFoundException | NoSuchMethodException | LinkageError e) {
+            unwatch();
+            functions = null;
             main.post(this::bridge);
             return;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            if (e.getCause() instanceof UnsupportedOperationException) {
+            unwatch();
+            functions = null;
+            if (e instanceof UnsupportedOperationException
+                    || e.getCause() instanceof UnsupportedOperationException) {
                 main.post(this::bridge);
                 return;
             }
-            unwatch();
-            functions = null;
         }
         if (!stopped) worker.postDelayed(this::read, 1000);
     }

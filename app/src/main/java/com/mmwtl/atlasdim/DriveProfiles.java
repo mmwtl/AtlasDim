@@ -67,14 +67,14 @@ final class DriveProfiles {
         SceneService.prefs(context).edit().putBoolean(DriveMode.key("auto"), enable)
                 .remove(DriveMode.key("manual")).apply();
         observe(context);
-        follow(context);
+        follow(context, true);
         changed(context);
     }
 
     static void assign(Context context, DriveMode target, AppearanceProfile profile) {
         SceneService.prefs(context).edit().putString(DriveMode.key(target.name()),
                 profile == null ? "" : profile.name()).apply();
-        if (target == mode) follow(context);
+        if (target == mode) follow(context, true);
         changed(context);
     }
 
@@ -85,47 +85,63 @@ final class DriveProfiles {
         if (next != null) supported.add(next);
         boolean listChanged = !old.equals(supported);
         if (listChanged) DriveMode.remember(prefs, supported);
-        if (mode == next && !listChanged) return;
+        if (mode == next && !listChanged) {
+            if (next != null && follow(context, false)) changed(context);
+            return;
+        }
         mode = next;
         if (next != null) {
             next.received(prefs);
-            follow(context);
+            follow(context, true);
         }
         changed(context);
     }
 
-    private static void follow(Context context) {
+    private static boolean follow(Context context, boolean notify) {
         SharedPreferences prefs = SceneService.prefs(context);
-        if (!running || mode == null || !enabled(prefs) || manual(prefs)) return;
+        if (!running || mode == null || !enabled(prefs) || manual(prefs)) return false;
         AppearanceProfile target = mode.assigned(prefs);
-        if (target != null && target != applied(prefs)) activate(context, target, false);
+        return target != null && target != applied(prefs) && activate(context, target, false, notify);
     }
 
     static void activate(Context context, AppearanceProfile profile, boolean user) {
+        activate(context, profile, user, true);
+    }
+
+    private static boolean activate(Context context, AppearanceProfile profile, boolean user, boolean notify) {
         SharedPreferences prefs = SceneService.prefs(context);
-        if (!SceneService.isActive(context)) return;
+        if (!SceneService.isActive(context)) return false;
+        SceneConfig base = null;
         SceneConfig next = null;
         try {
-            SceneConfig base = SceneConfig.fromJson(prefs.getString(SceneService.KEY_SCENE, "{}"));
+            base = SceneConfig.fromJson(prefs.getString(SceneService.KEY_SCENE, "{}"));
             next = profile.resolve(prefs, base);
         } catch (JSONException | IllegalArgumentException ignored) {
             // Не заменяем работающую композицию при несовместимых настройках.
         }
         if (next == null) {
-            Toast.makeText(context, "Откройте и сохраните профиль «" + profile.label(context)
-                    + "» в Atlas Dim", Toast.LENGTH_LONG).show();
-            return;
+            if (notify) {
+                Toast.makeText(context, "Откройте и сохраните профиль «" + profile.label(context)
+                        + "» в Atlas Dim", Toast.LENGTH_LONG).show();
+            }
+            return false;
         }
         if (next.androidMask != 0 && (ClusterOverlay.display(context) == null || !Settings.canDrawOverlays(context))) {
-            Toast.makeText(context, Settings.canDrawOverlays(context) ? R.string.android_no_display
-                    : R.string.android_permission, Toast.LENGTH_SHORT).show();
-            return;
+            if (notify) {
+                Toast.makeText(context, Settings.canDrawOverlays(context) ? R.string.android_no_display
+                        : R.string.android_permission, Toast.LENGTH_SHORT).show();
+            }
+            return false;
         }
+        AppearanceProfile previous = applied(prefs);
+        if (previous != null && base != null) previous.initialize(prefs, base);
+        profile.initialize(prefs, next);
         SharedPreferences.Editor edit = prefs.edit().putString(APPLIED, profile.name())
                 .putString(SceneService.KEY_SCENE, next.toJson());
         if (user && enabled(prefs)) edit.putBoolean(DriveMode.key("manual"), true);
         edit.apply();
         SceneService.switchProfile(context);
+        return true;
     }
 
     static void changed(Context context) {

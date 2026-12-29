@@ -94,6 +94,16 @@ enum AppearanceProfile {
         next.unrestricted = applied.unrestricted;
         next.fuelMultiplier = applied.fuelMultiplier;
         next.fuelOffset = applied.fuelOffset;
+        if (!applied.fuel.enabled
+                && applied.fuelMultiplier == Fuel.MULTIPLIER
+                && applied.fuelOffset == Fuel.OFFSET) {
+            double multiplier = Fuel.parse(prefs.getString("fuel.multiplier", null), next.fuelMultiplier);
+            double offset = Fuel.parse(prefs.getString("fuel.offset", null), next.fuelOffset);
+            if (Fuel.isValid(multiplier, offset)) {
+                next.fuelMultiplier = multiplier;
+                next.fuelOffset = offset;
+            }
+        }
         int savedZ = next.background.z;
         if (!SceneConfig.singleLayer(next.vehicle)
                 && applied.androidMask == SceneConfig.ANDROID_BACKGROUND

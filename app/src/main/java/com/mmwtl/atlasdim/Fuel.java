@@ -56,6 +56,24 @@ final class Fuel {
                 && Math.abs(multiplier) <= MULTIPLIER_LIMIT && Math.abs(offset) <= OFFSET_LIMIT;
     }
 
+    /** Число из текстового поля или fallback, если пусто или формат неверен. */
+    static double parse(String text, double fallback) {
+        if (text == null) {
+            return fallback;
+        }
+        String normalized = text.trim().replace(',', '.');
+        int dot = normalized.indexOf('.');
+        if (dot >= 0 && normalized.length() - dot - 1 > DECIMALS) {
+            return fallback;
+        }
+        try {
+            double value = Double.parseDouble(normalized);
+            return Double.isFinite(value) ? value : fallback;
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
     /** Больший конец формулы на диапазоне датчика, не меньше нуля. */
     static double capacityLiters(double multiplier, double offset) {
         double atMin = API_MIN * multiplier + offset;

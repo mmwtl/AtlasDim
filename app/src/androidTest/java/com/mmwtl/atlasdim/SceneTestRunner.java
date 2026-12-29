@@ -846,10 +846,12 @@ public final class SceneTestRunner extends Instrumentation {
         night.rpmLayout.set(505, 275, 84);
         AppearanceProfile.SPORT.save(draft, night, true);
         AppearanceProfile.SPORT.rename(draft, "Test");
+        draft.edit().putString("fuel.multiplier", "0.6").putString("fuel.offset", "2").apply();
         SceneConfig mapped = AppearanceProfile.SPORT.resolve(draft, applied);
         check(mapped.rpmLayout.same(night.rpmLayout) && mapped.host.equals(applied.host) && !mapped.directCar
-                && mapped.password.equals(applied.password) && !draft.getAll().toString().contains(applied.password),
-                "copied profile uses active connection");
+                && mapped.password.equals(applied.password) && !draft.getAll().toString().contains(applied.password)
+                && Math.abs(mapped.fuelMultiplier - 0.6) < 0.001 && Math.abs(mapped.fuelOffset - 2) < 0.001,
+                "copied profile uses active connection and fuel calibration");
         check(AppearanceProfile.current(draft) == AppearanceProfile.CITY
                 && !SettingsBackup.export(draft, "test").contains(AppearanceProfile.PREFIX),
                 "switching display does not replace editor or export private profiles");
