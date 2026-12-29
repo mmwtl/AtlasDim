@@ -19,9 +19,9 @@ import java.nio.ByteBuffer;
 final class ClusterGauge {
     static final int ARC = 0, TAPERED = 1, VERTICAL = 2, CHRONO = 3, CHEVRON = 4, MATRIX = 5;
     static final int THEME_BLUE = 0, THEME_SPORT = 1, THEME_ECO = 2, THEME_TITANIUM = 3, THEME_NEON = 4;
-    static final int THEME_COBALT = 5, THEME_CARMINE = 6;
+    static final int THEME_COBALT = 5, THEME_CARMINE = 6, THEME_GRAPHITE = 7;
     static final int[] SWATCHES = {0xff4ce4ff, 0xffff8e3c, 0xff34f2a6, 0xffd4e8ff, 0xffe068ff,
-            0xff124fc8, 0xffa01463};
+            0xff124fc8, 0xffa01463, 0xff38414d, 0xff00755b, 0xffa45300};
     static final int THEME_COUNT = SWATCHES.length;
     private static final int HEIGHT = 320;
     private static final int V_MIN = 8, V_DELTA = 52;
@@ -166,7 +166,10 @@ final class ClusterGauge {
                         0xb8f4b2ff, 0x48b638ff,
                         0xdcf8eaff, 0x8cd2b6e6, 0x58b094c8, 0xe0faeeff, 0x8ad8bce8, 0x9ad6bce6),
                 daylight(speed, 0xff102f86, 0xff124fc8, 0xff0078d2),
-                daylight(speed, 0xff591446, 0xffa01463, 0xffc32671)
+                daylight(speed, 0xff591446, 0xffa01463, 0xffc32671),
+                daylight(speed, 0xff11151b, 0xff38414d, 0xff596675),
+                daylight(speed, 0xff003e35, 0xff00755b, 0xff009b85),
+                daylight(speed, 0xff653100, 0xffa45300, 0xffdf8b00)
         };
 
         needle.moveTo(-428, -5);
@@ -235,6 +238,10 @@ final class ClusterGauge {
         paint.getFillPath(railCenter, taperedRail);
         paint.setStrokeCap(Paint.Cap.BUTT);
         paint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    private static boolean isDay(int theme) {
+        return theme >= THEME_COBALT && theme < THEME_COUNT;
     }
 
     private static Palette daylight(boolean speed, int dark, int accent, int bright) {
@@ -414,8 +421,7 @@ final class ClusterGauge {
             Canvas mask = new Canvas(backing);
             mask.translate(-left, -top);
             new ClusterGauge(speed).drawContour(mask, config);
-            tint.setColor(backingTheme == THEME_COBALT || backingTheme == THEME_CARMINE
-                    ? 0x99f4f8ff : 0x99030b18);
+            tint.setColor(isDay(backingTheme) ? 0x99f4f8ff : 0x99030b18);
         }
         canvas.drawBitmap(backing, left, top, tint);
     }
@@ -455,7 +461,7 @@ final class ClusterGauge {
         boolean horizontal = layout != null && layout.horizontal;
         boolean flipped = layout != null && layout.flipped;
         Palette pal = palettes[theme >= 0 && theme < palettes.length ? theme : THEME_BLUE];
-        boolean day = theme == THEME_COBALT || theme == THEME_CARMINE;
+        boolean day = isDay(theme);
         boolean chrono = style == CHRONO;
         boolean vertical = style == VERTICAL || style == MATRIX || style == CHEVRON;
         boolean tapered = style == TAPERED;
@@ -625,8 +631,8 @@ final class ClusterGauge {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setTextSize(horizontal ? (speed ? 15f : 18f) : (speed ? 20f : 24f) + (fixedDigits ? 0 : proximity * 2.5f));
                 if (day) {
-                    paint.setColor(red ? 0xffb41b12 : proximity > 0.2f ? pal.accent
-                            : passed ? pal.digitPassed : pal.digitIdle);
+                    paint.setColor(red ? 0xffb41b12 : theme == THEME_GRAPHITE ? 0xff101214
+                            : proximity > 0.2f ? pal.accent : passed ? pal.digitPassed : pal.digitIdle);
                 } else if (proximity > 0.2f) {
                     tickShadow = false;
                     paint.setShadowLayer(8 * proximity + 2, 0, 0, red ? 0xffff384c : pal.digitGlow);
@@ -681,11 +687,11 @@ final class ClusterGauge {
                 canvas.drawCircle(0, 0, 34, paint);
                 paint.setShader(null);
                 canvas.restore();
-
             }
             paint.setStyle(Paint.Style.FILL);
+            int markerColor = theme == THEME_GRAPHITE ? 0xffe62719 : chrono ? accentColor : 0xff101d31;
             if (day && !chrono) {
-                // Тёмная стрелка с тонким светлым краем читается и поверх заливки.
+                // Стрелка с тонким светлым краем читается и поверх заливки.
                 dayMarker.rewind();
                 dayMarker.moveTo(barLeft, -4);
                 dayMarker.lineTo(barRight + 4, -4);
@@ -699,7 +705,7 @@ final class ClusterGauge {
                 paint.setColor(0xfff8fbff);
                 canvas.drawPath(dayMarker, paint);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(0xff101d31);
+                paint.setColor(markerColor);
                 canvas.drawPath(dayMarker, paint);
             } else if (chrono) {
                 paint.setStyle(Paint.Style.STROKE);
@@ -708,7 +714,7 @@ final class ClusterGauge {
                 paint.setColor(day ? 0xffffffff : 0xff091326);
                 canvas.drawPath(needle, paint);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(accentColor);
+                paint.setColor(markerColor);
                 canvas.drawPath(needle, paint);
                 paint.setColor(0xffffffff);
                 canvas.drawCircle(-422, 0, 2.7f, paint);

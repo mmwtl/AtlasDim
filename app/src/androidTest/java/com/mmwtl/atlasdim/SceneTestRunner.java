@@ -1175,8 +1175,14 @@ public final class SceneTestRunner extends Instrumentation {
         for (long t = 550; t <= 2500; t += 100) peakTest.advance(3000, t);
         check(!peakTest.animating(), "peak hold settles");
         // Все цветовые темы дают разные цвета активной заливки и не затрагивают центр.
+        String[] themes = getTargetContext().getResources().getStringArray(R.array.gauge_themes);
+        check(themes.length == ClusterGauge.THEME_COUNT && themes.length == 2 * ClusterGauge.THEME_COBALT,
+                "equal day and night theme groups");
+        SceneConfig palette = new SceneConfig(Vehicle.G636);
         int[] samples = new int[ClusterGauge.THEME_COUNT];
         for (int theme = 0; theme < ClusterGauge.THEME_COUNT; theme++) {
+            palette.gaugeTheme = theme;
+            check(SceneConfig.fromJson(palette.toJson()).gaugeTheme == theme, "saved palette " + theme);
             image.eraseColor(0);
             gauge.draw(canvas, 3500, ClusterGauge.VERTICAL, theme);
             speed.draw(canvas, 120, ClusterGauge.VERTICAL, theme);

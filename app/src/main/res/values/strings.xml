@@ -244,6 +244,9 @@
         <item>Неон</item>
         <item>Кобальт</item>
         <item>Кармин</item>
+        <item>Графит</item>
+        <item>Изумруд</item>
+        <item>Янтарь</item>
     </string-array>
     <string name="gauge_android">Шкалы на дисплее Android 4</string>
     <string name="rpm_gauge_hint">Без обоев штатный фон может потемнеть под шкалами. При потере данных маркер гаснет.</string>
