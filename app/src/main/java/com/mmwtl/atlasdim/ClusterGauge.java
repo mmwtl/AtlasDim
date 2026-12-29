@@ -21,7 +21,7 @@ final class ClusterGauge {
     static final int THEME_BLUE = 0, THEME_SPORT = 1, THEME_ECO = 2, THEME_TITANIUM = 3, THEME_NEON = 4;
     static final int THEME_COBALT = 5, THEME_CARMINE = 6;
     static final int[] SWATCHES = {0xff4ce4ff, 0xffff8e3c, 0xff34f2a6, 0xffd4e8ff, 0xffe068ff,
-            0xff174cca, 0xffb61142};
+            0xff124fc8, 0xffa01463};
     static final int THEME_COUNT = SWATCHES.length;
     private static final int HEIGHT = 320;
     private static final int V_MIN = 8, V_DELTA = 52;
@@ -113,6 +113,7 @@ final class ClusterGauge {
     private final Path chevrons = new Path();
     private final Path matrix = new Path();
     private final Path needle = new Path();
+    private final Path dayMarker = new Path();
     private final Path verticalSegments = new Path();
     private final Path verticalRail = new Path();
     private final Path straightSegments = new Path();
@@ -164,8 +165,8 @@ final class ClusterGauge {
                         0x662d1c47, 0x66604282, 0x28e2a8ff, 0xffe068ff, 0xf6b8ff, 0xffd858ff,
                         0xb8f4b2ff, 0x48b638ff,
                         0xdcf8eaff, 0x8cd2b6e6, 0x58b094c8, 0xe0faeeff, 0x8ad8bce8, 0x9ad6bce6),
-                daylight(speed, 0xff002167, 0xff174cca, 0xff0080bd),
-                daylight(speed, 0xff570c34, 0xffb61142, 0xffdc4d12)
+                daylight(speed, 0xff102f86, 0xff124fc8, 0xff0078d2),
+                daylight(speed, 0xff591446, 0xffa01463, 0xffc32671)
         };
 
         needle.moveTo(-428, -5);
@@ -238,10 +239,10 @@ final class ClusterGauge {
 
     private static Palette daylight(boolean speed, int dark, int accent, int bright) {
         return new Palette(speed, speed ? new int[] {dark, accent, bright}
-                        : new int[] {dark, accent, bright, 0xffe34a00, 0xffbb0025},
-                0x7840536a, 0xab27384c, 0x88ffffff, accent, accent & 0xffffff, dark,
-                0xe6ffffff, 0x88ffffff,
-                dark, 0xff162537, 0xff3f5161, dark, 0xff142237, 0xff142237);
+                        : new int[] {dark, accent, bright, 0xffef4125, 0xffcc141b},
+                0xed98a8bb, 0xf075869c, 0x402c3f56, accent, accent & 0xffffff, dark,
+                0, 0,
+                dark, 0xff253347, 0xff485970, 0xff101c2c, 0xff1a2739, 0xff28384c);
     }
 
     private static float columnLeft(int style, float t) {
@@ -525,7 +526,7 @@ final class ClusterGauge {
         }
 
         // 1. Мягкая подсветка за активной кромкой шкалы.
-        if (level > 0.02f) {
+        if (!day && level > 0.02f) {
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(inRed ? ambientRed : pal.ambient);
             canvas.save();
@@ -548,9 +549,9 @@ final class ClusterGauge {
         } else if (style == CHEVRON || style == MATRIX) {
             drawColumn(canvas, pal, style, level, peakLevel, day);
         } else if (vertical) {
-            drawVerticalTrack(canvas, pal, level, peakLevel);
+            drawVerticalTrack(canvas, pal, level, peakLevel, day);
         } else {
-            drawArcTrack(canvas, pal, tapered, level, peakLevel);
+            drawArcTrack(canvas, pal, tapered, level, peakLevel, day);
         }
 
         if (level >= 0 && trailing()) {
@@ -569,6 +570,7 @@ final class ClusterGauge {
         int steps = (labels.length - 1) * divisions;
         paint.setTypeface(digits);
         paint.setStrokeCap(Paint.Cap.ROUND);
+        if (day && !contour) paint.setShadowLayer(2.5f, 0, 0, 0xffffffff);
         boolean tickShadow = false;
         for (int i = 0; marks && i <= steps; i++) {
             float tick = i / (float) divisions;
@@ -594,17 +596,17 @@ final class ClusterGauge {
             float width = major ? (chrono ? 3.5f : 2.6f) : 1.4f;
             float tickStart = innerEdge + (chrono ? -5 : 6);
             float tickEnd = tickStart + (major ? (chrono ? 24 : 14) : 7);
-            if (day) {
+            if (day && contour) {
                 paint.setStrokeWidth(width + 2.5f);
                 paint.setColor(0xddffffff);
                 canvas.drawLine(tickStart, 0, tickEnd, 0, paint);
-            } else if (!contour && !tickShadow) {
+            } else if (!day && !contour && !tickShadow) {
                 paint.setShadowLayer(4, 0, 1, 0xd0000916);
                 tickShadow = true;
             }
             paint.setStrokeWidth(compact ? width + (slim ? 5 : 10) : width);
             int tickColor;
-            if (red) tickColor = day ? 0xffaf0026 : passed ? 0xffff6672 : 0xb8ff4d5c;
+            if (red) tickColor = day ? 0xffbf2116 : passed ? 0xffff6672 : 0xb8ff4d5c;
             else if (proximity > 0.35f) tickColor = day ? pal.accent : 0xffffffff;
             else tickColor = passed ? pal.tickPassed : (major ? pal.tickIdle : pal.tickMidIdle);
             paint.setColor(tickColor);
@@ -623,7 +625,7 @@ final class ClusterGauge {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setTextSize(horizontal ? (speed ? 15f : 18f) : (speed ? 20f : 24f) + (fixedDigits ? 0 : proximity * 2.5f));
                 if (day) {
-                    paint.setColor(red ? 0xffa50020 : proximity > 0.2f ? pal.accent
+                    paint.setColor(red ? 0xffb41b12 : proximity > 0.2f ? pal.accent
                             : passed ? pal.digitPassed : pal.digitIdle);
                 } else if (proximity > 0.2f) {
                     tickShadow = false;
@@ -656,7 +658,7 @@ final class ClusterGauge {
         }
         paint.clearShadowLayer();
 
-        // 5. Лазерная кромка и вытянутый световой ореол на текущем уровне.
+        // 5. Указатель текущего значения. Свечение только в ночных темах.
         if (level >= 0) {
             canvas.save();
             float barLeft;
@@ -670,17 +672,36 @@ final class ClusterGauge {
                 barLeft = tapered ? -(taperedOuter(level) + 7f) : -417.5f;
                 barRight = -390f;
             }
-            canvas.save();
-            canvas.translate((barLeft + barRight) * 0.5f, 0);
-            canvas.scale(1.6f, 0.55f);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(inRed ? glowRed : pal.glow);
-            canvas.drawCircle(0, 0, 34, paint);
-            paint.setShader(null);
-            canvas.restore();
+            if (!day) {
+                canvas.save();
+                canvas.translate((barLeft + barRight) * 0.5f, 0);
+                canvas.scale(1.6f, 0.55f);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(inRed ? glowRed : pal.glow);
+                canvas.drawCircle(0, 0, 34, paint);
+                paint.setShader(null);
+                canvas.restore();
 
+            }
             paint.setStyle(Paint.Style.FILL);
-            if (chrono) {
+            if (day && !chrono) {
+                // Тёмная стрелка с тонким светлым краем читается и поверх заливки.
+                dayMarker.rewind();
+                dayMarker.moveTo(barLeft, -4);
+                dayMarker.lineTo(barRight + 4, -4);
+                dayMarker.lineTo(barRight + 13, 0);
+                dayMarker.lineTo(barRight + 4, 4);
+                dayMarker.lineTo(barLeft, 4);
+                dayMarker.close();
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setStrokeWidth(2.5f);
+                paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                paint.setColor(0xfff8fbff);
+                canvas.drawPath(dayMarker, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xff101d31);
+                canvas.drawPath(dayMarker, paint);
+            } else if (chrono) {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeJoin(Paint.Join.ROUND);
                 paint.setStrokeWidth(3);
@@ -692,9 +713,9 @@ final class ClusterGauge {
                 paint.setColor(0xffffffff);
                 canvas.drawCircle(-422, 0, 2.7f, paint);
             } else {
-                paint.setColor(day ? 0xffffffff : accentColor);
+                paint.setColor(accentColor);
                 canvas.drawRoundRect(barLeft, -3, barRight + 13, 3, 3, 3, paint);
-                paint.setColor(day ? 0xff081529 : 0xffffffff);
+                paint.setColor(0xffffffff);
                 canvas.drawRoundRect(barLeft, -1.5f, barRight + 13, 1.5f, 1.5f, 1.5f, paint);
             }
             canvas.restore();
@@ -711,8 +732,8 @@ final class ClusterGauge {
             int color = paint.getColor();
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(3.2f);
-            paint.setColor(0xf0ffffff);
+            paint.setStrokeWidth(contour ? 3.2f : 1.2f);
+            paint.setColor(contour ? 0xf0ffffff : 0x9affffff);
             canvas.drawText(label, 0, baseline, paint);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(color);
@@ -789,7 +810,7 @@ final class ClusterGauge {
         canvas.save();
         canvas.clipPath(path);
         if (!speed) {
-            paint.setColor(0x99ce203a);
+            paint.setColor(day ? 0xffdf6759 : 0x99ce203a);
             canvas.drawRect(-424, -HEIGHT - 3, -290, -HEIGHT * redStart, paint);
         }
         if (level > 0) {
@@ -805,7 +826,7 @@ final class ClusterGauge {
         canvas.restore();
     }
 
-    private void drawVerticalTrack(Canvas canvas, Palette pal, float level, float peakLevel) {
+    private void drawVerticalTrack(Canvas canvas, Palette pal, float level, float peakLevel, boolean day) {
         int right = -424 + V_MIN + V_DELTA;
         paint.setStyle(Paint.Style.FILL);
         canvas.save();
@@ -813,7 +834,7 @@ final class ClusterGauge {
         paint.setColor(pal.railGlass);
         canvas.drawRect(-432, -HEIGHT, -427, 0, paint);
         if (!speed) {
-            paint.setColor(0xd8ff3b4d);
+            paint.setColor(day ? 0xffcf271b : 0xd8ff3b4d);
             canvas.drawRect(-432, -HEIGHT, -427, -HEIGHT * redStart, paint);
         }
         if (level > 0) {
@@ -829,15 +850,17 @@ final class ClusterGauge {
         paint.setColor(pal.trackGlass);
         canvas.drawRect(-424, -HEIGHT, right, 0, paint);
         if (!speed) {
-            paint.setColor(0x88611c2b);
+            paint.setColor(day ? 0xffdf6759 : 0x88611c2b);
             canvas.drawRect(-424, -HEIGHT, right, -HEIGHT * redStart, paint);
         }
         if (level > 0) {
             paint.setColor(0xffffffff);
             paint.setShader(pal.verticalBand);
             canvas.drawRect(-424, -HEIGHT * level, right, 0, paint);
-            paint.setShader(verticalSheen);
-            canvas.drawRect(-424, -HEIGHT * level, right, 0, paint);
+            if (!day) {
+                paint.setShader(verticalSheen);
+                canvas.drawRect(-424, -HEIGHT * level, right, 0, paint);
+            }
             paint.setShader(null);
         }
         if (peakLevel > 0) {
@@ -856,12 +879,12 @@ final class ClusterGauge {
         canvas.drawLine(-424 + V_MIN, 0, right, -HEIGHT, paint);
     }
 
-    private void drawArcTrack(Canvas canvas, Palette pal, boolean tapered, float level, float peakLevel) {
+    private void drawArcTrack(Canvas canvas, Palette pal, boolean tapered, float level, float peakLevel, boolean day) {
         paint.setStyle(Paint.Style.STROKE);
         canvas.save();
         canvas.clipPath(tapered ? taperedRail : straightRail);
         arc(canvas, 420, 0, 1, 44, pal.railGlass);
-        if (!speed) arc(canvas, 420, redStart, 1f - redStart, 44, 0xd8ff3b4d);
+        if (!speed) arc(canvas, 420, redStart, 1f - redStart, 44, day ? 0xffcf271b : 0xd8ff3b4d);
         if (level > 0) {
             paint.setShader(pal.arcBand);
             arc(canvas, 420, 0, level, 44, 0xffffffff);
@@ -872,12 +895,14 @@ final class ClusterGauge {
         canvas.save();
         canvas.clipPath(tapered ? taperedSegments : straightSegments);
         arc(canvas, 410, 0, 1, 68, pal.trackGlass);
-        if (!speed) arc(canvas, 410, redStart, 1f - redStart, 68, 0x88611c2b);
+        if (!speed) arc(canvas, 410, redStart, 1f - redStart, 68, day ? 0xffdf6759 : 0x88611c2b);
         if (level > 0) {
             paint.setShader(pal.arcBand);
             arc(canvas, 410, 0, level, 68, 0xffffffff);
-            paint.setShader(arcSheen);
-            arc(canvas, 410, 0, level, 68, 0xffffffff);
+            if (!day) {
+                paint.setShader(arcSheen);
+                arc(canvas, 410, 0, level, 68, 0xffffffff);
+            }
             paint.setShader(null);
         }
         if (peakLevel > 0) {
