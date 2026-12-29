@@ -8,10 +8,10 @@ import org.json.JSONException;
 /** Открытый профиль редактируется обычными полями. Снимок нужен только при уходе из него. */
 enum AppearanceProfile {
     PERSONAL(R.string.profile_personal, null, 0, 0),
-    CITY(R.string.profile_city, "launcher-night-city", ClusterGauge.ARC, ClusterGauge.THEME_BLUE),
-    HIGHWAY(R.string.profile_highway, "launcher-mountain-road-bend", ClusterGauge.TAPERED, ClusterGauge.THEME_TITANIUM),
+    CITY(R.string.profile_city, "launcher-teal-glass", ClusterGauge.MATRIX, ClusterGauge.THEME_ECO),
+    HIGHWAY(R.string.profile_highway, "v03-mountain-pass", ClusterGauge.TAPERED, ClusterGauge.THEME_BLUE),
     SPORT(R.string.profile_sport, "launcher-red-carbon", ClusterGauge.CHEVRON, ClusterGauge.THEME_SPORT),
-    NIGHT(R.string.profile_night, "launcher-graphite", ClusterGauge.CHRONO, ClusterGauge.THEME_ECO);
+    NIGHT(R.string.profile_night, "g02-mountains", ClusterGauge.CHRONO, ClusterGauge.THEME_NEON);
 
     static final String PREFIX = "appearance.";
     private static final String SELECTED = PREFIX + "selected";
@@ -123,7 +123,7 @@ enum AppearanceProfile {
         return next.anyEnabled() ? next : null;
     }
 
-    private SceneConfig defaults(SceneConfig base) {
+    SceneConfig defaults(SceneConfig base) {
         SceneConfig c = new SceneConfig(base);
         c.rpmGauge = true;
         c.gaugeStyle = style;
@@ -134,10 +134,32 @@ enum AppearanceProfile {
         c.alpha = 255;
         c.edgeShade = c.fog = c.snow = c.fireflies = 0;
         for (SceneConfig.Particles particles : c.particles) particles.density = 0;
-        if (this == NIGHT) c.particles[SceneConfig.ParticleKind.STARS.ordinal()].density = 12;
+        // Обе шкалы задаются от внешнего края. На Cityray оставляем место для ICA и пробега.
+        boolean cityray = Vehicle.cityray(c.vehicle);
+        GaugeLayout layout = c.rpmLayout;
+        layout.horizontal = layout.flipped = layout.hideMarks = false;
+        switch (this) {
+            case CITY -> layout.set(cityray ? 582 : 683, cityray ? 248 : 247, 97);
+            case HIGHWAY -> layout.set(cityray ? 598 : 660, cityray ? 263 : 255, 97);
+            case SPORT -> {
+                layout.set(cityray ? 589 : 672, cityray ? 248 : 254, 104);
+                SceneConfig.Particles sparks = c.particles[SceneConfig.ParticleKind.SPARKS.ordinal()];
+                sparks.density = 10;
+                sparks.size = sparks.speed = 100;
+            }
+            case NIGHT -> {
+                layout.set(cityray ? 592 : 656, cityray ? 260 : 253, 91);
+                SceneConfig.Particles stars = c.particles[SceneConfig.ParticleKind.STARS.ordinal()];
+                stars.density = 12;
+                stars.size = 85;
+                stars.speed = 50;
+            }
+            case PERSONAL -> throw new IllegalStateException("У личного профиля нет пресета");
+        }
+        c.speedLayout.copyFrom(layout);
         c.background.copyFrom(new SceneConfig.Layer(SceneConfig.Kind.BACKGROUND, c.vehicle));
         c.androidMask = 0;
-        if (!Vehicle.cityray(c.vehicle) && !Vehicle.cityray(Vehicle.detect())) {
+        if (!cityray && !Vehicle.cityray(Vehicle.detect())) {
             c.background.enabled = true;
             if (base.androidMask == SceneConfig.ANDROID_BACKGROUND && base.background.display == 2) {
                 c.background.z = base.background.z;
@@ -160,29 +182,47 @@ enum AppearanceProfile {
         if (target != null) {
             target.restore(prefs, edit, true);
         } else if (this != PERSONAL) {
-            // Сохраняем раскладку полей и положение шкал при первом выборе.
-            SceneConfig c = defaults(new SceneConfig());
-            edit.putBoolean("rpmGauge", true).putBoolean("urbanScale", c.urbanScale)
-                    .putInt("gaugeStyle", style).putInt("gaugeTheme", theme)
-                    .putInt(Vehicle.cityray(c.vehicle) ? "cityMaskShape" : "atlasMaskShape", c.maskShape)
-                    .putBoolean("grid", false).putString("alpha", "255")
-                    .putBoolean("shadeEnabled", false).putBoolean("fogEnabled", false)
-                    .putBoolean("snowEnabled", false).putBoolean("firefliesEnabled", false);
-            for (SceneConfig.ParticleKind kind : SceneConfig.ParticleKind.values()) {
-                edit.putBoolean(kind.key + "Enabled", false);
-            }
-            if (this == NIGHT) edit.putBoolean("starsEnabled", true).putInt("stars", 12);
-            if (!c.effectsOnly) {
-                String z = "2".equals(prefs.getString("background.display", "2"))
-                        ? prefs.getString("background.z", "0") : "0";
-                edit.putString("fill", c.fill)
-                        .putBoolean("background.enabled", true).putString("background.display", "2")
-                        .putString("background.z", z).putString("background.x", "0")
-                        .putString("background.y", "0").putString("background.w", "1920")
-                        .putString("background.h", "532");
-            }
+            writePreset(prefs, edit);
         }
         edit.remove(PREFIX + name()).putString(SELECTED, name()).apply();
         return true;
+    }
+
+    void resetPreset(SharedPreferences prefs) {
+        if (this == PERSONAL || current(prefs) != this) return;
+        // При пересоздании редактора initialize() сохранит сцену с текущими полями информации.
+        SharedPreferences.Editor edit = prefs.edit().remove(sceneKey());
+        writePreset(prefs, edit);
+        edit.apply();
+    }
+
+    private void writePreset(SharedPreferences prefs, SharedPreferences.Editor edit) {
+        SceneConfig c = defaults(new SceneConfig());
+        c.rpmLayout.save(edit, "rpm");
+        c.speedLayout.save(edit, "speed");
+        edit.putBoolean("rpmGauge", true).putBoolean("urbanScale", c.urbanScale)
+                .putInt("gaugeStyle", style).putInt("gaugeTheme", theme)
+                .putInt(Vehicle.cityray(c.vehicle) ? "cityMaskShape" : "atlasMaskShape", c.maskShape)
+                .putBoolean("grid", false).putString("alpha", "255")
+                .putBoolean("shadeEnabled", false).putBoolean("fogEnabled", false)
+                .putBoolean("snowEnabled", false).putBoolean("firefliesEnabled", false);
+        for (SceneConfig.ParticleKind kind : SceneConfig.ParticleKind.values()) {
+            SceneConfig.Particles effect = c.particles[kind.ordinal()];
+            edit.putBoolean(kind.key + "Enabled", effect.density > 0);
+            if (effect.density > 0) {
+                edit.putInt(kind.key, effect.density).putInt(kind.key + "Size", effect.size)
+                        .putInt(kind.key + "Speed", effect.speed);
+            }
+        }
+        edit.putBoolean("background.enabled", !c.effectsOnly);
+        if (!c.effectsOnly) {
+            String z = "2".equals(prefs.getString("background.display", "2"))
+                    ? prefs.getString("background.z", "0") : "0";
+            edit.putString("fill", c.fill)
+                    .putString("background.display", "2")
+                    .putString("background.z", z).putString("background.x", "0")
+                    .putString("background.y", "0").putString("background.w", "1920")
+                    .putString("background.h", "532");
+        }
     }
 }

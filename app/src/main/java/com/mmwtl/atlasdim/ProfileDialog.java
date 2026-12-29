@@ -121,6 +121,21 @@ final class ProfileDialog {
             toast("Профиль сохранён для виджета и режимов езды");
         });
         add(tools);
+        if (editor != AppearanceProfile.PERSONAL) {
+            LinearLayout reset = row();
+            action(reset, "Вернуть пресет «" + activity.getString(editor.title) + "»", () ->
+                    activity.sized(new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle("Вернуть пресет для «" + editor.label(activity) + "»?")
+                            .setMessage("Фон, шкалы и эффекты будут заменены. Информационные поля, название и привязки сохранятся.")
+                            .setNegativeButton("Отмена", null)
+                            .setPositiveButton("Вернуть", (d, which) -> {
+                                editor.resetPreset(prefs);
+                                dialog.dismiss();
+                                activity.profileChanged();
+                                ProfileWidget.refresh(activity);
+                            }).show()));
+            add(reset);
+        }
         note("При переходе к другому профилю изменения сохраняются. Для вывода вручную нажмите «Показать / применить».");
     }
 

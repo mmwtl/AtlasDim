@@ -1,5 +1,6 @@
 package com.mmwtl.atlasdim;
 
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.RectF;
 
@@ -42,6 +43,12 @@ final class GaugeLayout {
         flipped = other.flipped;
         horizontal = other.horizontal;
         set(other.x, other.y, other.percent);
+    }
+
+    void save(SharedPreferences.Editor edit, String key) {
+        edit.putBoolean(key + "HideMarks", hideMarks).putBoolean(key + "Horizontal", horizontal)
+                .putBoolean(key + "Flipped", flipped).putInt(key + "X", x)
+                .putInt(key + "Y", y).putInt(key + "Size", percent);
     }
 
     boolean same(GaugeLayout other) {

@@ -803,13 +803,45 @@ public final class SceneTestRunner extends Instrumentation {
     }
 
     void profiles() throws Exception {
+        Backgrounds.init(getTargetContext());
         android.content.SharedPreferences draft = getTargetContext().getSharedPreferences("profile-test", 0);
         draft.edit().clear().putString("fill", "my-wallpaper").putInt("rpmSize", 83)
                 .putString("clock.x", "155").putString("host", "test-host")
                 .putString("password", "test-only").putString(SceneService.KEY_SCENE, "active-scene").apply();
         check(AppearanceProfile.current(draft) == AppearanceProfile.PERSONAL, "existing draft is personal");
+        draft.edit().putBoolean("rpmHorizontal", true).putBoolean("speedFlipped", true)
+                .putBoolean("speedHideMarks", true).putInt("speedSize", 115).apply();
+        String personal = SettingsBackup.snapshot(draft, "", true);
+        AppearanceProfile.PERSONAL.resetPreset(draft);
+        check(personal.equals(SettingsBackup.snapshot(draft, "", true)), "personal has no preset");
+        for (String vehicle : Vehicle.ALL) {
+            SceneConfig base = new SceneConfig(vehicle);
+            base.rpmLayout.horizontal = base.speedLayout.flipped = true;
+            base.speedLayout.hideMarks = true;
+            base.clock.x = 155;
+            java.util.Set<Integer> styles = new java.util.HashSet<>(), themes = new java.util.HashSet<>();
+            for (AppearanceProfile profile : AppearanceProfile.values()) {
+                if (profile == AppearanceProfile.PERSONAL) continue;
+                SceneConfig preset = profile.defaults(base);
+                preset.validate();
+                check(preset.rpmGauge && preset.rpmLayout.same(preset.speedLayout)
+                        && !preset.rpmLayout.horizontal && !preset.rpmLayout.flipped && !preset.rpmLayout.hideMarks
+                        && preset.clock.x == 155 && styles.add(preset.gaugeStyle) && themes.add(preset.gaugeTheme),
+                        "distinct mirrored preset " + vehicle + "/" + profile);
+                if (Vehicle.cityray(vehicle)) {
+                    check(preset.effectsOnly && preset.androidMask == SceneConfig.LOCAL_GAUGES + preset.gaugeStyle,
+                            "Cityray keeps stock wallpaper " + profile);
+                } else if (!Vehicle.cityray(Vehicle.detect())) {
+                    check(preset.androidMask == SceneConfig.ANDROID_BACKGROUND && Backgrounds.image(preset.fill) != null,
+                            "Atlas wallpaper " + profile);
+                }
+            }
+            check(base.rpmLayout.horizontal && base.speedLayout.flipped && base.speedLayout.hideMarks,
+                    "presets leave the base layout intact");
+        }
         check(AppearanceProfile.CITY.select(draft) && draft.getBoolean("urbanScale", false)
-                && draft.getInt("rpmSize", 0) == 83, "city starts with existing layout");
+                && draft.getInt("rpmSize", 0) == 97 && !draft.getBoolean("rpmHorizontal", true)
+                && !draft.getBoolean("speedFlipped", true), "city starts with its own layout");
         draft.edit().putString("clock.x", "234").putInt("rpmSize", 72).putBoolean("snowEnabled", true)
                 .putString("host", "new-host").putString("fuel.offset", "2").apply();
         check(AppearanceProfile.SPORT.select(draft) && !draft.getBoolean("snowEnabled", true),
@@ -821,6 +853,7 @@ public final class SceneTestRunner extends Instrumentation {
         check(AppearanceProfile.PERSONAL.select(draft) && "my-wallpaper".equals(draft.getString("fill", ""))
                 && "155".equals(draft.getString("clock.x", "")) && draft.getInt("rpmSize", 0) == 83,
                 "personal draft restored");
+        check(personal.equals(SettingsBackup.snapshot(draft, "", true)), "exact personal settings restored");
         check(AppearanceProfile.CITY.select(draft) && draft.getBoolean("snowEnabled", false)
                 && "234".equals(draft.getString("clock.x", "")) && draft.getInt("rpmSize", 0) == 72,
                 "custom city restored");
@@ -874,6 +907,12 @@ public final class SceneTestRunner extends Instrumentation {
         check(AppearanceProfile.current(draft) == AppearanceProfile.CITY
                 && !SettingsBackup.export(draft, "test").contains(AppearanceProfile.PREFIX),
                 "switching display does not replace editor or export private profiles");
+        AppearanceProfile.CITY.resetPreset(draft);
+        check(!draft.getBoolean("snowEnabled", true) && "234".equals(draft.getString("clock.x", ""))
+                && draft.getInt("rpmSize", 0) == 97 && "active-scene".equals(draft.getString(SceneService.KEY_SCENE, "")),
+                "reset only current preset visuals");
+        check(AppearanceProfile.PERSONAL.select(draft) && personal.equals(SettingsBackup.snapshot(draft, "", true)),
+                "reset preserves personal settings");
         pass("Independent appearance profiles, export and applied scene isolation");
     }
 

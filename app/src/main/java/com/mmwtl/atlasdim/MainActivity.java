@@ -888,13 +888,9 @@ public final class MainActivity extends ScaledActivity {
         }
 
         void save(SharedPreferences.Editor edit) {
-            edit.putBoolean("gaugeLinked", linked.isChecked())
-                    .putBoolean("rpmHideMarks", rpm.hideMarks)
-                    .putBoolean("rpmHorizontal", rpm.horizontal).putBoolean("rpmFlipped", rpm.flipped)
-                    .putInt("rpmX", rpm.x).putInt("rpmY", rpm.y).putInt("rpmSize", rpm.percent)
-                    .putBoolean("speedHideMarks", speed.hideMarks)
-                    .putBoolean("speedHorizontal", speed.horizontal).putBoolean("speedFlipped", speed.flipped)
-                    .putInt("speedX", speed.x).putInt("speedY", speed.y).putInt("speedSize", speed.percent);
+            edit.putBoolean("gaugeLinked", linked.isChecked());
+            rpm.save(edit, "rpm");
+            speed.save(edit, "speed");
         }
     }
 
