@@ -969,10 +969,15 @@ public final class SceneTestRunner extends Instrumentation {
         check(idle.rpm(100) == 906.5f && idle.rpm(451) < 0, "RPM scale and timeout");
 
         ClusterGauge gauge = new ClusterGauge(false);
-        check(gauge.advance(800, 0) == 800, "first reading");
-        float rising = gauge.advance(3000, 16);
-        check(rising > 800 && rising < 3000 && gauge.advance(3000, 33) > rising, "interpolation");
-        check(gauge.advance(-1, 50) < 0 && gauge.advance(0, 66) == 0, "RPM lost and recovered");
+        check(gauge.advance(800, 0) == 0 && gauge.animating(), "RPM starts at bottom");
+        check(gauge.advance(800, 175) == 400 && gauge.advance(800, 350) == 800
+                && !gauge.animating(), "RPM rolls up to first reading");
+        float rising = gauge.advance(3000, 366);
+        check(rising > 800 && rising < 3000 && gauge.advance(3000, 383) > rising, "interpolation");
+        check(gauge.advance(-1, 400) < 0 && gauge.advance(1200, 900) == 0, "RPM recovery");
+        check(gauge.advance(2000, 1075) > 600, "RPM tracks changes during rise");
+        check(gauge.advance(-1, 1100) < 0 && !gauge.animating()
+                && gauge.advance(0, 1116) == 0, "RPM lost during rise and recovered at zero");
         Bitmap image = Bitmap.createBitmap(1920, 532, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
         gauge.draw(canvas, -1, ClusterGauge.ARC);
@@ -1164,9 +1169,10 @@ public final class SceneTestRunner extends Instrumentation {
         check(!falling.trailing(), "missing sample clears trail");
         ClusterGauge peakTest = new ClusterGauge(false);
         peakTest.advance(6000, 0);
-        peakTest.advance(3000, 100);
+        peakTest.advance(6000, 350);
+        peakTest.advance(3000, 450);
         check(peakTest.animating(), "peak hold active after RPM drop");
-        for (long t = 200; t <= 2500; t += 100) peakTest.advance(3000, t);
+        for (long t = 550; t <= 2500; t += 100) peakTest.advance(3000, t);
         check(!peakTest.animating(), "peak hold settles");
         // Все цветовые темы дают разные цвета активной заливки и не затрагивают центр.
         int[] samples = new int[ClusterGauge.THEME_COUNT];

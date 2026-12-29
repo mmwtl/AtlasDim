@@ -123,7 +123,9 @@ final class ClusterGauge {
     private float redStart;
     private final Matrix bandMatrix = new Matrix();
     private float trail = -1;
+    private float filtered = -1;
     private float shown = -1;
+    private long riseStart = -1;
     private float peak = -1;
     private long peakHoldUntil;
     private long lastFrame;
@@ -281,11 +283,22 @@ final class ClusterGauge {
     float advance(float value, long now) {
         long dt = now - lastFrame;
         lastFrame = now;
-        if (value < 0 || shown < 0 || dt > 350) {
-            shown = trail = peak = value;
+        if (!speed && filtered < 0 && value > 0) {
+            riseStart = now;
+            filtered = value;
+            shown = trail = peak = 0;
+        } else if (value < 0 || filtered < 0 || dt > 350) {
+            riseStart = -1;
+            filtered = shown = trail = peak = value;
         } else {
-            shown += (value - shown) * (float) -Math.expm1(-dt / 52.0);
-            if (Math.abs(shown - value) < (speed ? 0.02f : 1)) shown = value;
+            filtered += (value - filtered) * (float) -Math.expm1(-dt / 52.0);
+            if (Math.abs(filtered - value) < (speed ? 0.02f : 1)) filtered = value;
+            shown = filtered;
+            if (riseStart >= 0) {
+                float t = (now - riseStart) / (float) TRANSITION_MS;
+                if (t >= 1) riseStart = -1;
+                else shown *= (float) (.5 - .5 * Math.cos(Math.PI * t));
+            }
             trail = shown + Math.max(0, trail - shown) * (float) Math.exp(-dt / 260.0);
             if (!trailing()) trail = shown;
             if (!speed) {
@@ -305,7 +318,7 @@ final class ClusterGauge {
     }
 
     boolean animating() {
-        return !speed && peak > shown + 1;
+        return riseStart >= 0 || !speed && peak > shown + 1;
     }
 
     void draw(Canvas canvas, float value, int style) {
