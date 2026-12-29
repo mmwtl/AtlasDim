@@ -55,6 +55,7 @@ public final class SceneTestRunner extends Instrumentation {
             }
             profiles();
             profileWidgets();
+            binaryTab();
             rpmGauge();
             transparentGauges();
             directBackground();
@@ -1519,6 +1520,43 @@ public final class SceneTestRunner extends Instrumentation {
             check(fuel.closed.await(2, TimeUnit.SECONDS), "fuel window closes");
         }
         pass("fuel window on TCP 50212 redraws only on a new level");
+    }
+
+    private void binaryTab() throws Exception {
+        String path = CustomBinary.path(1);
+        check("42".equals(CustomBinary.pid("  11 " + path + "0\n  42 " + path + "\r\n", path)),
+                "match only the selected QNX slot");
+        check(CustomBinary.pid("  98 /tmp/atlasdim-telemetry\n", path) == null, "ignore telemetry");
+        check(CustomBinary.wrapper(CustomBinary.DEFAULT_SCRIPT, path).endsWith("\nexec " + path + "\n"),
+                "run slot in its own environment");
+        android.content.SharedPreferences prefs = prefs();
+        java.util.Map<String, ?> saved = prefs.getAll();
+        prefs.edit().putString("host", "127.0.0.1").putInt("mainTab", 4).commit();
+        MainActivity activity = (MainActivity) startActivitySync(new android.content.Intent(getTargetContext(),
+                MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            runOnMainSync(() -> {
+                android.view.View root = activity.getWindow().getDecorView();
+                check(find(root, "Шкалы", false).isSelected(), "existing gauges tab retained");
+                find(root, "QNX", false).performClick();
+                check(!find(root, "Показать / применить", false).isShown(), "hide DIM actions on QNX");
+                android.view.ViewGroup slots = (android.view.ViewGroup) find(root,
+                        "Выбрать файл и скопировать в /shared", false).getParent();
+                android.view.View fifth = find(slots, "5", false);
+                fifth.performClick();
+                find(root, "Пауза", false).performClick();
+                check(find(root, "Лог 5 · пауза", false).isShown(), "pause selected slot");
+                activity.profileChanged();
+                check(find(root, "QNX", false).isSelected(), "QNX tab after profile change");
+                find(root, "Шкалы", false).performClick();
+                check(find(root, "Показать / применить", false).isShown(), "restore DIM actions");
+            });
+        } finally {
+            runOnMainSync(activity::finish);
+            waitForIdleSync();
+            restore(saved);
+        }
+        pass("QNX slots, log pause, profile rebuild and gauges tab");
     }
 
     private void activityLifecycle() throws Exception {

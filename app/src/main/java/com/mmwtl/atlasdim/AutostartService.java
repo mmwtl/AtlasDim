@@ -77,6 +77,7 @@ public final class AutostartService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        BinaryBootJob.schedule(this);
         SceneService.prefs(this).edit().putBoolean(KEY_WAS_ENABLED, true).apply();
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
         ensureScene();

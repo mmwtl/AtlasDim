@@ -64,23 +64,34 @@ public final class MainActivity extends ScaledActivity {
     private static final int TEXT = InputType.TYPE_CLASS_TEXT;
     private static final int DECIMAL = InputType.TYPE_CLASS_NUMBER
             | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED;
+    private int binarySlot;
+    private TextView binaryFile;
+    private View sceneActions;
+    private TextView binaryStatus;
+    private Switch binaryBoot;
+    private final TextView[] slotButtons = new TextView[CustomBinary.SLOTS];
+    private boolean binaryBusy;
+    private BinaryLog binaryLog;
+    private boolean started;
     private static final int PICK_IMAGE = 1;
     private static final int READ_IMAGES = 2;
     private static final int PICK_FONT = 3;
     private static final int READ_FONTS = 4;
     private static final int PICK_SETTINGS = 5;
+    private static final int PICK_BINARY = 10;
     private static final int TAB_BACKGROUND = 0;
     private static final int TAB_INFO = 1;
     private static final int TAB_SYSTEM = 2;
     private static final int TAB_EFFECTS = 3;
     private static final int TAB_GAUGES = 4;
+    private static final int TAB_QNX = 5;
     private static final int KEEP_REPORTS = 20;
     private static final String KEY_UNRESTRICTED = "unrestricted";
     private static final String KEY_DIRECT_CAR = "directCar";
     private static final String KEY_SEPARATE_INFORMATION = "separateInformation";
     private static final String STATE_DIRTY = "dirty";
     private static final int[] TAB_LABELS = {R.string.tab_background, R.string.tab_info, R.string.tab_system,
-            R.string.background_effect, R.string.tab_gauges};
+            R.string.background_effect, R.string.tab_gauges, R.string.tab_qnx};
     private boolean ready;
     private boolean syncing;
     private boolean dirty;
@@ -220,7 +231,9 @@ public final class MainActivity extends ScaledActivity {
         buildSystemTab(page(content));
         buildEffects(page(content), prefs);
         buildGauges(page(content), prefs);
-        root.addView(buildActions());
+        buildBinaryTab(page(content));
+        sceneActions = buildActions();
+        root.addView(sceneActions);
         setContentView(root);
         Ui.applySystemBarInsets(root);
 
@@ -266,6 +279,8 @@ public final class MainActivity extends ScaledActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        started = true;
+        watchLog();
         // Окна живут в сервисе; Activity только показывает его состояние.
         SceneService.setListener(this::onSceneState);
         // Пользователь мог только что вернуться из спецвозможностей или сервисного режима.
@@ -302,6 +317,8 @@ public final class MainActivity extends ScaledActivity {
             profileDialog.dismiss();
             profileDialog = null;
         }
+        started = false;
+        watchLog();
         super.onStop();
     }
 
@@ -364,7 +381,7 @@ public final class MainActivity extends ScaledActivity {
             tabs.add(tab);
         }
         // Сохраняем прежние номера вкладок в mainTab.
-        for (int index : new int[] {TAB_BACKGROUND, TAB_GAUGES, TAB_EFFECTS, TAB_INFO, TAB_SYSTEM}) {
+        for (int index : new int[] {TAB_BACKGROUND, TAB_GAUGES, TAB_EFFECTS, TAB_INFO, TAB_SYSTEM, TAB_QNX}) {
             Ui.addSegment(tabBar, tabs.get(index));
         }
         Ui.topMargin(tabBar, 12);
@@ -391,6 +408,7 @@ public final class MainActivity extends ScaledActivity {
     }
 
     void profileChanged() {
+        binaryLog.watch(false, "", "");
         buildUi(SceneService.isActive(this));
         SceneService.setListener(this::onSceneState);
         paintAutostart();
@@ -1032,6 +1050,154 @@ public final class MainActivity extends ScaledActivity {
         return (bar.getMax() == 255 ? Math.round(value * 100f / 255) : value) + "%";
     }
 
+    private void buildBinaryTab(LinearLayout page) {
+        LinearLayout box = card(page, R.string.binary_title);
+        box.addView(hint("Только доверенные файлы. Запуск от root без аргументов. "
+                + "Используйте на стоянке. Закрытие приложения не останавливает процесс."));
+        Button environment = Ui.button(this, "");
+        updateEnvironmentLabel(environment);
+        environment.setOnClickListener(v -> editEnvironment(environment));
+        box.addView(environment);
+        LinearLayout slots = new LinearLayout(this);
+        for (int i = 0; i < slotButtons.length; i++) {
+            int index = i;
+            slotButtons[i] = Ui.segment(this, String.valueOf(i + 1));
+            slotButtons[i].setOnClickListener(v -> {
+                if (!binaryBusy) selectBinary(index);
+            });
+            Ui.addSegment(slots, slotButtons[i]);
+        }
+        box.addView(slots);
+        binaryFile = hint("");
+        box.addView(binaryFile);
+        binaryStatus = hint("");
+        box.addView(binaryStatus);
+        binaryBoot = toggle(box, "Автозапуск при загрузке ГУ", false);
+        binaryLog = new BinaryLog(this);
+        selectBinary(getPreferences(MODE_PRIVATE).getInt("slot", 0));
+        Button pick = Ui.button(this, "Выбрать файл и скопировать в /shared");
+        pick.setOnClickListener(v -> {
+            if (binaryBusy) return;
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_BINARY + binarySlot);
+            } catch (android.content.ActivityNotFoundException e) {
+                binaryStatus.setText("Нет системного выбора файлов");
+            }
+        });
+        box.addView(pick);
+        LinearLayout actions = new LinearLayout(this);
+        box.addView(actions);
+        binaryAction(actions, "Статус", CustomBinary.Action.STATUS);
+        binaryAction(actions, "Запуск", CustomBinary.Action.START);
+        binaryAction(actions, "Стоп", CustomBinary.Action.STOP);
+        binaryAction(actions, "Удалить", CustomBinary.Action.DELETE);
+        Ui.topMargin(binaryLog, 16);
+        box.addView(binaryLog);
+    }
+
+    private void updateEnvironmentLabel(Button button) {
+        boolean empty = CustomBinary.environment(this).getString("script", CustomBinary.DEFAULT_SCRIPT).trim().isEmpty();
+        button.setText(empty ? "Общий скрипт окружения · не задан" : "Общий скрипт окружения · включён");
+    }
+
+    private void editEnvironment(Button button) {
+        SharedPreferences settings = CustomBinary.environment(this);
+        LinearLayout body = column();
+        body.setPadding(dp(20), dp(8), dp(20), 0);
+        body.addView(hint("Выполняется от root перед каждым запуском всех пяти слотов, включая "
+                + "автозапуск. Используйте export. Ошибки попадут в лог слота. "
+                + "Для отключения сохраните пустое поле."));
+        EditText script = new EditText(this);
+        script.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        script.setTypeface(Typeface.MONOSPACE);
+        script.setTextSize(15);
+        script.setGravity(Gravity.TOP | Gravity.START);
+        script.setMinLines(4);
+        script.setMaxLines(10);
+        script.setHint("export PATH=\"/tmp/bin:$PATH\"\n"
+                + "export LD_LIBRARY_PATH=\"/tmp/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"");
+        script.setText(settings.getString("script", CustomBinary.DEFAULT_SCRIPT));
+        body.addView(script, margin(12));
+        sized(new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Окружение QNX · все слоты")
+                .setView(body)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("Сохранить", (dialog, which) -> {
+                    settings.edit().putString("script", script.getText().toString()).apply();
+                    updateEnvironmentLabel(button);
+                }).show());
+    }
+
+    private void watchLog() {
+        String typed = password.getText().toString();
+        binaryLog.watch(started && tabs.get(TAB_QNX).isSelected(), host.getText().toString().trim(),
+                typed.isEmpty() ? BuildConfig.QNX_PASSWORD : typed);
+    }
+
+    private void selectBinary(int index) {
+        binarySlot = index;
+        binaryLog.select(index + 1);
+        getPreferences(MODE_PRIVATE).edit().putInt("slot", index).apply();
+        for (int i = 0; i < slotButtons.length; i++) {
+            Ui.setSegmentSelected(this, slotButtons[i], i == index);
+        }
+        showBinary(new CustomBinary(this, index + 1));
+        binaryStatus.setText("Статус не проверен");
+    }
+
+    private void showBinary(CustomBinary binary) {
+        binaryFile.setText(binary.description());
+        binaryBoot.setOnCheckedChangeListener(null);
+        binaryBoot.setChecked(binary.autoStart());
+        binaryBoot.setEnabled(!binaryBusy && binary.installed());
+        binaryBoot.setOnCheckedChangeListener((v, enabled) -> binary.setAutoStart(enabled));
+    }
+
+    private void binaryAction(LinearLayout row, String label, CustomBinary.Action action) {
+        Button button = Ui.button(this, label);
+        row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+        button.setOnClickListener(v -> {
+            if (binaryBusy) return;
+            if (action == CustomBinary.Action.DELETE || action == CustomBinary.Action.START) {
+                String question = action == CustomBinary.Action.DELETE
+                        ? "Удалить копии из /shared и /tmp вместе с логом?"
+                        : "Запустить файл от root на QNX?";
+                sized(new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                        .setTitle(question).setMessage(binaryFile.getText())
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(label, (d, which) -> runBinary(action, null)).show());
+            } else {
+                runBinary(action, null);
+            }
+        });
+    }
+
+    private void runBinary(CustomBinary.Action action, Uri uri) {
+        binaryBusy = true;
+        binaryBoot.setEnabled(false);
+        binaryStatus.setText("Выполняется…");
+        CustomBinary binary = new CustomBinary(this, binarySlot + 1);
+        String address = host.getText().toString().trim();
+        String typed = password.getText().toString();
+        new Thread(() -> {
+            String result;
+            try {
+                result = binary.perform(getApplicationContext(), address,
+                        typed.isEmpty() ? BuildConfig.QNX_PASSWORD : typed, action, uri);
+            } catch (Exception e) {
+                result = "Ошибка — " + e.getMessage();
+            }
+            String message = result;
+            runOnUiThread(() -> {
+                binaryBusy = false;
+                showBinary(binary);
+                binaryStatus.setText(message);
+            });
+        }, "QnxBinary").start();
+    }
+
     private void buildSystemTab(LinearLayout page) {
         SharedPreferences prefs = prefs();
         LinearLayout link = card(page, R.string.link_title);
@@ -1499,8 +1665,10 @@ public final class MainActivity extends ScaledActivity {
         }
         preview.editGauges(index == TAB_GAUGES);
         updatePreviewStatus();
-        stage.setVisibility(index == TAB_SYSTEM ? View.GONE : View.VISIBLE);
-        if (index != TAB_SYSTEM) {
+        watchLog();
+        sceneActions.setVisibility(index == TAB_QNX ? View.GONE : View.VISIBLE);
+        stage.setVisibility(index == TAB_SYSTEM || index == TAB_QNX ? View.GONE : View.VISIBLE);
+        if (index != TAB_SYSTEM && index != TAB_QNX) {
             preview.select(index == TAB_INFO ? selectedField : SceneConfig.Kind.BACKGROUND);
         }
         scroll.scrollTo(0, 0);
@@ -1933,6 +2101,11 @@ public final class MainActivity extends ScaledActivity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code >= PICK_BINARY && code < PICK_BINARY + slotButtons.length
+                && result == RESULT_OK && data != null && data.getData() != null) {
+            selectBinary(code - PICK_BINARY);
+            runBinary(CustomBinary.Action.IMPORT, data.getData());
+        }
         if (code == PICK_IMAGE && result == RESULT_OK && data != null && data.getData() != null) {
             importImage(data.getData());
         }

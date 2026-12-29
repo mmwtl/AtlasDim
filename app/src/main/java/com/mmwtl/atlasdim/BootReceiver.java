@@ -14,6 +14,7 @@ public final class BootReceiver extends BroadcastReceiver {
         if (!boot && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             return;
         }
+        if (boot) BinaryBootJob.schedule(context);
         if (SceneService.isActive(context) && (!boot
                 || SceneService.prefs(context).getBoolean(SceneService.KEY_BOOT, true))) {
             SceneService.start(context);

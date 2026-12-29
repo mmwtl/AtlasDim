@@ -5,6 +5,8 @@
     <string name="tab_background">Фон</string>
     <string name="tab_info">Информация</string>
     <string name="tab_system">Система</string>
+    <string name="tab_qnx">QNX</string>
+    <string name="binary_title">Свои бинарники QNX</string>
     <string name="info_fields">Показания</string>
     <string name="info_common_window">Общее окно информации</string>
     <string name="info_windows_title">Вывод информации</string>

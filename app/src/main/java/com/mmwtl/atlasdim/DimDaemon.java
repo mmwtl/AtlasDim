@@ -31,8 +31,8 @@ final class DimDaemon {
     private static final String BACKGROUND_PATH = "/tmp/" + BACKGROUND;
     static final String TELEMETRY_PATH = "/tmp/atlasdim-telemetry";
     private static final int KILL_WAIT_STEPS = 10;
-    private static final String SHARED_ANDROID = "/data/vendor/nfs/shared";
-    private static final String SHARED_QNX = "/shared";
+    static final String SHARED_ANDROID = "/data/vendor/nfs/shared";
+    static final String SHARED_QNX = "/shared";
     private static final int TELNET_LINE_MAX = 200;
     // Больше ~2 КБ за раз терминал QNX теряет часть ввода (копия выходила короче).
     private static final int TELNET_BATCH_LINES = 8;
@@ -378,13 +378,17 @@ final class DimDaemon {
             throws IOException {
         String tmp = path + ".new";
         must(qnx.exec(": > " + tmp), "создание " + tmp);
+        appendViaTelnet(qnx, bytes, tmp);
+        must(qnx.exec("chmod 755 " + tmp + " && mv -f " + tmp + " " + path), "chmod/mv");
+    }
+
+    static void appendViaTelnet(QnxShell qnx, byte[] bytes, String tmp) throws IOException {
         List<String> lines = printLines(bytes, tmp);
         for (int i = 0; i < lines.size(); i += TELNET_BATCH_LINES) {
             qnx.execBatch(lines.subList(i, Math.min(lines.size(), i + TELNET_BATCH_LINES)),
                     TELNET_BATCH_TIMEOUT_MS);
         }
         checkSize(qnx, tmp, bytes.length);
-        must(qnx.exec("chmod 755 " + tmp + " && mv -f " + tmp + " " + path), "chmod/mv");
     }
 
     private static void checkSize(QnxShell qnx, String path, int expected) throws IOException {
