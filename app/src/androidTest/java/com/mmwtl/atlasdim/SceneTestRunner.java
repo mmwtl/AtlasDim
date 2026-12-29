@@ -81,7 +81,7 @@ public final class SceneTestRunner extends Instrumentation {
             fuelWindow();
             activityLifecycle();
             bootAndRetry();
-            result.putString("stream", "\n" + report + "ALL 15 CHECKS PASSED\n");
+            result.putString("stream", "\n" + report + "ALL CHECKS PASSED\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             result.putString("stream", "\n" + report + android.util.Log.getStackTraceString(e));
@@ -90,43 +90,58 @@ public final class SceneTestRunner extends Instrumentation {
     }
 
     private void validationAndOwnership() throws Exception {
-        SceneConfig config = new SceneConfig();
+        SceneConfig config = new SceneConfig(Vehicle.G636);
         config.validate();
         config.clock.x = Integer.MAX_VALUE;
         invalid(config, "overflow coordinates");
-        config = new SceneConfig();
+        config = new SceneConfig(Vehicle.G636);
+        config.fuel.enabled = true;
+        config.clock.z = config.fuel.z = 10;
+        config.information.z = 9;
+        config.validate();
+        check(config.window(SceneConfig.Kind.INFORMATION).z == 9
+                && config.window(SceneConfig.Kind.CLOCK) == null
+                && config.window(SceneConfig.Kind.FUEL) == null, "shared window owns field placement");
+        config.information.z = 10;
+        invalid(config, "information over the lamps on dpy-1");
+        config = new SceneConfig(Vehicle.G636);
+        config.separateInformation = true;
+        config.clock.z = 9;
+        config.validate();
         config.clock.z = 10;
         invalid(config, "clock over the lamps on dpy-1");
-        config = new SceneConfig();
+        config = new SceneConfig(Vehicle.G636);
         config.fuel.enabled = true;
+        config.separateInformation = true;
         config.fuel.z = 10;
         invalid(config, "fuel over the lamps on dpy-1");
-        config = new SceneConfig();
+        config = new SceneConfig(Vehicle.G636);
         config.background.enabled = true;
         config.background.display = 1;
         config.background.z = 3;
         invalid(config, "background over the cluster on dpy-1");
         config.background.z = 2;
         config.validate();
-        config = new SceneConfig();
+        config = new SceneConfig(Vehicle.G636);
         config.background.enabled = true;
+        config.separateInformation = true;
         config.clock.display = 2;
         config.clock.z = config.background.z;
         invalid(config, "same z on one display");
-        config = new SceneConfig();
+        config = new SceneConfig(Vehicle.G636);
         config.fuel.enabled = true;
+        config.separateInformation = true;
         config.fuel.z = config.clock.z;
         invalid(config, "clock and fuel with the same z");
         config.fuel.display = 2;
         config.validate();
-        config = new SceneConfig();
+        config = new SceneConfig(Vehicle.G636);
         config.fuel.enabled = true;
         config.background.enabled = true;
+        config.separateInformation = true;
         int[][] zs = {{-98, -99, -100}, {9, 8, 2}, {2, 1, 0}, {100, 50, 10}};
-        for (int display = 1; display <= 3; display++) {
+        for (int display = 1; display <= 2; display++) {
             config.clock.display = config.fuel.display = config.background.display = display;
-            config.background.w = display == 3 ? 1440 : SceneConfig.WIDTH;
-            config.fuel.x = display == 3 ? 1140 : SceneConfig.WIDTH - 300;
             for (int[] z : zs) {
                 config.clock.z = z[0];
                 config.fuel.z = z[1];
@@ -142,11 +157,14 @@ public final class SceneTestRunner extends Instrumentation {
                         "chosen z reaches daemon command");
             }
         }
+        config.clock.display = 3;
+        invalid(config, "unsupported display 3");
+        config.clock.display = 2;
         config.clock.z = 101;
         invalid(config, "daemon upper z limit");
         config.clock.z = -101;
         invalid(config, "daemon lower z limit");
-        config = new SceneConfig();
+        config = new SceneConfig(Vehicle.G636);
         config.fuel.enabled = true;
         config.fuelLiters = config.fuelFree = false;
         invalid(config, "fuel without parts");
@@ -159,9 +177,9 @@ public final class SceneTestRunner extends Instrumentation {
                         "ghudbridgelited-dim-clock1", "ghudbridgelited-dim-background2",
                         "ghudbridgelited-dim1", "ghudbridgelited-dim-fuel1")), "process ownership");
         List<String[]> processes = DimDaemon.processes(
-                "  123 /tmp/ghudbridgelited-dim-clock1  --port 50210 --z 9 \n");
+                "  123 /tmp/ghudbridgelited-dim-clock1  --port 50210 --z 7 \n");
         check(processes.size() == 1 && processes.get(0)[0].equals("123")
-                && processes.get(0)[1].equals(DimDaemon.command(new SceneConfig().clock)),
+                && processes.get(0)[1].equals(DimDaemon.command(new SceneConfig(Vehicle.G636).clock)),
                 "running daemon matches its command line");
         byte[] bin;
         try (java.io.InputStream in = getTargetContext().getAssets().open(DimDaemon.NAME)) {
@@ -194,10 +212,10 @@ public final class SceneTestRunner extends Instrumentation {
         check(Fuel.of(null, Fuel.MULTIPLIER, Fuel.OFFSET, 0) == null, "no reading");
         check(Fuel.of(100d, 0.6f, 0, 0).liters == 60, "custom formula");
         SceneConfig config = new SceneConfig();
-        check(SceneRenderer.fuel(config, 50d).equals("29 л · своб. 25 л"), "fuel text");
-        check(SceneRenderer.fuel(config, null).equals("— л · своб. — л"), "fuel text without data");
+        check(SceneRenderer.fuel(config, 50d).equals("залито 29 л\nсвоб. 25 л"), "fuel text");
+        check(SceneRenderer.fuel(config, null).equals("залито — л\nсвоб. — л"), "fuel text without data");
         config.fuelFree = false;
-        check(SceneRenderer.fuel(config, 50d).equals("29 л"), "liters only");
+        check(SceneRenderer.fuel(config, 50d).equals("залито 29 л"), "liters only");
         // Ответ моста: неявный broadcast со строковыми extras, другой датчик игнорируется.
         android.content.Intent other = new android.content.Intent(CarSensors.SENSOR_FLOAT_CHANGED)
                 .putExtra("id", "123").putExtra("value", "7");
@@ -1562,10 +1580,11 @@ public final class SceneTestRunner extends Instrumentation {
     private void activityLifecycle() throws Exception {
         android.content.SharedPreferences prefs = prefs();
         java.util.Map<String, ?> saved = prefs.getAll();
-        prefs.edit().clear().commit();
+        prefs.edit().clear().putString("information.display", "1").putString("information.z", "9").commit();
         // Имитаторы gcp/1 уже слушают порты: демоны «запущены» с теми же display/z, telnet не нужен.
         SceneConfig launched = new SceneConfig();
         launched.host = "127.0.0.1";
+        launched.information.z = 9;
         launched.background.enabled = true;
         launched.background.display = 1;
         launched.background.z = 2;
@@ -1573,7 +1592,7 @@ public final class SceneTestRunner extends Instrumentation {
         Activity activity = startActivitySync(new android.content.Intent(getTargetContext(),
                 MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
         try (FakeDaemon bg = new FakeDaemon(50211, 0, false);
-                FakeDaemon clock = new FakeDaemon(50210, 0, false)) {
+                FakeDaemon info = new FakeDaemon(50218, 0, false)) {
             runOnMainSync(() -> {
                 android.view.View root = activity.getWindow().getDecorView();
                 ((android.widget.EditText) find(root, "Хост QNX", true)).setText("127.0.0.1");
@@ -1588,29 +1607,30 @@ public final class SceneTestRunner extends Instrumentation {
                 find(root, "Фон: z −", true).performClick();
                 find(root, "Показать / применить", false).performClick();
             });
-            await(() -> bg.frames > 0 && clock.frames > 0, 5000, "UI shows both layers");
-            check(prefs.getString("clock.z", "").equals("9")
+            await(() -> bg.frames > 0 && info.frames > 0, 5000, "UI shows both layers");
+            check(prefs.getString("information.z", "").equals("9")
                     && prefs.getString("background.z", "").equals("2")
                     && prefs.getString("background.display", "").equals("1")
                     && SceneService.isActive(activity), "UI applies and saves allowed layers");
             runOnMainSync(() -> {
                 android.view.View root = activity.getWindow().getDecorView();
-                find(root, "Часы: z +", true).performClick(); // z=10 — уровень ламп.
+                find(root, "Информация: z +", true).performClick(); // z=10 — уровень ламп.
                 find(root, "Показать / применить", false).performClick();
+                find(root, "Информация: z −", true).performClick();
                 ((android.widget.EditText) find(root, "Ширина", true)).setText("2147483647");
                 find(root, "Показать / применить", false).performClick();
             });
-            int pings = clock.pings;
-            await(() -> clock.pings > pings, 2000, "invalid draft preserves running scene");
-            check(SceneConfig.fromJson(prefs.getString(SceneService.KEY_SCENE, "")).clock.z == 9,
+            int pings = info.pings;
+            await(() -> info.pings > pings, 2000, "invalid draft preserves running scene");
+            check(SceneConfig.fromJson(prefs.getString(SceneService.KEY_SCENE, "")).information.z == 9,
                     "refused draft is not saved as the applied scene");
             runOnMainSync(activity::finish);
-            int afterExit = clock.pings;
-            await(() -> clock.pings > afterExit + 2 && bg.pings > 2, 3000,
+            int afterExit = info.pings;
+            await(() -> info.pings > afterExit + 2 && bg.pings > 2, 3000,
                     "windows stay after Activity exit");
-            check(bg.closed.getCount() == 1 && clock.closed.getCount() == 1, "sockets kept open");
+            check(bg.closed.getCount() == 1 && info.closed.getCount() == 1, "sockets kept open");
             runOnMainSync(() -> SceneService.stop(getTargetContext()));
-            check(bg.closed.await(2, TimeUnit.SECONDS) && clock.closed.await(2, TimeUnit.SECONDS),
+            check(bg.closed.await(2, TimeUnit.SECONDS) && info.closed.await(2, TimeUnit.SECONDS),
                     "Убрать всё closes both sockets");
             await(() -> !SceneService.isRunning(), 3000, "service ends after stop");
         } finally {
@@ -1700,7 +1720,8 @@ public final class SceneTestRunner extends Instrumentation {
     }
 
     private static SceneConfig local() {
-        SceneConfig config = new SceneConfig();
+        SceneConfig config = new SceneConfig(Vehicle.G636);
+        config.separateInformation = true;
         config.host = "127.0.0.1";
         config.password = ""; // Без telnet: имитаторы gcp/1 уже слушают порты.
         config.background.enabled = true; // При установке фон выключен.
